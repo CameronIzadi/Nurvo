@@ -205,7 +205,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
         setUser({
           ...user,
           profile: {
-            ...user.profile,
+            ...(user.profile || {}),
             ...profileData,
           } as UserProfile,
         });

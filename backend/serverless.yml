@@ -298,12 +298,6 @@ functions:
   # Helper: Check and update usage for rate limiting
   updateUsage:
     handler: functions/helpers/updateUsage.handler
-    vpc:
-      securityGroupIds:
-        - sg-01d770c2ef637021d
-      subnetIds:
-        - subnet-0c8d1ade699c9f486
-        - subnet-0e17a4687b890fb1e
     # No HTTP events - invoked by Lambda only
 
 resources:

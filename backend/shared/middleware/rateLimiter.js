@@ -43,6 +43,8 @@ async function checkRateLimit(userId, feature, tier) {
     featureKey = 'photos_per_day';
   } else if (feature === 'photos') {
     featureKey = 'photos_per_week';
+  } else if (feature === 'chat') {
+    featureKey = 'chat_per_day';
   }
 
   const limit = RATE_LIMITS[tierKey][featureKey];
@@ -92,6 +94,8 @@ async function incrementUsage(userId, feature, tier) {
     featureKey = 'photos_per_day';
   } else if (feature === 'photos') {
     featureKey = 'photos_per_week';
+  } else if (feature === 'chat') {
+    featureKey = 'chat_per_day';
   }
 
   const period = PERIODS[featureKey];

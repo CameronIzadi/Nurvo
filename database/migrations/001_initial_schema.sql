@@ -49,15 +49,18 @@ CREATE TABLE user_profiles (
 CREATE TABLE programs (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    diet_plan JSONB NOT NULL,
+    meal_plan JSONB NOT NULL,
     exercise_plan JSONB,
     daily_calories INTEGER,
     daily_protein_g INTEGER,
     daily_carbs_g INTEGER,
     daily_fat_g INTEGER,
     water_intake_ml INTEGER,
+    tips TEXT[] DEFAULT '{}',
+    notes TEXT,
     source VARCHAR(50) DEFAULT 'ai_generated' CHECK (source IN ('ai_generated', 'user_uploaded')),
     is_active BOOLEAN DEFAULT TRUE,
+    is_uploaded BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
@@ -71,7 +74,7 @@ CREATE INDEX idx_programs_user_active ON programs(user_id, is_active) WHERE is_a
 CREATE TABLE meals (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    photo_url VARCHAR(500),
+    image_url VARCHAR(500),
     food_name VARCHAR(255),
     portion_size VARCHAR(100),
     calories DECIMAL(6,2),
@@ -84,7 +87,8 @@ CREATE TABLE meals (
     confidence DECIMAL(3,2),
     meal_type VARCHAR(50) CHECK (meal_type IN ('breakfast', 'lunch', 'dinner', 'snack')),
     notes TEXT,
-    logged_at TIMESTAMP DEFAULT NOW()
+    logged_at TIMESTAMP DEFAULT NOW(),
+    created_at TIMESTAMP DEFAULT NOW()
 );
 
 -- Index for fetching user's meals by date
@@ -97,7 +101,7 @@ CREATE TABLE chat_history (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
     role VARCHAR(20) NOT NULL CHECK (role IN ('user', 'assistant')),
-    message TEXT NOT NULL,
+    content TEXT NOT NULL,
     created_at TIMESTAMP DEFAULT NOW()
 );
 
@@ -111,7 +115,7 @@ CREATE TABLE weight_reports (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
     reported_weight_kg DECIMAL(5,2) NOT NULL,
-    predicted_weight_kg DECIMAL(5,2) NOT NULL,
+    predicted_weight_kg DECIMAL(5,2),
     difference_kg DECIMAL(5,2) GENERATED ALWAYS AS (reported_weight_kg - predicted_weight_kg) STORED,
     reported_at TIMESTAMP DEFAULT NOW()
 );
@@ -124,19 +128,19 @@ CREATE INDEX idx_weight_reports_user ON weight_reports(user_id, reported_at DESC
 -- ============================================
 CREATE TABLE subscriptions (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID UNIQUE REFERENCES users(id) ON DELETE CASCADE,
     revenuecat_customer_id VARCHAR(255),
     product_id VARCHAR(100),
-    purchase_date TIMESTAMP,
-    expiration_date TIMESTAMP,
-    is_active BOOLEAN DEFAULT TRUE,
+    status VARCHAR(50) CHECK (status IN ('active', 'canceled', 'expired', 'billing_issue', 'trial')),
+    purchased_at TIMESTAMP,
+    expires_at TIMESTAMP,
     platform VARCHAR(20) CHECK (platform IN ('ios', 'web')),
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
 
 -- Index for active subscriptions
-CREATE INDEX idx_subscriptions_user_active ON subscriptions(user_id, is_active) WHERE is_active = TRUE;
+CREATE INDEX idx_subscriptions_user_active ON subscriptions(user_id, status) WHERE status = 'active';
 
 -- ============================================
 -- DAILY SUMMARIES TABLE (for dashboard)

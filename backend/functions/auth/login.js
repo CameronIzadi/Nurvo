@@ -31,7 +31,7 @@ exports.handler = async (event) => {
               s.status as subscription_status,
               p.height_cm, p.weight_kg, p.age, p.gender, p.goal, p.intensity,
               p.target_weight_change_per_week, p.allergies, p.food_dislikes,
-              p.medical_conditions, p.metabolic_adjustment_factor, p.id as profile_id
+              p.medical_conditions, p.metabolic_adjustment_factor, p.user_id as profile_id
        FROM users u
        LEFT JOIN subscriptions s ON u.id = s.user_id AND s.status = 'active'
        LEFT JOIN user_profiles p ON u.id = p.user_id
