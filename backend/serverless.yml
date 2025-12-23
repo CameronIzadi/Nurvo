@@ -1,0 +1,343 @@
+service: ophem-api
+
+frameworkVersion: '3'
+
+useDotenv: true
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: us-east-1
+  stage: ${opt:stage, 'staging'}
+  environment:
+    STAGE: ${self:provider.stage}
+    DB_HOST: ${env:DB_HOST}
+    DB_NAME: ${env:DB_NAME}
+    DB_USER: ${env:DB_USER}
+    DB_PASSWORD: ${env:DB_PASSWORD}
+    GEMINI_API_KEY: ${env:GEMINI_API_KEY}
+    JWT_SECRET: ${env:JWT_SECRET}
+    S3_BUCKET: ophem-food-photos-${self:provider.stage}
+
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - s3:PutObject
+            - s3:GetObject
+            - s3:DeleteObject
+          Resource: arn:aws:s3:::ophem-food-photos-${self:provider.stage}/*
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:Query
+          Resource: arn:aws:dynamodb:${self:provider.region}:*:table/ophem-rate-limits-${self:provider.stage}
+        # VPC permissions for Lambda to create network interfaces
+        - Effect: Allow
+          Action:
+            - ec2:CreateNetworkInterface
+            - ec2:DescribeNetworkInterfaces
+            - ec2:DeleteNetworkInterface
+            - ec2:AssignPrivateIpAddresses
+            - ec2:UnassignPrivateIpAddresses
+          Resource: '*'
+        # Lambda invoke permissions for orchestrator pattern
+        - Effect: Allow
+          Action:
+            - lambda:InvokeFunction
+          Resource:
+            - arn:aws:lambda:${self:provider.region}:*:function:ophem-api-${self:provider.stage}-*
+
+functions:
+  # Auth
+  login:
+    handler: functions/auth/login.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /auth/login
+          method: post
+          cors: true
+
+  signup:
+    handler: functions/auth/signup.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /auth/signup
+          method: post
+          cors: true
+
+  # User
+  getProfile:
+    handler: functions/user/getProfile.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /user/profile
+          method: get
+          cors: true
+
+  updateProfile:
+    handler: functions/user/updateProfile.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /user/profile
+          method: put
+          cors: true
+
+  getUsage:
+    handler: functions/user/getUsage.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /user/usage
+          method: get
+          cors: true
+
+  # Programs - Orchestrators (NO VPC - need Gemini access)
+  createProgram:
+    handler: functions/programs/createProgramOrchestrator.handler
+    timeout: 60
+    # NO VPC - needs internet for Gemini API
+    events:
+      - http:
+          path: /programs/create
+          method: post
+          cors: true
+
+  uploadProgram:
+    handler: functions/programs/uploadProgramOrchestrator.handler
+    timeout: 60
+    # NO VPC - needs internet for Gemini API
+    events:
+      - http:
+          path: /programs/upload
+          method: post
+          cors: true
+
+  getProgram:
+    handler: functions/programs/getProgram.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /programs/current
+          method: get
+          cors: true
+
+  # Food - analyzeFood is Orchestrator (NO VPC - needs Gemini access)
+  analyzeFood:
+    handler: functions/food/analyzeFoodOrchestrator.handler
+    timeout: 30
+    # NO VPC - needs internet for Gemini API
+    events:
+      - http:
+          path: /food/analyze
+          method: post
+          cors: true
+
+  logMeal:
+    handler: functions/food/logMeal.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /food/log
+          method: post
+          cors: true
+
+  getMeals:
+    handler: functions/food/getMeals.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /food/meals
+          method: get
+          cors: true
+
+  # Dashboard
+  getDashboard:
+    handler: functions/dashboard/getDashboard.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /dashboard
+          method: get
+          cors: true
+
+  reportWeight:
+    handler: functions/dashboard/reportWeight.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /weight/feedback
+          method: post
+          cors: true
+
+  # Chat - sendMessage is Orchestrator (NO VPC - needs Gemini access)
+  sendMessage:
+    handler: functions/chat/sendMessageOrchestrator.handler
+    timeout: 30
+    # NO VPC - needs internet for Gemini API
+    events:
+      - http:
+          path: /chat/message
+          method: post
+          cors: true
+
+  getChatHistory:
+    handler: functions/chat/getChatHistory.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /chat/history
+          method: get
+          cors: true
+
+  # Webhooks
+  revenuecatWebhook:
+    handler: functions/webhooks/revenuecat.handler
+    events:
+      - http:
+          path: /webhooks/revenuecat
+          method: post
+
+  # ============ DB HELPER FUNCTIONS (VPC - invoked by orchestrators) ============
+
+  # Helper: Save program to database
+  saveProgram:
+    handler: functions/helpers/saveProgram.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    # No HTTP events - invoked by Lambda only
+
+  # Helper: Get user context (tier, profile, program, chat history)
+  getUserContext:
+    handler: functions/helpers/getUserContext.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    # No HTTP events - invoked by Lambda only
+
+  # Helper: Save chat messages to history
+  saveChatMessages:
+    handler: functions/helpers/saveChatMessages.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    # No HTTP events - invoked by Lambda only
+
+  # Helper: Check and update usage for rate limiting
+  updateUsage:
+    handler: functions/helpers/updateUsage.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    # No HTTP events - invoked by Lambda only
+
+resources:
+  Resources:
+    FoodPhotosBucket:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: ophem-food-photos-${self:provider.stage}
+        CorsConfiguration:
+          CorsRules:
+            - AllowedHeaders:
+                - '*'
+              AllowedMethods:
+                - PUT
+                - GET
+              AllowedOrigins:
+                - '*'
+
+    RateLimitsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ophem-rate-limits-${self:provider.stage}
+        AttributeDefinitions:
+          - AttributeName: userId
+            AttributeType: S
+          - AttributeName: feature
+            AttributeType: S
+        KeySchema:
+          - AttributeName: userId
+            KeyType: HASH
+          - AttributeName: feature
+            KeyType: RANGE
+        BillingMode: PAY_PER_REQUEST
+
+plugins:
+  - serverless-offline
+  - serverless-dotenv-plugin

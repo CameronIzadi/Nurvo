@@ -1,0 +1,28 @@
+{
+  "name": "ophem-backend",
+  "version": "1.0.0",
+  "description": "Ophem Backend - AWS Lambda Functions",
+  "main": "index.js",
+  "scripts": {
+    "deploy:staging": "serverless deploy --stage staging",
+    "deploy:prod": "serverless deploy --stage production",
+    "local": "serverless offline",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@aws-sdk/client-lambda": "^3.700.0",
+    "@google/generative-ai": "^0.21.0",
+    "aws-sdk": "^2.1500.0",
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^17.2.3",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.11.3",
+    "serverless-dotenv-plugin": "^6.0.0",
+    "uuid": "^9.0.1"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "serverless": "^3.38.0",
+    "serverless-offline": "^13.3.0"
+  }
+}

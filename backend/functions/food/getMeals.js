@@ -1,0 +1,72 @@
+const db = require('../../shared/db/client');
+const { verifyToken, unauthorizedResponse } = require('../../shared/auth/verifyToken');
+
+/**
+ * Get meals for a date range
+ * GET /food/meals
+ */
+exports.handler = async (event) => {
+  const headers = {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': '*',
+  };
+
+  try {
+    // Verify JWT token
+    const { userId, error: authError } = verifyToken(event);
+    if (authError || !userId) {
+      return unauthorizedResponse(authError);
+    }
+
+    const { startDate, endDate } = event.queryStringParameters || {};
+
+    // Default to today if no dates provided
+    const start = startDate ? new Date(startDate) : new Date();
+    start.setHours(0, 0, 0, 0);
+
+    const end = endDate ? new Date(endDate) : new Date();
+    end.setHours(23, 59, 59, 999);
+
+    const result = await db.query(
+      `SELECT id, food_name, calories, protein_g, carbs_g, fat_g,
+              saturated_fat_g, fiber_g, sodium_mg, portion_size,
+              confidence, notes, image_url, logged_at
+       FROM meals
+       WHERE user_id = $1 AND logged_at >= $2 AND logged_at <= $3
+       ORDER BY logged_at ASC`,
+      [userId, start, end]
+    );
+
+    // Calculate daily totals
+    const totals = result.rows.reduce(
+      (acc, meal) => ({
+        calories: acc.calories + (meal.calories || 0),
+        protein_g: acc.protein_g + (meal.protein_g || 0),
+        carbs_g: acc.carbs_g + (meal.carbs_g || 0),
+        fat_g: acc.fat_g + (meal.fat_g || 0),
+      }),
+      { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }
+    );
+
+    return {
+      statusCode: 200,
+      headers,
+      body: JSON.stringify({
+        success: true,
+        meals: result.rows,
+        totals,
+      }),
+    };
+  } catch (error) {
+    console.error('Get meals error:', error);
+
+    return {
+      statusCode: 500,
+      headers,
+      body: JSON.stringify({
+        error: 'Failed to get meals',
+        message: error.message,
+      }),
+    };
+  }
+};

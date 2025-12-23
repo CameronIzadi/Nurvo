@@ -1,0 +1,170 @@
+const AWS = require('aws-sdk');
+const dynamodb = new AWS.DynamoDB.DocumentClient();
+
+const TABLE_NAME = `ophem-rate-limits-${process.env.STAGE || 'staging'}`;
+
+const RATE_LIMITS = {
+  free: {
+    photos_per_week: 5,
+    chat_per_day: 10,
+    program_creates: 1,
+    program_tweaks: 1,
+  },
+  pro: {
+    photos_per_day: 5,
+    chat_per_day: 100,
+    program_creates: Infinity,
+    program_tweaks: Infinity,
+  },
+};
+
+const PERIODS = {
+  photos_per_week: 7 * 24 * 60 * 60 * 1000,  // 7 days
+  photos_per_day: 24 * 60 * 60 * 1000,       // 1 day
+  chat_per_day: 24 * 60 * 60 * 1000,         // 1 day
+  program_creates: Infinity,                  // Never resets
+  program_tweaks: Infinity,                   // Never resets (free tier)
+};
+
+/**
+ * Check if user has exceeded rate limit for a feature
+ * @param {string} userId
+ * @param {string} feature - e.g., 'photos_per_week', 'chat_per_day'
+ * @param {string} tier - 'free' or 'pro'
+ * @returns {Promise<{allowed: boolean, remaining: number, resetAt: number}>}
+ */
+async function checkRateLimit(userId, feature, tier) {
+  const now = Date.now();
+  const tierKey = tier === 'pro' ? 'pro' : 'free';
+
+  // Adjust feature name based on tier
+  let featureKey = feature;
+  if (feature === 'photos' && tierKey === 'pro') {
+    featureKey = 'photos_per_day';
+  } else if (feature === 'photos') {
+    featureKey = 'photos_per_week';
+  }
+
+  const limit = RATE_LIMITS[tierKey][featureKey];
+  const period = PERIODS[featureKey];
+
+  // Unlimited
+  if (limit === Infinity) {
+    return { allowed: true, remaining: Infinity, resetAt: null };
+  }
+
+  try {
+    const result = await dynamodb.get({
+      TableName: TABLE_NAME,
+      Key: { userId, feature: featureKey },
+    }).promise();
+
+    let usage = result.Item || { count: 0, resetAt: now + period };
+
+    // Reset if period expired
+    if (period !== Infinity && now > usage.resetAt) {
+      usage = { count: 0, resetAt: now + period };
+    }
+
+    const remaining = Math.max(0, limit - usage.count);
+
+    return {
+      allowed: usage.count < limit,
+      remaining,
+      resetAt: usage.resetAt,
+    };
+  } catch (error) {
+    console.error('Rate limit check error:', error);
+    // Fail open - allow the request but log the error
+    return { allowed: true, remaining: limit, resetAt: null };
+  }
+}
+
+/**
+ * Increment usage counter for a feature
+ */
+async function incrementUsage(userId, feature, tier) {
+  const now = Date.now();
+  const tierKey = tier === 'pro' ? 'pro' : 'free';
+
+  let featureKey = feature;
+  if (feature === 'photos' && tierKey === 'pro') {
+    featureKey = 'photos_per_day';
+  } else if (feature === 'photos') {
+    featureKey = 'photos_per_week';
+  }
+
+  const period = PERIODS[featureKey];
+
+  try {
+    // Get current usage
+    const result = await dynamodb.get({
+      TableName: TABLE_NAME,
+      Key: { userId, feature: featureKey },
+    }).promise();
+
+    let usage = result.Item || { count: 0, resetAt: now + period };
+
+    // Reset if period expired
+    if (period !== Infinity && now > usage.resetAt) {
+      usage = { count: 0, resetAt: now + period };
+    }
+
+    // Increment
+    usage.count += 1;
+
+    // Save
+    await dynamodb.put({
+      TableName: TABLE_NAME,
+      Item: { userId, feature: featureKey, ...usage },
+    }).promise();
+
+    return usage;
+  } catch (error) {
+    console.error('Rate limit increment error:', error);
+    throw error;
+  }
+}
+
+/**
+ * Get all usage stats for a user
+ */
+async function getUsageStats(userId, tier) {
+  const tierKey = tier === 'pro' ? 'pro' : 'free';
+  const features = Object.keys(RATE_LIMITS[tierKey]);
+
+  const stats = {};
+
+  for (const feature of features) {
+    try {
+      const result = await dynamodb.get({
+        TableName: TABLE_NAME,
+        Key: { userId, feature },
+      }).promise();
+
+      const usage = result.Item || { count: 0 };
+      stats[feature] = {
+        used: usage.count,
+        limit: RATE_LIMITS[tierKey][feature],
+        remaining: Math.max(0, RATE_LIMITS[tierKey][feature] - usage.count),
+        resetAt: usage.resetAt,
+      };
+    } catch (error) {
+      stats[feature] = {
+        used: 0,
+        limit: RATE_LIMITS[tierKey][feature],
+        remaining: RATE_LIMITS[tierKey][feature],
+        resetAt: null,
+      };
+    }
+  }
+
+  return stats;
+}
+
+module.exports = {
+  checkRateLimit,
+  incrementUsage,
+  getUsageStats,
+  RATE_LIMITS,
+};

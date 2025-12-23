@@ -1,0 +1,88 @@
+const db = require('../../shared/db/client');
+const { verifyToken, unauthorizedResponse } = require('../../shared/auth/verifyToken');
+
+/**
+ * Get user profile
+ * GET /user/profile
+ */
+exports.handler = async (event) => {
+  const headers = {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': '*',
+  };
+
+  try {
+    // Verify JWT token
+    const { userId, error: authError } = verifyToken(event);
+    if (authError || !userId) {
+      return unauthorizedResponse(authError);
+    }
+
+    const result = await db.query(
+      `SELECT u.id, u.email, u.tier, u.trial_ends_at,
+              s.status as subscription_status,
+              p.height_cm, p.weight_kg, p.age, p.gender, p.goal, p.intensity,
+              p.target_weight_change_per_week, p.allergies, p.food_dislikes,
+              p.medical_conditions, p.metabolic_adjustment_factor, p.id as profile_id
+       FROM users u
+       LEFT JOIN subscriptions s ON u.id = s.user_id AND s.status = 'active'
+       LEFT JOIN user_profiles p ON u.id = p.user_id
+       WHERE u.id = $1`,
+      [userId]
+    );
+
+    if (result.rows.length === 0) {
+      return {
+        statusCode: 404,
+        headers,
+        body: JSON.stringify({ error: 'User not found' }),
+      };
+    }
+
+    const user = result.rows[0];
+
+    const profile = user.profile_id
+      ? {
+          height_cm: user.height_cm,
+          weight_kg: user.weight_kg,
+          age: user.age,
+          gender: user.gender,
+          goal: user.goal,
+          intensity: user.intensity,
+          target_weight_change_per_week: user.target_weight_change_per_week,
+          allergies: user.allergies || [],
+          food_dislikes: user.food_dislikes || [],
+          medical_conditions: user.medical_conditions || [],
+          metabolic_adjustment_factor: user.metabolic_adjustment_factor || 1,
+        }
+      : null;
+
+    return {
+      statusCode: 200,
+      headers,
+      body: JSON.stringify({
+        success: true,
+        user: {
+          id: user.id,
+          email: user.email,
+          tier: user.tier,
+          subscription_status: user.subscription_status,
+          trial_ends_at: user.trial_ends_at,
+          profile,
+          has_completed_onboarding: !!profile,
+        },
+      }),
+    };
+  } catch (error) {
+    console.error('Get profile error:', error);
+
+    return {
+      statusCode: 500,
+      headers,
+      body: JSON.stringify({
+        error: 'Failed to get profile',
+        message: error.message,
+      }),
+    };
+  }
+};

@@ -1,0 +1,98 @@
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const db = require('../../shared/db/client');
+
+/**
+ * User signup
+ * POST /auth/signup
+ */
+exports.handler = async (event) => {
+  const headers = {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': '*',
+  };
+
+  try {
+    const body = JSON.parse(event.body);
+    const { email, password } = body;
+
+    // Validate input
+    if (!email || !password) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({ error: 'Email and password are required' }),
+      };
+    }
+
+    if (password.length < 8) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({ error: 'Password must be at least 8 characters' }),
+      };
+    }
+
+    // Check if user already exists
+    const existingUser = await db.query('SELECT id FROM users WHERE email = $1', [email.toLowerCase()]);
+    if (existingUser.rows.length > 0) {
+      return {
+        statusCode: 409,
+        headers,
+        body: JSON.stringify({ error: 'User already exists with this email' }),
+      };
+    }
+
+    // Hash password
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    // Calculate trial end date (7 days from now)
+    const trialEndsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+    // Create user
+    const result = await db.query(
+      `INSERT INTO users (email, password_hash, tier, trial_ends_at, created_at, updated_at)
+       VALUES ($1, $2, 'free', $3, NOW(), NOW())
+       RETURNING id, email, tier, trial_ends_at, created_at`,
+      [email.toLowerCase(), passwordHash, trialEndsAt]
+    );
+
+    const user = result.rows[0];
+
+    // Generate JWT token
+    const token = jwt.sign(
+      { userId: user.id, email: user.email, tier: user.tier },
+      process.env.JWT_SECRET,
+      { expiresIn: '30d' }
+    );
+
+    return {
+      statusCode: 201,
+      headers,
+      body: JSON.stringify({
+        success: true,
+        token,
+        user: {
+          id: user.id,
+          email: user.email,
+          tier: user.tier,
+          subscription_status: null,
+          trial_ends_at: user.trial_ends_at,
+          profile: null,
+          has_completed_onboarding: false,
+        },
+      }),
+    };
+  } catch (error) {
+    console.error('Signup error:', error);
+
+    return {
+      statusCode: 500,
+      headers,
+      body: JSON.stringify({
+        error: 'Failed to create account',
+        message: error.message,
+      }),
+    };
+  }
+};
