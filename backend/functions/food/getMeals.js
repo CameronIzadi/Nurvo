@@ -1,6 +1,11 @@
 const db = require('../../shared/db/client');
 const { verifyToken, unauthorizedResponse } = require('../../shared/auth/verifyToken');
 
+const toNumber = (value) => {
+  const numberValue = Number(value);
+  return Number.isFinite(numberValue) ? numberValue : 0;
+};
+
 /**
  * Get meals for a date range
  * GET /food/meals
@@ -40,10 +45,10 @@ exports.handler = async (event) => {
     // Calculate daily totals
     const totals = result.rows.reduce(
       (acc, meal) => ({
-        calories: acc.calories + (meal.calories || 0),
-        protein_g: acc.protein_g + (meal.protein_g || 0),
-        carbs_g: acc.carbs_g + (meal.carbs_g || 0),
-        fat_g: acc.fat_g + (meal.fat_g || 0),
+        calories: acc.calories + toNumber(meal.calories),
+        protein_g: acc.protein_g + toNumber(meal.protein_g),
+        carbs_g: acc.carbs_g + toNumber(meal.carbs_g),
+        fat_g: acc.fat_g + toNumber(meal.fat_g),
       }),
       { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }
     );
