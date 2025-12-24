@@ -8,6 +8,7 @@ export type UserTier = 'free' | 'pro';
 export type Goal = 'lose_weight' | 'gain_weight' | 'maintain';
 export type Intensity = 'low' | 'medium' | 'high';
 export type Gender = 'male' | 'female' | 'other';
+export type DietaryPreference = 'none' | 'vegetarian' | 'vegan';
 
 export interface UserProfile {
   height_cm: number;
@@ -19,6 +20,7 @@ export interface UserProfile {
   target_weight_change_per_week: number;
   allergies: string[];
   food_dislikes: string[];
+  dietary_preference: DietaryPreference;
   medical_conditions: string[];
   metabolic_adjustment_factor: number;
 }
@@ -128,6 +130,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
             target_weight_change_per_week: 0.5,
             allergies: [],
             food_dislikes: [],
+            dietary_preference: 'none',
             medical_conditions: [],
             metabolic_adjustment_factor: 1.0,
           },

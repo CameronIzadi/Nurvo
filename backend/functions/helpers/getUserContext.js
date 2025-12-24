@@ -21,8 +21,8 @@ exports.handler = async (event) => {
       `SELECT u.id, u.tier, u.email,
               p.goal, p.intensity, p.target_weight_change_per_week,
               p.weight_kg, p.height_cm, p.age, p.gender,
-              p.allergies, p.food_dislikes, p.medical_conditions,
-              p.metabolic_adjustment_factor
+              p.allergies, p.food_dislikes, p.dietary_preference,
+              p.medical_conditions, p.metabolic_adjustment_factor
        FROM users u
        LEFT JOIN user_profiles p ON u.id = p.user_id
        WHERE u.id = $1`,
@@ -54,6 +54,7 @@ exports.handler = async (event) => {
         gender: user.gender,
         allergies: user.allergies || [],
         food_dislikes: user.food_dislikes || [],
+        dietary_preference: user.dietary_preference || 'none',
         medical_conditions: user.medical_conditions || [],
         metabolic_adjustment_factor: user.metabolic_adjustment_factor || 1,
       } : null,

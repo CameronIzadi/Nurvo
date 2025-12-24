@@ -24,9 +24,9 @@ exports.handler = async (event) => {
     await db.query(
       `INSERT INTO user_profiles (
         user_id, height_cm, weight_kg, age, gender, goal, intensity,
-        target_weight_change_per_week, allergies, food_dislikes, medical_conditions,
-        metabolic_adjustment_factor, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
+        target_weight_change_per_week, allergies, food_dislikes, dietary_preference,
+        medical_conditions, metabolic_adjustment_factor, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
       ON CONFLICT (user_id) DO UPDATE SET
         height_cm = COALESCE(EXCLUDED.height_cm, user_profiles.height_cm),
         weight_kg = COALESCE(EXCLUDED.weight_kg, user_profiles.weight_kg),
@@ -37,6 +37,7 @@ exports.handler = async (event) => {
         target_weight_change_per_week = COALESCE(EXCLUDED.target_weight_change_per_week, user_profiles.target_weight_change_per_week),
         allergies = COALESCE(EXCLUDED.allergies, user_profiles.allergies),
         food_dislikes = COALESCE(EXCLUDED.food_dislikes, user_profiles.food_dislikes),
+        dietary_preference = COALESCE(EXCLUDED.dietary_preference, user_profiles.dietary_preference),
         medical_conditions = COALESCE(EXCLUDED.medical_conditions, user_profiles.medical_conditions),
         metabolic_adjustment_factor = COALESCE(EXCLUDED.metabolic_adjustment_factor, user_profiles.metabolic_adjustment_factor),
         updated_at = NOW()`,
@@ -51,6 +52,7 @@ exports.handler = async (event) => {
         body.target_weight_change_per_week || null,
         body.allergies || null,
         body.food_dislikes || null,
+        body.dietary_preference || null,
         body.medical_conditions || null,
         body.metabolic_adjustment_factor || 1,
       ]
