@@ -6,7 +6,6 @@ const toNumber = (value) => {
   return Number.isFinite(numberValue) ? numberValue : 0;
 };
 
-<<<<<<< HEAD
 const parseDateParam = (value) => {
   if (!value) {
     return { date: null };
@@ -19,9 +18,6 @@ const parseDateParam = (value) => {
 
   return { date: parsed };
 };
-
-=======
->>>>>>> origin/main
 /**
  * Get meals for a date range
  * GET /food/meals
