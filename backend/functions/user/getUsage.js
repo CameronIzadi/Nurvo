@@ -35,10 +35,18 @@ exports.handler = async (event) => {
   };
 
   try {
+    const requestId = event.requestContext?.requestId;
+    if (requestId) {
+      console.log('Usage request', { requestId });
+    }
+
     // Verify JWT token
     const { userId, tier: authTier, error: authError } = verifyToken(event);
     if (authError || !userId) {
       return unauthorizedResponse(authError);
+    }
+    if (requestId) {
+      console.log('Usage auth ok', { requestId, userId });
     }
 
     const tier = await getUserTier(userId, authTier);

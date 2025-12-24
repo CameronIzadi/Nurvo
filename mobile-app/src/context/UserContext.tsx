@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { api } from '../services/api';
 import { configureRevenueCat, loginRevenueCat, logoutRevenueCat } from '../services/revenuecat';
@@ -253,7 +253,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const refreshUsage = async () => {
+  const refreshUsage = useCallback(async () => {
     if (!user) return;
 
     try {
@@ -262,12 +262,20 @@ export function UserProvider({ children }: { children: ReactNode }) {
         setUsage(response.usage);
       }
     } catch (error) {
-      console.error('Refresh usage error:', error);
+      const status = (error as any)?.response?.status;
+      const data = (error as any)?.response?.data;
+      const headers = (error as any)?.response?.headers;
+      console.error(
+        'Refresh usage error:',
+        status,
+        data || error,
+        headers?.['x-amzn-requestid'] || headers?.['x-amzn-request-id'] || headers?.['x-amzn-errortype']
+      );
       // Don't throw - this is a background refresh
     }
-  };
+  }, [user]);
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     try {
       const response = await api.getProfile();
       if (response.success && response.user) {
@@ -276,7 +284,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error('Refresh user error:', error);
     }
-  };
+  }, []);
 
   return (
     <UserContext.Provider

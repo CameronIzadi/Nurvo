@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { Text, Surface, Button, ProgressBar, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,9 +24,10 @@ export default function HomeScreen() {
   const isFree = user?.tier === 'free';
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const hasFetchedRef = useRef(false);
 
   const fetchDashboard = useCallback(async () => {
-    const showLoading = !dashboardData;
+    const showLoading = !hasFetchedRef.current;
     if (showLoading) {
       setLoading(true);
     }
@@ -54,17 +55,22 @@ export default function HomeScreen() {
       // Also refresh usage stats
       await refreshUsage();
     } catch (err) {
-      console.error('Dashboard fetch error:', err);
+      const status = (err as any)?.response?.status;
+      const data = (err as any)?.response?.data;
+      const headers = (err as any)?.response?.headers;
+      console.error(
+        'Dashboard fetch error:',
+        status,
+        data || err,
+        headers?.['x-amzn-requestid'] || headers?.['x-amzn-request-id'] || headers?.['x-amzn-errortype']
+      );
     } finally {
       if (showLoading) {
         setLoading(false);
+        hasFetchedRef.current = true;
       }
     }
-  }, [dashboardData, refreshUsage]);
-
-  useEffect(() => {
-    fetchDashboard();
-  }, [fetchDashboard]);
+  }, [refreshUsage]);
 
   useFocusEffect(
     useCallback(() => {

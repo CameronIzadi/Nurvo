@@ -10,17 +10,27 @@ const toNumber = (value) => {
  * Get dashboard data including projected weight and daily summary
  * GET /dashboard
  */
-exports.handler = async (event) => {
+exports.handler = async (event, context) => {
   const headers = {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': '*',
   };
 
   try {
+    const requestId = event.requestContext?.requestId;
+    const extendedRequestId = event.requestContext?.extendedRequestId;
+    const lambdaRequestId = context?.awsRequestId;
+    if (requestId) {
+      console.log('Dashboard request', { requestId, extendedRequestId, lambdaRequestId });
+    }
+
     // Verify JWT token
     const { userId, error: authError } = verifyToken(event);
     if (authError || !userId) {
       return unauthorizedResponse(authError);
+    }
+    if (requestId) {
+      console.log('Dashboard auth ok', { requestId, userId });
     }
 
     // Get user profile
@@ -81,9 +91,10 @@ exports.handler = async (event) => {
     );
 
     // Calculate weekly projection
-    const targetCalories = program?.daily_calories || 2000;
-    const metabolicFactor = profile.metabolic_adjustment_factor || 1;
-    const targetWeightChangeLbs = profile.target_weight_change_per_week || 0.5;
+    const goal = profile.goal || 'maintain';
+    const targetCalories = toNumber(program?.daily_calories) || 2000;
+    const metabolicFactor = toNumber(profile.metabolic_adjustment_factor) || 1;
+    const targetWeightChangeLbs = toNumber(profile.target_weight_change_per_week) || 0.5;
 
     let actualWeeklyCalories = weekMealsResult.rows.reduce(
       (sum, day) => sum + toNumber(day.total_calories),
@@ -96,9 +107,13 @@ exports.handler = async (event) => {
 
     if (daysLogged === 0) {
       // No meals logged yet - assume user is on track with their target
-      projectedWeightChange = profile.goal === 'lose_weight'
-        ? -targetWeightChangeLbs
-        : targetWeightChangeLbs;
+      if (goal === 'lose_weight') {
+        projectedWeightChange = -targetWeightChangeLbs;
+      } else if (goal === 'gain_weight') {
+        projectedWeightChange = targetWeightChangeLbs;
+      } else {
+        projectedWeightChange = 0;
+      }
       projectedWeeklyCalories = targetCalories * 7; // Assume on target
     } else {
       // Calculate based on actual logged meals
@@ -107,16 +122,28 @@ exports.handler = async (event) => {
       projectedWeightChange = (expectedDeficit / 3500) * metabolicFactor;
 
       // Apply goal direction
-      if (profile.goal === 'lose_weight') {
+      if (goal === 'lose_weight') {
         projectedWeightChange = -Math.abs(projectedWeightChange);
+      } else if (goal === 'gain_weight') {
+        projectedWeightChange = Math.abs(projectedWeightChange);
       }
     }
 
     // Current and projected weight
-    const currentWeight = profile.weight_kg;
-    const projectedWeight = currentWeight + (projectedWeightChange * 0.453592); // Convert lbs to kg
+    const currentWeight = profile.weight_kg == null ? null : toNumber(profile.weight_kg);
+    const projectedWeightChangeSafe = Number.isFinite(projectedWeightChange)
+      ? projectedWeightChange
+      : 0;
+    const projectedWeight = Number.isFinite(currentWeight)
+      ? currentWeight + (projectedWeightChangeSafe * 0.453592) // Convert lbs to kg
+      : null;
+    const projectedWeightKg = Number.isFinite(projectedWeight)
+      ? Math.round(projectedWeight * 10) / 10
+      : null;
+    const projectedChangeLbs = Math.round(projectedWeightChangeSafe * 10) / 10;
+    const projectedChangeKg = Math.round(projectedWeightChangeSafe * 0.453592 * 10) / 10;
 
-    return {
+    const response = {
       statusCode: 200,
       headers,
       body: JSON.stringify({
@@ -137,16 +164,20 @@ exports.handler = async (event) => {
           },
           projection: {
             current_weight_kg: currentWeight,
-            projected_weight_kg: Math.round(projectedWeight * 10) / 10,
-            projected_change_lbs: Math.round(projectedWeightChange * 10) / 10,
-            projected_change_kg: Math.round(projectedWeightChange * 0.453592 * 10) / 10,
+            projected_weight_kg: projectedWeightKg,
+            projected_change_lbs: projectedChangeLbs,
+            projected_change_kg: projectedChangeKg,
             target_change_per_week_lbs: targetWeightChangeLbs,
-            on_track: daysLogged === 0 || Math.abs(projectedWeightChange) >= targetWeightChangeLbs * 0.8,
+            on_track: daysLogged === 0 || Math.abs(projectedWeightChangeSafe) >= targetWeightChangeLbs * 0.8,
           },
           program: program || null,
         },
       }),
     };
+    if (requestId) {
+      console.log('Dashboard response ok', { requestId });
+    }
+    return response;
   } catch (error) {
     console.error('Dashboard error:', error);
 
