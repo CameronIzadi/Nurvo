@@ -6,6 +6,18 @@ const toNumber = (value) => {
   return Number.isFinite(numberValue) ? numberValue : 0;
 };
 
+const parseDateParam = (value) => {
+  if (!value) {
+    return { date: null };
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return { error: 'Invalid date format. Use ISO 8601.' };
+  }
+
+  return { date: parsed };
+};
 /**
  * Get meals for a date range
  * GET /food/meals
@@ -24,13 +36,35 @@ exports.handler = async (event) => {
     }
 
     const { startDate, endDate } = event.queryStringParameters || {};
+    const startParse = parseDateParam(startDate);
+    const endParse = parseDateParam(endDate);
+
+    if (startParse.error || endParse.error) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({
+          error: startParse.error || endParse.error,
+        }),
+      };
+    }
 
     // Default to today if no dates provided
-    const start = startDate ? new Date(startDate) : new Date();
+    const start = startParse.date || new Date();
     start.setHours(0, 0, 0, 0);
 
-    const end = endDate ? new Date(endDate) : new Date();
+    const end = endParse.date || new Date();
     end.setHours(23, 59, 59, 999);
+
+    if (start > end) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({
+          error: 'startDate must be before endDate',
+        }),
+      };
+    }
 
     const result = await db.query(
       `SELECT id, food_name, calories, protein_g, carbs_g, fat_g,

@@ -18,6 +18,7 @@ provider:
     GEMINI_API_KEY: ${env:GEMINI_API_KEY}
     JWT_SECRET: ${env:JWT_SECRET}
     S3_BUCKET: ophem-food-photos-${self:provider.stage}
+    REVENUECAT_WEBHOOK_SECRET: ${env:REVENUECAT_WEBHOOK_SECRET}
 
   iam:
     role:
@@ -81,6 +82,14 @@ functions:
           method: post
           cors: true
 
+  logout:
+    handler: functions/auth/logout.handler
+    events:
+      - http:
+          path: /auth/logout
+          method: post
+          cors: true
+
   # User
   getProfile:
     handler: functions/user/getProfile.handler
@@ -112,12 +121,6 @@ functions:
 
   getUsage:
     handler: functions/user/getUsage.handler
-    vpc:
-      securityGroupIds:
-        - sg-01d770c2ef637021d
-      subnetIds:
-        - subnet-0c8d1ade699c9f486
-        - subnet-0e17a4687b890fb1e
     events:
       - http:
           path: /user/usage
@@ -167,6 +170,15 @@ functions:
     events:
       - http:
           path: /food/analyze
+          method: post
+          cors: true
+
+  getFoodUploadUrl:
+    handler: functions/food/getUploadUrl.handler
+    # NO VPC - S3 presign and public internet
+    events:
+      - http:
+          path: /food/upload-url
           method: post
           cors: true
 
@@ -259,6 +271,35 @@ functions:
       - http:
           path: /webhooks/revenuecat
           method: post
+
+  # Subscriptions
+  getSubscriptionStatus:
+    handler: functions/subscription/getStatus.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /subscription/status
+          method: get
+          cors: true
+
+  verifySubscription:
+    handler: functions/subscription/verifyPurchase.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /subscription/verify
+          method: post
+          cors: true
 
   # ============ DB HELPER FUNCTIONS (VPC - invoked by orchestrators) ============
 

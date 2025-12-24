@@ -95,6 +95,14 @@ class ApiService {
     return response.data;
   }
 
+  async getFoodUploadUrl(contentType = 'image/jpeg', fileExtension = 'jpg') {
+    const response = await this.client.post('/food/upload-url', {
+      content_type: contentType,
+      file_extension: fileExtension,
+    });
+    return response.data;
+  }
+
   async saveMeal(mealData: any) {
     const response = await this.client.post('/food/log', mealData);
     return response.data;

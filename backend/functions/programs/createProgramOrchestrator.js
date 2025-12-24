@@ -42,11 +42,41 @@ exports.handler = async (event) => {
     const contextResult = await lambda.send(new InvokeCommand({
       FunctionName: `ophem-api-${STAGE}-getUserContext`,
       InvocationType: 'RequestResponse',
-      Payload: JSON.stringify({ userId }),
+      Payload: JSON.stringify({ userId, includeProgram: true }),
     }));
 
     const contextResponse = JSON.parse(Buffer.from(contextResult.Payload).toString());
     const tier = contextResponse.user?.tier || 'free';
+    const hasProgram = !!contextResponse.program;
+
+    // Check program create/tweak limits
+    const programFeature = hasProgram ? 'program_tweaks' : 'program_creates';
+    const rateCheckResult = await lambda.send(new InvokeCommand({
+      FunctionName: `ophem-api-${STAGE}-updateUsage`,
+      InvocationType: 'RequestResponse',
+      Payload: JSON.stringify({
+        userId,
+        feature: programFeature,
+        tier,
+        action: 'check',
+      }),
+    }));
+
+    const rateCheck = JSON.parse(Buffer.from(rateCheckResult.Payload).toString());
+
+    if (!rateCheck.allowed) {
+      return {
+        statusCode: 429,
+        headers,
+        body: JSON.stringify({
+          error: 'Rate limit exceeded',
+          message: hasProgram
+            ? 'You have used all your program tweaks. Upgrade to Pro for more!'
+            : 'You have already created your free program. Upgrade to Pro for more!',
+          resetAt: rateCheck.resetAt,
+        }),
+      };
+    }
 
     // Add target weight change based on intensity
     const intensityMap = {
@@ -76,6 +106,18 @@ exports.handler = async (event) => {
     if (!saveResponse.success) {
       throw new Error(saveResponse.error || 'Failed to save program');
     }
+
+    // Increment program usage counter (fire and forget)
+    await lambda.send(new InvokeCommand({
+      FunctionName: `ophem-api-${STAGE}-updateUsage`,
+      InvocationType: 'Event',
+      Payload: JSON.stringify({
+        userId,
+        feature: programFeature,
+        tier,
+        action: 'increment',
+      }),
+    }));
 
     return {
       statusCode: 200,

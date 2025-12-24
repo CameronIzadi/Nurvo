@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { api } from '../services/api';
+import { configureRevenueCat, loginRevenueCat, logoutRevenueCat } from '../services/revenuecat';
 
 // Types
 export type UserTier = 'free' | 'pro';
@@ -67,6 +68,9 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
   // Check for existing session on mount
   useEffect(() => {
+    configureRevenueCat().catch((error) => {
+      console.warn('RevenueCat configure error:', error);
+    });
     checkAuthStatus();
   }, []);
 
@@ -79,6 +83,9 @@ export function UserProvider({ children }: { children: ReactNode }) {
           const response = await api.getProfile();
           if (response.success && response.user) {
             setUser(response.user);
+            loginRevenueCat(response.user.id).catch((error) => {
+              console.warn('RevenueCat login error:', error);
+            });
             // Also refresh usage stats
             refreshUsage();
           } else {
@@ -105,7 +112,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
       // Remove these before production release
       if (__DEV__ && (email === 'testpro' || email === 'testfree')) {
         const isPro = email === 'testpro';
-        setUser({
+        const devUser = {
           id: `test-${isPro ? 'pro' : 'free'}-user`,
           email: `${email}@test.com`,
           tier: isPro ? 'pro' : 'free',
@@ -125,8 +132,12 @@ export function UserProvider({ children }: { children: ReactNode }) {
             metabolic_adjustment_factor: 1.0,
           },
           has_completed_onboarding: true,
-        });
+        } as User;
+        setUser(devUser);
         await SecureStore.setItemAsync('auth_token', 'dev-test-token');
+        loginRevenueCat(devUser.id).catch((error) => {
+          console.warn('RevenueCat login error:', error);
+        });
         return;
       }
 
@@ -138,6 +149,11 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
         // Set user data
         setUser(response.user);
+        try {
+          await loginRevenueCat(response.user.id);
+        } catch (error) {
+          console.warn('RevenueCat login error:', error);
+        }
 
         // Refresh usage stats
         await refreshUsage();
@@ -165,6 +181,11 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
         // Set user data
         setUser(response.user);
+        try {
+          await loginRevenueCat(response.user.id);
+        } catch (error) {
+          console.warn('RevenueCat login error:', error);
+        }
       } else {
         throw new Error(response.error || 'Signup failed');
       }
@@ -181,6 +202,11 @@ export function UserProvider({ children }: { children: ReactNode }) {
   const logout = async () => {
     try {
       await SecureStore.deleteItemAsync('auth_token');
+      try {
+        await logoutRevenueCat();
+      } catch (error) {
+        console.warn('RevenueCat logout error:', error);
+      }
       setUser(null);
       setUsage({
         photos_this_week: 0,

@@ -1,6 +1,8 @@
 // API Configuration
 // Using AWS API Gateway for both dev and prod since backend is deployed there
-export const API_URL = 'https://6mq9m6raoe.execute-api.us-east-1.amazonaws.com/staging';
+export const API_URL =
+  process.env.EXPO_PUBLIC_API_URL ||
+  'https://6mq9m6raoe.execute-api.us-east-1.amazonaws.com/staging';
 
 // Rate Limits
 export const RATE_LIMITS = {
@@ -66,7 +68,7 @@ export const COMMON_ALLERGENS = [
 ];
 
 // RevenueCat Configuration
-export const REVENUECAT_API_KEY = 'your_revenuecat_api_key';
+export const REVENUECAT_API_KEY = process.env.EXPO_PUBLIC_REVENUECAT_API_KEY || '';
 
 // App Store Product IDs
 export const PRODUCT_IDS = {

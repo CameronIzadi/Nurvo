@@ -10,6 +10,18 @@ exports.handler = async (event) => {
   };
 
   try {
+    const webhookSecret = process.env.REVENUECAT_WEBHOOK_SECRET;
+    if (webhookSecret) {
+      const authHeader = event.headers?.Authorization || event.headers?.authorization;
+      if (authHeader !== `Bearer ${webhookSecret}`) {
+        return {
+          statusCode: 401,
+          headers,
+          body: JSON.stringify({ error: 'Unauthorized' }),
+        };
+      }
+    }
+
     const body = JSON.parse(event.body);
     const { event: rcEvent } = body;
 

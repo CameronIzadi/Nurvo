@@ -3,6 +3,7 @@ import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Text, Button, Surface, Avatar, Divider, List } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useUser } from '../../context/UserContext';
+import { showRevenueCatPaywall } from '../../services/revenuecat';
 
 export default function ProfileScreen() {
   const { user, logout } = useUser();
@@ -18,9 +19,13 @@ export default function ProfileScreen() {
     );
   };
 
-  const handleUpgrade = () => {
-    // TODO: Navigate to paywall
-    Alert.alert('Upgrade', 'Paywall coming soon!');
+  const handleUpgrade = async () => {
+    try {
+      await showRevenueCatPaywall();
+    } catch (error: any) {
+      console.error('RevenueCat paywall error:', error);
+      Alert.alert('Upgrade', 'Unable to show paywall right now.');
+    }
   };
 
   const getInitials = (email: string) => {

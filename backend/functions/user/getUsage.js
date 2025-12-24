@@ -1,5 +1,28 @@
-const db = require('../../shared/db/client');
+const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
 const { verifyToken, unauthorizedResponse } = require('../../shared/auth/verifyToken');
+const { getUsageStats } = require('../../shared/middleware/rateLimiter');
+
+const lambda = new LambdaClient({ region: process.env.AWS_REGION || 'us-east-1' });
+const STAGE = process.env.STAGE || 'staging';
+
+const getUserTier = async (userId, fallbackTier) => {
+  try {
+    const result = await lambda.send(new InvokeCommand({
+      FunctionName: `ophem-api-${STAGE}-getUserContext`,
+      InvocationType: 'RequestResponse',
+      Payload: JSON.stringify({ userId }),
+    }));
+
+    const response = JSON.parse(Buffer.from(result.Payload).toString());
+    if (response?.user?.tier) {
+      return response.user.tier;
+    }
+  } catch (error) {
+    console.warn('getUsage tier lookup failed:', error.message);
+  }
+
+  return fallbackTier || 'free';
+};
 
 /**
  * Get user's usage statistics
@@ -13,48 +36,17 @@ exports.handler = async (event) => {
 
   try {
     // Verify JWT token
-    const { userId, error: authError } = verifyToken(event);
+    const { userId, tier: authTier, error: authError } = verifyToken(event);
     if (authError || !userId) {
       return unauthorizedResponse(authError);
     }
 
-    // Get today's date boundaries
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    // Get start of week (Sunday)
-    const startOfWeek = new Date(today);
-    startOfWeek.setDate(startOfWeek.getDate() - startOfWeek.getDay());
-
-    // Count photos this week
-    const photosWeekResult = await db.query(
-      `SELECT COUNT(*) as count FROM meals
-       WHERE user_id = $1 AND logged_at >= $2`,
-      [userId, startOfWeek]
-    );
-
-    // Count photos today
-    const photosTodayResult = await db.query(
-      `SELECT COUNT(*) as count FROM meals
-       WHERE user_id = $1 AND logged_at >= $2 AND logged_at < $3`,
-      [userId, today, tomorrow]
-    );
-
-    // Count chat messages today
-    const chatTodayResult = await db.query(
-      `SELECT COUNT(*) as count FROM chat_history
-       WHERE user_id = $1 AND role = 'user' AND created_at >= $2 AND created_at < $3`,
-      [userId, today, tomorrow]
-    );
-
-    // Count program tweaks
-    const programTweaksResult = await db.query(
-      `SELECT COUNT(*) as count FROM programs
-       WHERE user_id = $1`,
-      [userId]
-    );
+    const tier = await getUserTier(userId, authTier);
+    const stats = await getUsageStats(userId, tier);
+    const photosKey = tier === 'pro' ? 'photos_per_day' : 'photos_per_week';
+    const photosUsed = stats[photosKey]?.used || 0;
+    const chatUsed = stats.chat_per_day?.used || 0;
+    const programTweaksUsed = stats.program_tweaks?.used || 0;
 
     return {
       statusCode: 200,
@@ -62,10 +54,10 @@ exports.handler = async (event) => {
       body: JSON.stringify({
         success: true,
         usage: {
-          photos_this_week: parseInt(photosWeekResult.rows[0].count, 10),
-          photos_today: parseInt(photosTodayResult.rows[0].count, 10),
-          chat_today: parseInt(chatTodayResult.rows[0].count, 10),
-          program_tweaks_used: Math.max(0, parseInt(programTweaksResult.rows[0].count, 10) - 1),
+          photos_this_week: tier === 'pro' ? 0 : photosUsed,
+          photos_today: tier === 'pro' ? photosUsed : 0,
+          chat_today: chatUsed,
+          program_tweaks_used: programTweaksUsed,
         },
       }),
     };
