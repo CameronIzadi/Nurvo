@@ -32,6 +32,7 @@ exports.handler = async (event) => {
       portion_size,
       confidence,
       notes,
+      image_url,
       image_uri,
       logged_at,
     } = body;
@@ -66,7 +67,7 @@ exports.handler = async (event) => {
         portion_size || null,
         confidence || null,
         notes || null,
-        image_uri || null,
+        image_url || image_uri || null,
         logged_at ? new Date(logged_at) : new Date(),
       ]
     );

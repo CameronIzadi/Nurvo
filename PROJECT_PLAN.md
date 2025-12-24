@@ -30,7 +30,7 @@ An AI-powered iOS fitness app that provides empirical weight loss/gain projectio
 - **API:** AWS Lambda + API Gateway (Serverless)
 - **Runtime:** Node.js 20.x
 - **Database:** Amazon RDS (PostgreSQL 15)
-- **Authentication:** AWS Cognito
+- **Authentication:** Custom JWT (Phase 1), Cognito optional later
 - **File Storage:** Amazon S3
 - **Rate Limiting:** Amazon DynamoDB
 
@@ -82,5 +82,11 @@ An AI-powered iOS fitness app that provides empirical weight loss/gain projectio
 - Progress photos (post-MVP)
 
 ---
+
+## TODO (Later)
+
+- Configure `REVENUECAT_WEBHOOK_SECRET` in backend env and redeploy.
+- Set up an EAS development build for RevenueCat (Expo Go uses mocks only).
+- If using RevenueCat REST API, create a v2 key with minimal scopes (backend-only).
 
 See full project plan for detailed implementation phases.

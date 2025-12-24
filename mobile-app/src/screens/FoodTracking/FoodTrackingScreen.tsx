@@ -86,11 +86,38 @@ export default function FoodTrackingScreen() {
     }
   };
 
+  const uploadImage = async (uri: string) => {
+    const extension = uri.split('.').pop()?.toLowerCase() || 'jpg';
+    const contentType = extension === 'png' ? 'image/png' : 'image/jpeg';
+    const uploadResponse = await api.getFoodUploadUrl(contentType, extension);
+
+    if (!uploadResponse?.success || !uploadResponse.upload_url || !uploadResponse.file_url) {
+      throw new Error(uploadResponse?.error || 'Failed to get upload URL');
+    }
+
+    const uploadResult = await FileSystem.uploadAsync(
+      uploadResponse.upload_url,
+      uri,
+      {
+        httpMethod: 'PUT',
+        headers: { 'Content-Type': contentType },
+        uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+      }
+    );
+
+    if (uploadResult.status < 200 || uploadResult.status >= 300) {
+      throw new Error('Image upload failed');
+    }
+
+    return uploadResponse.file_url as string;
+  };
+
   const saveMeal = async () => {
     try {
+      const imageUrl = imageUri ? await uploadImage(imageUri) : null;
       await api.saveMeal({
         ...analysisResult,
-        image_uri: imageUri,
+        image_url: imageUrl,
         logged_at: new Date().toISOString(),
       });
       Alert.alert('Success', 'Meal logged successfully!');

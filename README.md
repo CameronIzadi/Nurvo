@@ -42,6 +42,7 @@ DB_USER=...
 DB_PASSWORD=...
 JWT_SECRET=...
 GEMINI_API_KEY=...
+REVENUECAT_WEBHOOK_SECRET=...
 ```
 
 3) Run locally:
@@ -57,7 +58,13 @@ cd mobile-app
 npm install
 ```
 
-2) Start Expo:
+2) Create `mobile-app/.env`:
+```
+EXPO_PUBLIC_API_URL=https://6mq9m6raoe.execute-api.us-east-1.amazonaws.com/staging
+EXPO_PUBLIC_REVENUECAT_API_KEY=your_revenuecat_public_sdk_key
+```
+
+3) Start Expo:
 ```bash
 npm run start
 ```
@@ -82,6 +89,5 @@ serverless deploy --stage staging --aws-profile <profile>
 ## Notes
 
 - API Gateway limits Lambda timeouts to 30s for HTTP endpoints.
-- `updateUsage` is intentionally not in the VPC so it can reach DynamoDB without a NAT/VPC endpoint.
-- RevenueCat webhook currently does not verify signature; consider adding verification before production.
-
+- `updateUsage` and `getUsage` are intentionally outside the VPC so they can reach DynamoDB without a NAT/VPC endpoint.
+- RevenueCat webhook signature is enforced when `REVENUECAT_WEBHOOK_SECRET` is set.

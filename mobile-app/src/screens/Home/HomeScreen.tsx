@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useUser } from '../../context/UserContext';
 import { RATE_LIMITS } from '../../config/constants';
 import { api } from '../../services/api';
+import { showRevenueCatPaywall } from '../../services/revenuecat';
 
 type DashboardData = {
   projected_weight_change: number;
@@ -80,6 +81,14 @@ export default function HomeScreen() {
       </SafeAreaView>
     );
   }
+
+  const handleUpgrade = async () => {
+    try {
+      await showRevenueCatPaywall();
+    } catch (error) {
+      console.error('RevenueCat paywall error:', error);
+    }
+  };
 
   // Default values if no data
   const data = dashboardData || {
@@ -199,7 +208,7 @@ export default function HomeScreen() {
                 {usage.chat_today}/{RATE_LIMITS.free.chat_per_day} today
               </Text>
             </View>
-            <Button mode="contained" style={styles.upgradeButton}>
+            <Button mode="contained" onPress={handleUpgrade} style={styles.upgradeButton}>
               Upgrade to Pro
             </Button>
           </Surface>

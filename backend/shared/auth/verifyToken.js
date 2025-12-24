@@ -23,7 +23,12 @@ function verifyToken(event) {
 
     const decoded = jwt.verify(token, JWT_SECRET);
 
-    return { userId: decoded.userId, error: null };
+    return {
+      userId: decoded.userId,
+      tier: decoded.tier,
+      email: decoded.email,
+      error: null,
+    };
   } catch (error) {
     console.error('Token verification error:', error.message);
     return { userId: null, error: 'Invalid or expired token' };
