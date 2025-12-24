@@ -3,7 +3,9 @@ import { View, StyleSheet, Image, ScrollView, Alert } from 'react-native';
 import { Text, Button, Surface, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
+import { File } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
+import { fromByteArray } from 'base64-js';
 import { useUser } from '../../context/UserContext';
 import { RATE_LIMITS } from '../../config/constants';
 import { api } from '../../services/api';
@@ -63,9 +65,9 @@ export default function FoodTrackingScreen() {
     setIsAnalyzing(true);
     try {
       // Convert image to base64
-      const base64 = await FileSystem.readAsStringAsync(uri, {
-        encoding: 'base64',
-      });
+      const file = new File(uri);
+      const buffer = await file.arrayBuffer();
+      const base64 = fromByteArray(new Uint8Array(buffer));
 
       const response = await api.analyzeFood(base64);
 
