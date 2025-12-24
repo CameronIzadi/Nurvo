@@ -91,3 +91,4 @@ serverless deploy --stage staging --aws-profile <profile>
 - API Gateway limits Lambda timeouts to 30s for HTTP endpoints.
 - `updateUsage` and `getUsage` are intentionally outside the VPC so they can reach DynamoDB without a NAT/VPC endpoint.
 - RevenueCat webhook signature is enforced when `REVENUECAT_WEBHOOK_SECRET` is set.
+- Smoke tests create temporary users (e.g., `ophem-smoke-<timestamp>@example.com`); delete them from `users` if needed.
