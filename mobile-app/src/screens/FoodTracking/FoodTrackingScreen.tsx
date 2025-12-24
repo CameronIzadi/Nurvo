@@ -64,7 +64,7 @@ export default function FoodTrackingScreen() {
     try {
       // Convert image to base64
       const base64 = await FileSystem.readAsStringAsync(uri, {
-        encoding: FileSystem.EncodingType.Base64,
+        encoding: 'base64',
       });
 
       const response = await api.analyzeFood(base64);
