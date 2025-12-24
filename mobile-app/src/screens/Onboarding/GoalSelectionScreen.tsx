@@ -38,8 +38,18 @@ export default function GoalSelectionScreen({ navigation }: GoalSelectionScreenP
   const handleContinue = async () => {
     if (!selectedGoal) return;
 
-    await updateProfile({ goal: selectedGoal });
-    navigation.navigate('IntensitySelection');
+    if (selectedGoal === 'maintain') {
+      // Skip intensity selection for maintain - no weight change needed
+      await updateProfile({
+        goal: selectedGoal,
+        intensity: 'medium', // Default intensity for plan strictness
+        target_weight_change_per_week: 0, // No weight change for maintain
+      });
+      navigation.navigate('PersonalInfo');
+    } else {
+      await updateProfile({ goal: selectedGoal });
+      navigation.navigate('IntensitySelection');
+    }
   };
 
   return (
