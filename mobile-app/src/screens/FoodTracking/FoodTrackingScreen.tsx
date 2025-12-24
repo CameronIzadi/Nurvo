@@ -3,7 +3,7 @@ import { View, StyleSheet, Image, ScrollView, Alert } from 'react-native';
 import { Text, Button, Surface, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { useUser } from '../../context/UserContext';
 import { RATE_LIMITS } from '../../config/constants';
 import { api } from '../../services/api';
