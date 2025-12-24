@@ -23,7 +23,8 @@ exports.handler = async (event) => {
               s.status as subscription_status,
               p.height_cm, p.weight_kg, p.age, p.gender, p.goal, p.intensity,
               p.target_weight_change_per_week, p.allergies, p.food_dislikes,
-              p.medical_conditions, p.metabolic_adjustment_factor, p.user_id as profile_id
+              p.dietary_preference, p.medical_conditions,
+              p.metabolic_adjustment_factor, p.user_id as profile_id
        FROM users u
        LEFT JOIN subscriptions s ON u.id = s.user_id AND s.status = 'active'
        LEFT JOIN user_profiles p ON u.id = p.user_id
@@ -52,6 +53,7 @@ exports.handler = async (event) => {
           target_weight_change_per_week: user.target_weight_change_per_week,
           allergies: user.allergies || [],
           food_dislikes: user.food_dislikes || [],
+          dietary_preference: user.dietary_preference || 'none',
           medical_conditions: user.medical_conditions || [],
           metabolic_adjustment_factor: user.metabolic_adjustment_factor || 1,
         }
