@@ -1,18 +1,25 @@
 import React, { useState, useRef } from 'react';
-import { View, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
 import { Text, Button, Chip, TextInput, Surface } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
-import { useUser } from '../../context/UserContext';
+import { useUser, DietaryPreference } from '../../context/UserContext';
 import { COMMON_ALLERGENS } from '../../config/constants';
 
 type AllergiesScreenProps = {
   navigation: NativeStackNavigationProp<OnboardingStackParamList, 'Allergies'>;
 };
 
+const DIETARY_OPTIONS: { id: DietaryPreference; label: string; emoji: string; description: string }[] = [
+  { id: 'none', label: 'No Restriction', emoji: '🍽️', description: 'I eat everything' },
+  { id: 'vegetarian', label: 'Vegetarian', emoji: '🥗', description: 'No meat or fish' },
+  { id: 'vegan', label: 'Vegan', emoji: '🌱', description: 'No animal products' },
+];
+
 export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
   const { updateProfile } = useUser();
+  const [dietaryPreference, setDietaryPreference] = useState<DietaryPreference>('none');
   const [selectedAllergens, setSelectedAllergens] = useState<string[]>([]);
   const [foodDislikes, setFoodDislikes] = useState<string[]>([]);
   const [newDislike, setNewDislike] = useState('');
@@ -39,6 +46,7 @@ export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
 
   const handleContinue = async () => {
     await updateProfile({
+      dietary_preference: dietaryPreference,
       allergies: selectedAllergens,
       food_dislikes: foodDislikes,
     });
@@ -66,6 +74,45 @@ export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
             We'll make sure your meal plan avoids these foods
           </Text>
         </View>
+
+        <Surface style={styles.section} elevation={1}>
+          <Text variant="titleMedium" style={styles.sectionTitle}>
+            Dietary Preference
+          </Text>
+          <View style={styles.dietaryContainer}>
+            {DIETARY_OPTIONS.map((option) => (
+              <TouchableOpacity
+                key={option.id}
+                onPress={() => setDietaryPreference(option.id)}
+                activeOpacity={0.7}
+              >
+                <Surface
+                  style={[
+                    styles.dietaryCard,
+                    dietaryPreference === option.id && styles.dietaryCardSelected,
+                  ]}
+                  elevation={dietaryPreference === option.id ? 2 : 1}
+                >
+                  <Text style={styles.dietaryEmoji}>{option.emoji}</Text>
+                  <View style={styles.dietaryTextContainer}>
+                    <Text
+                      variant="titleSmall"
+                      style={[
+                        styles.dietaryLabel,
+                        dietaryPreference === option.id && styles.dietaryLabelSelected,
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
+                    <Text variant="bodySmall" style={styles.dietaryDescription}>
+                      {option.description}
+                    </Text>
+                  </View>
+                </Surface>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </Surface>
 
         <Surface style={styles.section} elevation={1}>
           <Text variant="titleMedium" style={styles.sectionTitle}>
@@ -191,6 +238,41 @@ const styles = StyleSheet.create({
   sectionSubtitle: {
     color: '#757575',
     marginBottom: 12,
+  },
+  dietaryContainer: {
+    gap: 10,
+    marginTop: 12,
+  },
+  dietaryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  dietaryCardSelected: {
+    borderColor: '#4CAF50',
+    backgroundColor: '#E8F5E9',
+  },
+  dietaryEmoji: {
+    fontSize: 28,
+    marginRight: 12,
+  },
+  dietaryTextContainer: {
+    flex: 1,
+  },
+  dietaryLabel: {
+    color: '#212121',
+    fontWeight: '600',
+  },
+  dietaryLabelSelected: {
+    color: '#4CAF50',
+  },
+  dietaryDescription: {
+    color: '#757575',
+    marginTop: 2,
   },
   chipContainer: {
     flexDirection: 'row',
