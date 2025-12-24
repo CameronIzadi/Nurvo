@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { Text, Surface, Button, ProgressBar, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { useUser } from '../../context/UserContext';
 import { RATE_LIMITS } from '../../config/constants';
 import { api } from '../../services/api';
@@ -24,38 +25,52 @@ export default function HomeScreen() {
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const fetchDashboard = async () => {
-      try {
-        const response = await api.getDashboard();
-        if (response.success && response.dashboard) {
-          const d = response.dashboard;
-          // Transform backend response to frontend format
-          setDashboardData({
-            projected_weight_change: d.projection?.projected_change_lbs || 0,
-            avg_daily_calories: d.weekly?.days_logged
-              ? Math.round(d.weekly.calories_logged / d.weekly.days_logged)
-              : 0,
-            avg_daily_protein: d.today?.protein_g || 0,
-            avg_daily_fat: d.today?.fat_g || 0,
-            days_tracked: d.weekly?.days_logged || 0,
-            current_weight: d.projection?.current_weight_kg
-              ? Math.round(d.projection.current_weight_kg * 2.205)
-              : 0,
-            target_calories: d.program?.daily_calories || d.today?.target_calories || 2000,
-            target_protein: d.program?.daily_protein_g || 150,
-          });
-        }
-        // Also refresh usage stats
-        await refreshUsage();
-      } catch (err) {
-        console.error('Dashboard fetch error:', err);
-      } finally {
+  const fetchDashboard = useCallback(async () => {
+    const showLoading = !dashboardData;
+    if (showLoading) {
+      setLoading(true);
+    }
+
+    try {
+      const response = await api.getDashboard();
+      if (response.success && response.dashboard) {
+        const d = response.dashboard;
+        // Transform backend response to frontend format
+        setDashboardData({
+          projected_weight_change: d.projection?.projected_change_lbs || 0,
+          avg_daily_calories: d.weekly?.days_logged
+            ? Math.round(d.weekly.calories_logged / d.weekly.days_logged)
+            : 0,
+          avg_daily_protein: d.today?.protein_g || 0,
+          avg_daily_fat: d.today?.fat_g || 0,
+          days_tracked: d.weekly?.days_logged || 0,
+          current_weight: d.projection?.current_weight_kg
+            ? Math.round(d.projection.current_weight_kg * 2.205)
+            : 0,
+          target_calories: d.program?.daily_calories || d.today?.target_calories || 2000,
+          target_protein: d.program?.daily_protein_g || 150,
+        });
+      }
+      // Also refresh usage stats
+      await refreshUsage();
+    } catch (err) {
+      console.error('Dashboard fetch error:', err);
+    } finally {
+      if (showLoading) {
         setLoading(false);
       }
-    };
+    }
+  }, [dashboardData, refreshUsage]);
+
+  useEffect(() => {
     fetchDashboard();
-  }, []);
+  }, [fetchDashboard]);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchDashboard();
+    }, [fetchDashboard])
+  );
 
   const isLosingWeight = user?.profile?.goal === 'lose_weight';
 

@@ -11,7 +11,7 @@ import { RATE_LIMITS } from '../../config/constants';
 import { api } from '../../services/api';
 
 export default function FoodTrackingScreen() {
-  const { user, usage } = useUser();
+  const { user, usage, refreshUsage } = useUser();
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<any>(null);
@@ -122,6 +122,7 @@ export default function FoodTrackingScreen() {
         image_url: imageUrl,
         logged_at: new Date().toISOString(),
       });
+      await refreshUsage();
       Alert.alert('Success', 'Meal logged successfully!');
       setImageUri(null);
       setAnalysisResult(null);
