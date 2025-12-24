@@ -85,9 +85,19 @@ An AI-powered iOS fitness app that provides empirical weight loss/gain projectio
 
 ## TODO (Later)
 
+- Add `/chat/message` smoke test (Gemini usage).
+- Add Foody Finds (Google Maps nearby search) that recommends restaurants and portioned orders based on the user's program.
 - Configure `REVENUECAT_WEBHOOK_SECRET` in backend env and redeploy.
+- Secure RevenueCat webhooks with an Authorization header check.
 - Set up an EAS development build for RevenueCat (Expo Go uses mocks only).
 - If using RevenueCat REST API, create a v2 key with minimal scopes (backend-only).
-- Add `/chat/message` smoke test (Gemini usage).
+- Enforce program create/tweak limits in orchestrator handlers.
+- Align `/user/usage` with the rate-limiter counters (Dynamo) instead of DB counts.
+- Validate `startDate`/`endDate` in `/food/meals` to avoid invalid date errors.
+- Remove or lock down legacy handlers that accept `test-user` to avoid accidental exposure.
+- Make the mobile API base URL configurable via env for non-staging builds.
+- Align `/auth/logout` client calls with a backend route (or remove the call).
+
+---
 
 See full project plan for detailed implementation phases.
