@@ -2,10 +2,16 @@ import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Text, Button, Surface, Avatar, Divider, List } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useUser } from '../../context/UserContext';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
+import { ProfileStackParamList } from '../../navigation/ProfileNavigator';
+
+type ProfileScreenNavigationProp = NativeStackNavigationProp<ProfileStackParamList, 'ProfileMain'>;
 
 export default function ProfileScreen() {
+  const navigation = useNavigation<ProfileScreenNavigationProp>();
   const { user, logout } = useUser();
 
   const handleLogout = () => {
@@ -72,9 +78,10 @@ export default function ProfileScreen() {
         <Surface style={styles.section} elevation={1}>
           <List.Item
             title="My Program"
-            description="View and edit your diet plan"
+            description="View your diet plan"
             left={(props) => <List.Icon {...props} icon="food-apple" />}
             right={(props) => <List.Icon {...props} icon="chevron-right" />}
+            onPress={() => navigation.navigate('ViewProgram')}
           />
           <Divider />
           <List.Item
@@ -98,13 +105,15 @@ export default function ProfileScreen() {
             description="Height, weight, age, gender"
             left={(props) => <List.Icon {...props} icon="account" />}
             right={(props) => <List.Icon {...props} icon="chevron-right" />}
+            onPress={() => navigation.navigate('PersonalInfo')}
           />
           <Divider />
           <List.Item
             title="Allergies & Preferences"
-            description="Update food restrictions"
+            description="View food restrictions"
             left={(props) => <List.Icon {...props} icon="food-off" />}
             right={(props) => <List.Icon {...props} icon="chevron-right" />}
+            onPress={() => navigation.navigate('AllergiesPreferences')}
           />
           <Divider />
           <List.Item
@@ -112,6 +121,7 @@ export default function ProfileScreen() {
             description="Conditions affecting metabolism"
             left={(props) => <List.Icon {...props} icon="medical-bag" />}
             right={(props) => <List.Icon {...props} icon="chevron-right" />}
+            onPress={() => navigation.navigate('MedicalConditionsEdit')}
           />
         </Surface>
 

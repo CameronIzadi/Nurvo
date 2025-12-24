@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import React, { useEffect, useState, useRef } from 'react';
+import { View, StyleSheet, ScrollView, Dimensions, FlatList } from 'react-native';
 import { Text, Button, Surface, Divider, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -18,21 +18,28 @@ type Meal = {
   calories: number;
 };
 
+type DayPlan = {
+  day: number;
+  meals: Meal[];
+};
+
 type Program = {
   daily_calories: number;
   daily_protein_g: number;
   daily_carbs_g: number;
   daily_fat_g: number;
-  meal_plan: Array<{
-    day: number;
-    meals: Meal[];
-  }>;
+  meal_plan: DayPlan[];
 };
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const CARD_WIDTH = SCREEN_WIDTH - 48; // 24px padding on each side
 
 export default function ProgramReviewScreen({ navigation }: ProgramReviewScreenProps) {
   const { completeOnboarding } = useUser();
   const [program, setProgram] = useState<Program | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activeDay, setActiveDay] = useState(0);
+  const flatListRef = useRef<FlatList>(null);
 
   useEffect(() => {
     const fetchProgram = async () => {
@@ -52,11 +59,17 @@ export default function ProgramReviewScreen({ navigation }: ProgramReviewScreenP
 
   const handleComplete = () => {
     completeOnboarding();
-    // Navigation will automatically switch to Main due to RootNavigator logic
   };
 
-  // Get first day's meals for preview
-  const firstDayMeals = program?.meal_plan?.[0]?.meals || [];
+  const onViewableItemsChanged = useRef(({ viewableItems }: any) => {
+    if (viewableItems.length > 0) {
+      setActiveDay(viewableItems[0].index || 0);
+    }
+  }).current;
+
+  const viewabilityConfig = useRef({
+    itemVisiblePercentThreshold: 50,
+  }).current;
 
   if (loading) {
     return (
@@ -69,6 +82,48 @@ export default function ProgramReviewScreen({ navigation }: ProgramReviewScreenP
     );
   }
 
+  const mealPlan = program?.meal_plan || [];
+  const days = mealPlan.length > 0 ? mealPlan : Array.from({ length: 7 }, (_, i) => ({ day: i + 1, meals: [] }));
+
+  const renderDayCard = ({ item, index }: { item: DayPlan; index: number }) => {
+    const meals = item.meals || [];
+
+    return (
+      <View style={styles.dayCardContainer}>
+        <Surface style={styles.mealsCard} elevation={1}>
+          <Text variant="titleMedium" style={styles.mealsSectionTitle}>
+            Day {item.day} Meals
+          </Text>
+          {meals.length > 0 ? (
+            meals.map((meal, mealIndex) => (
+              <View key={`${meal.name}-${mealIndex}`}>
+                {mealIndex > 0 && <Divider style={styles.divider} />}
+                <View style={styles.mealItem}>
+                  <View style={styles.mealHeader}>
+                    <Text variant="titleSmall" style={styles.mealName}>{meal.name}</Text>
+                    <Text variant="bodySmall" style={styles.mealTime}>{meal.time}</Text>
+                  </View>
+                  {meal.foods?.map((food, i) => (
+                    <Text key={i} variant="bodyMedium" style={styles.foodItem}>
+                      • {food}
+                    </Text>
+                  ))}
+                  <Text variant="labelSmall" style={styles.mealCalories}>
+                    {meal.calories} cal
+                  </Text>
+                </View>
+              </View>
+            ))
+          ) : (
+            <Text variant="bodyMedium" style={styles.noMealsText}>
+              No meals planned for this day
+            </Text>
+          )}
+        </Surface>
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -78,7 +133,7 @@ export default function ProgramReviewScreen({ navigation }: ProgramReviewScreenP
             Your Program is Ready!
           </Text>
           <Text variant="bodyLarge" style={styles.subtitle}>
-            Here's your personalized meal plan
+            Swipe to view your 7-day meal plan
           </Text>
         </View>
 
@@ -114,39 +169,42 @@ export default function ProgramReviewScreen({ navigation }: ProgramReviewScreenP
           </View>
         </Surface>
 
-        <Surface style={styles.mealsCard} elevation={1}>
-          <Text variant="titleMedium" style={styles.mealsSectionTitle}>
-            Day 1 Meals
-          </Text>
-          {firstDayMeals.length > 0 ? (
-            firstDayMeals.map((meal, index) => (
-              <View key={`${meal.name}-${index}`}>
-                {index > 0 && <Divider style={styles.divider} />}
-                <View style={styles.mealItem}>
-                  <View style={styles.mealHeader}>
-                    <Text variant="titleSmall" style={styles.mealName}>{meal.name}</Text>
-                    <Text variant="bodySmall" style={styles.mealTime}>{meal.time}</Text>
-                  </View>
-                  {meal.foods?.map((food, i) => (
-                    <Text key={i} variant="bodyMedium" style={styles.foodItem}>
-                      • {food}
-                    </Text>
-                  ))}
-                  <Text variant="labelSmall" style={styles.mealCalories}>
-                    {meal.calories} cal
-                  </Text>
-                </View>
-              </View>
-            ))
-          ) : (
-            <Text variant="bodyMedium" style={styles.noMealsText}>
-              Your personalized meal plan is ready in the app!
-            </Text>
-          )}
-        </Surface>
+        {/* Day indicator dots */}
+        <View style={styles.dotsContainer}>
+          {days.map((_, index) => (
+            <View
+              key={index}
+              style={[
+                styles.dot,
+                activeDay === index && styles.activeDot,
+              ]}
+            />
+          ))}
+        </View>
+
+        {/* Swipeable day cards */}
+        <FlatList
+          ref={flatListRef}
+          data={days}
+          renderItem={renderDayCard}
+          keyExtractor={(item) => `day-${item.day}`}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          snapToInterval={CARD_WIDTH + 16}
+          decelerationRate="fast"
+          contentContainerStyle={styles.flatListContent}
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={viewabilityConfig}
+          getItemLayout={(_, index) => ({
+            length: CARD_WIDTH + 16,
+            offset: (CARD_WIDTH + 16) * index,
+            index,
+          })}
+        />
 
         <Text variant="bodySmall" style={styles.disclaimer}>
-          This is Day 1 of your 7-day plan. Your AI will adjust recommendations based on your actual meals and progress.
+          Your AI will adjust recommendations based on your actual meals and progress.
         </Text>
 
         <Button
@@ -177,11 +235,12 @@ const styles = StyleSheet.create({
     color: '#757575',
   },
   scrollContent: {
-    padding: 24,
+    paddingVertical: 24,
   },
   header: {
     alignItems: 'center',
     marginBottom: 24,
+    paddingHorizontal: 24,
   },
   emoji: {
     fontSize: 48,
@@ -201,19 +260,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: '#4CAF50',
     marginBottom: 16,
+    marginHorizontal: 24,
   },
   sectionTitle: {
     color: '#FFFFFF',
     marginBottom: 16,
-  },
-  mealsSectionTitle: {
-    color: '#212121',
-    marginBottom: 16,
-  },
-  noMealsText: {
-    color: '#757575',
-    textAlign: 'center',
-    paddingVertical: 20,
   },
   macrosGrid: {
     flexDirection: 'row',
@@ -229,11 +280,43 @@ const styles = StyleSheet.create({
   macroLabel: {
     color: 'rgba(255,255,255,0.8)',
   },
+  dotsContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+    gap: 8,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#E0E0E0',
+  },
+  activeDot: {
+    backgroundColor: '#4CAF50',
+    width: 24,
+  },
+  flatListContent: {
+    paddingHorizontal: 24,
+  },
+  dayCardContainer: {
+    width: CARD_WIDTH,
+    marginRight: 16,
+  },
   mealsCard: {
     padding: 20,
     borderRadius: 16,
     backgroundColor: '#FFFFFF',
+  },
+  mealsSectionTitle: {
+    color: '#212121',
     marginBottom: 16,
+  },
+  noMealsText: {
+    color: '#757575',
+    textAlign: 'center',
+    paddingVertical: 20,
   },
   mealItem: {
     paddingVertical: 12,
@@ -266,11 +349,14 @@ const styles = StyleSheet.create({
   disclaimer: {
     color: '#9E9E9E',
     textAlign: 'center',
+    marginTop: 16,
     marginBottom: 24,
+    paddingHorizontal: 24,
   },
   startButton: {
     borderRadius: 12,
     marginBottom: 16,
+    marginHorizontal: 24,
   },
   buttonContent: {
     paddingVertical: 8,

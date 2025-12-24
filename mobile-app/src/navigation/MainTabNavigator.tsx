@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import HomeScreen from '../screens/Home/HomeScreen';
 import FoodTrackingScreen from '../screens/FoodTracking/FoodTrackingScreen';
 import ChatScreen from '../screens/Chat/ChatScreen';
-import ProfileScreen from '../screens/Profile/ProfileScreen';
+import ProfileNavigator from './ProfileNavigator';
 
 export type MainTabParamList = {
   Home: undefined;
@@ -77,7 +77,7 @@ export default function MainTabNavigator() {
       />
       <Tab.Screen
         name="Profile"
-        component={ProfileScreen}
+        component={ProfileNavigator}
         options={{
           tabBarLabel: 'Profile',
           tabBarIcon: ({ color, size }) => (
