@@ -6,6 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
 import { fromByteArray } from 'base64-js';
+import { useNavigation } from '@react-navigation/native';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { RATE_LIMITS } from '../../config/constants';
@@ -15,6 +16,7 @@ import MealConfirmationScreen from './MealConfirmationScreen';
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export default function FoodTrackingScreen() {
+  const navigation = useNavigation();
   const { user, usage, refreshUsage } = useUser();
   const { theme, isDark } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
@@ -214,7 +216,7 @@ export default function FoodTrackingScreen() {
             icon="close"
             iconColor="#FFFFFF"
             size={28}
-            onPress={() => {}}
+            onPress={() => navigation.navigate('Home' as never)}
             style={styles.topBarButton}
           />
           <Text style={styles.title}>Log Meal</Text>
@@ -327,9 +329,8 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 150,
-    backgroundColor: 'transparent',
-    backgroundImage: 'linear-gradient(to bottom, rgba(0,0,0,0.6), transparent)',
+    height: 120,
+    backgroundColor: 'rgba(0,0,0,0.5)',
   },
   bottomGradient: {
     position: 'absolute',
@@ -337,7 +338,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 200,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: 'rgba(0,0,0,0.6)',
   },
   topBar: {
     position: 'absolute',
