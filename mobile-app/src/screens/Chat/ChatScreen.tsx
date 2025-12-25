@@ -87,7 +87,7 @@ export default function ChatScreen() {
         {!isUser && (
           <View style={[styles.avatarContainer, { backgroundColor: theme.colors.primary }]}>
             <IconButton
-              icon="robot"
+              icon="robot-outline"
               iconColor={isDark ? '#101f22' : '#000000'}
               size={16}
               style={styles.avatarIcon}
@@ -131,9 +131,9 @@ export default function ChatScreen() {
         <View style={styles.headerLeft}>
           <View style={[styles.headerAvatar, { backgroundColor: theme.colors.primary }]}>
             <IconButton
-              icon="robot"
+              icon="robot-outline"
               iconColor={isDark ? '#101f22' : '#000000'}
-              size={20}
+              size={22}
               style={styles.headerAvatarIcon}
             />
             <View style={styles.onlineIndicator} />
@@ -165,7 +165,7 @@ export default function ChatScreen() {
         <View style={styles.typingWrapper}>
           <View style={[styles.avatarContainer, { backgroundColor: theme.colors.primary }]}>
             <IconButton
-              icon="robot"
+              icon="robot-outline"
               iconColor={isDark ? '#101f22' : '#000000'}
               size={16}
               style={styles.avatarIcon}
