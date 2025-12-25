@@ -1,52 +1,70 @@
-import React, { useState } from 'react';
-import { View, StyleSheet, Image, ScrollView, Alert } from 'react-native';
-import { Text, Button, Surface, ActivityIndicator } from 'react-native-paper';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useState, useRef } from 'react';
+import { View, StyleSheet, Image, Alert, TouchableOpacity, Dimensions } from 'react-native';
+import { Text, ActivityIndicator, IconButton } from 'react-native-paper';
+import { CameraView, useCameraPermissions, CameraType } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
 import { fromByteArray } from 'base64-js';
+import { useNavigation } from '@react-navigation/native';
 import { useUser } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
 import { RATE_LIMITS } from '../../config/constants';
 import { api } from '../../services/api';
+import MealConfirmationScreen from './MealConfirmationScreen';
+
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export default function FoodTrackingScreen() {
+  const navigation = useNavigation();
   const { user, usage, refreshUsage } = useUser();
+  const { theme, isDark } = useTheme();
+  const [permission, requestPermission] = useCameraPermissions();
+  const [facing, setFacing] = useState<CameraType>('back');
+  const [flashEnabled, setFlashEnabled] = useState(false);
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<any>(null);
+  const cameraRef = useRef<CameraView>(null);
 
   const isFree = user?.tier === 'free';
   const photosRemaining = isFree
     ? RATE_LIMITS.free.photos_per_week - usage.photos_this_week
     : RATE_LIMITS.pro.photos_per_day - usage.photos_today;
 
+  const toggleFlash = () => {
+    setFlashEnabled(!flashEnabled);
+  };
+
+  const toggleCameraFacing = () => {
+    setFacing(current => (current === 'back' ? 'front' : 'back'));
+  };
+
   const takePhoto = async () => {
     if (photosRemaining <= 0) {
-      alert('You have reached your photo limit. Upgrade to Pro for more!');
+      Alert.alert('Limit Reached', 'You have reached your photo limit. Upgrade to Pro for more!');
       return;
     }
 
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== 'granted') {
-      alert('Camera permission is required');
-      return;
-    }
+    if (!cameraRef.current) return;
 
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images'],
-      quality: 0.8,
-    });
-
-    if (!result.canceled) {
-      setImageUri(result.assets[0].uri);
-      analyzeImage(result.assets[0].uri);
+    try {
+      const photo = await cameraRef.current.takePictureAsync({
+        quality: 0.8,
+      });
+      if (photo?.uri) {
+        setImageUri(photo.uri);
+        analyzeImage(photo.uri);
+      }
+    } catch (error) {
+      console.error('Camera error:', error);
+      Alert.alert('Error', 'Failed to take photo. Please try again.');
     }
   };
 
   const pickImage = async () => {
     if (photosRemaining <= 0) {
-      alert('You have reached your photo limit. Upgrade to Pro for more!');
+      Alert.alert('Limit Reached', 'You have reached your photo limit. Upgrade to Pro for more!');
       return;
     }
 
@@ -64,7 +82,6 @@ export default function FoodTrackingScreen() {
   const analyzeImage = async (uri: string) => {
     setIsAnalyzing(true);
     try {
-      // Convert image to base64
       const file = new File(uri);
       const buffer = await file.arrayBuffer();
       const base64 = fromByteArray(new Uint8Array(buffer));
@@ -114,11 +131,16 @@ export default function FoodTrackingScreen() {
     return uploadResponse.file_url as string;
   };
 
-  const saveMeal = async () => {
+  const handleRetake = () => {
+    setImageUri(null);
+    setAnalysisResult(null);
+  };
+
+  const handleConfirmMeal = async (mealData: any) => {
     try {
       const imageUrl = imageUri ? await uploadImage(imageUri) : null;
       await api.saveMeal({
-        ...analysisResult,
+        ...mealData,
         image_url: imageUrl,
         logged_at: new Date().toISOString(),
       });
@@ -135,219 +157,253 @@ export default function FoodTrackingScreen() {
     }
   };
 
+  // Show meal confirmation screen if we have analysis results
+  if (imageUri && analysisResult && !isAnalyzing) {
+    return (
+      <MealConfirmationScreen
+        imageUri={imageUri}
+        analysisResult={analysisResult}
+        onRetake={handleRetake}
+        onConfirm={handleConfirmMeal}
+      />
+    );
+  }
+
+  // Request camera permission if not granted
+  if (!permission) {
+    return (
+      <View style={[styles.container, { backgroundColor: '#000' }]}>
+        <ActivityIndicator size="large" color={theme.colors.primary} />
+      </View>
+    );
+  }
+
+  if (!permission.granted) {
+    return (
+      <View style={[styles.permissionContainer, { backgroundColor: theme.colors.background }]}>
+        <Text variant="titleLarge" style={[styles.permissionText, { color: theme.colors.onBackground }]}>
+          Camera Permission Required
+        </Text>
+        <Text variant="bodyMedium" style={[styles.permissionSubtext, { color: theme.colors.onSurfaceVariant }]}>
+          We need camera access to scan your meals
+        </Text>
+        <TouchableOpacity
+          style={[styles.permissionButton, { backgroundColor: theme.colors.primary }]}
+          onPress={requestPermission}
+        >
+          <Text style={styles.permissionButtonText}>Grant Permission</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.header}>
-          <Text variant="headlineSmall" style={styles.title}>
-            Track Your Food
-          </Text>
-          <Text variant="bodyMedium" style={styles.subtitle}>
-            Take a photo of your meal for instant nutrition analysis
-          </Text>
+    <View style={styles.container}>
+      {/* Camera View */}
+      <CameraView
+        ref={cameraRef}
+        style={styles.camera}
+        facing={facing}
+        flash={flashEnabled ? 'on' : 'off'}
+      >
+        {/* Top App Bar */}
+        <View style={styles.topBar}>
+          <IconButton
+            icon="close"
+            iconColor="#FFFFFF"
+            size={28}
+            onPress={() => navigation.navigate('Home' as never)}
+            style={styles.topBarButton}
+          />
+          <Text style={styles.title}>Log Meal</Text>
+          <IconButton
+            icon={flashEnabled ? 'flash' : 'flash-off'}
+            iconColor="#FFFFFF"
+            size={28}
+            onPress={toggleFlash}
+            style={styles.topBarButton}
+          />
         </View>
 
-        <Surface style={styles.limitCard} elevation={1}>
-          <Text variant="bodyMedium">
-            Photos remaining: <Text style={styles.limitValue}>{photosRemaining}</Text>
-            {isFree ? ' this week' : ' today'}
-          </Text>
-        </Surface>
+        {/* Spacer to push controls to bottom */}
+        <View style={styles.spacer} />
 
-        {!imageUri && !isAnalyzing && (
-          <View style={styles.buttonsContainer}>
-            <Button
-              mode="contained"
-              icon="camera"
-              onPress={takePhoto}
-              style={styles.captureButton}
-              contentStyle={styles.captureButtonContent}
-            >
-              Take Photo
-            </Button>
-            <Button
-              mode="outlined"
-              icon="image"
-              onPress={pickImage}
-              style={styles.galleryButton}
-              contentStyle={styles.captureButtonContent}
-            >
-              Choose from Gallery
-            </Button>
-          </View>
-        )}
-
-        {isAnalyzing && (
-          <View style={styles.analyzingContainer}>
-            <ActivityIndicator size="large" color="#4CAF50" />
-            <Text variant="titleMedium" style={styles.analyzingText}>
-              Analyzing your meal...
+        {/* Bottom Controls */}
+        <View style={styles.bottomControls}>
+          {/* Photos remaining indicator */}
+          <View style={styles.photosRemainingContainer}>
+            <Text style={styles.photosRemainingText}>
+              {photosRemaining} {isFree ? 'this week' : 'today'}
             </Text>
           </View>
+
+          {/* Camera Controls */}
+          <View style={styles.controlsRow}>
+            {/* Gallery Button */}
+            <TouchableOpacity
+              style={styles.galleryButton}
+              onPress={pickImage}
+              activeOpacity={0.7}
+            >
+              <IconButton
+                icon="image"
+                iconColor="#FFFFFF"
+                size={24}
+              />
+            </TouchableOpacity>
+
+            {/* Shutter Button */}
+            <TouchableOpacity
+              style={styles.shutterButton}
+              onPress={takePhoto}
+              activeOpacity={0.8}
+            >
+              <View style={styles.shutterInner} />
+            </TouchableOpacity>
+
+            {/* Flip Camera Button */}
+            <TouchableOpacity
+              style={styles.flipButton}
+              onPress={toggleCameraFacing}
+              activeOpacity={0.7}
+            >
+              <IconButton
+                icon="camera-flip"
+                iconColor="#FFFFFF"
+                size={24}
+              />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Analyzing Overlay */}
+        {isAnalyzing && (
+          <View style={styles.analyzingOverlay}>
+            <ActivityIndicator size="large" color={theme.colors.primary} />
+            <Text style={styles.analyzingText}>Analyzing your meal...</Text>
+          </View>
         )}
-
-        {imageUri && !isAnalyzing && (
-          <Surface style={styles.resultCard} elevation={2}>
-            <Image source={{ uri: imageUri }} style={styles.foodImage} />
-
-            {analysisResult && (
-              <View style={styles.nutritionContainer}>
-                <Text variant="titleLarge" style={styles.foodName}>
-                  {analysisResult.food_name}
-                </Text>
-                <Text variant="bodySmall" style={styles.confidence}>
-                  {Math.round(analysisResult.confidence * 100)}% confident
-                </Text>
-
-                <View style={styles.nutritionGrid}>
-                  <View style={styles.nutritionItem}>
-                    <Text variant="headlineMedium" style={styles.nutritionValue}>
-                      {analysisResult.calories}
-                    </Text>
-                    <Text variant="bodySmall">Calories</Text>
-                  </View>
-                  <View style={styles.nutritionItem}>
-                    <Text variant="headlineMedium" style={styles.nutritionValue}>
-                      {analysisResult.protein_g}g
-                    </Text>
-                    <Text variant="bodySmall">Protein</Text>
-                  </View>
-                  <View style={styles.nutritionItem}>
-                    <Text variant="headlineMedium" style={styles.nutritionValue}>
-                      {analysisResult.carbs_g}g
-                    </Text>
-                    <Text variant="bodySmall">Carbs</Text>
-                  </View>
-                  <View style={styles.nutritionItem}>
-                    <Text variant="headlineMedium" style={styles.nutritionValue}>
-                      {analysisResult.fat_g}g
-                    </Text>
-                    <Text variant="bodySmall">Fat</Text>
-                  </View>
-                </View>
-
-                <View style={styles.actionButtons}>
-                  <Button
-                    mode="outlined"
-                    onPress={() => {
-                      setImageUri(null);
-                      setAnalysisResult(null);
-                    }}
-                    style={styles.retakeButton}
-                  >
-                    Retake
-                  </Button>
-                  <Button
-                    mode="contained"
-                    onPress={saveMeal}
-                    style={styles.saveButton}
-                  >
-                    Log This Meal
-                  </Button>
-                </View>
-              </View>
-            )}
-          </Surface>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+      </CameraView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
+    backgroundColor: '#000',
   },
-  scrollContent: {
-    padding: 16,
-    flexGrow: 1,
+  camera: {
+    flex: 1,
   },
-  header: {
-    marginBottom: 16,
+  topBar: {
+    paddingTop: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 8,
+  },
+  topBarButton: {
+    margin: 0,
   },
   title: {
-    color: '#212121',
+    color: '#FFFFFF',
+    fontSize: 18,
     fontWeight: 'bold',
+    textShadowColor: 'rgba(0,0,0,0.5)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
-  subtitle: {
-    color: '#757575',
-    marginTop: 4,
-  },
-  limitCard: {
-    padding: 12,
-    borderRadius: 8,
-    backgroundColor: '#E3F2FD',
-    marginBottom: 24,
-  },
-  limitValue: {
-    fontWeight: 'bold',
-    color: '#1565C0',
-  },
-  buttonsContainer: {
+  spacer: {
     flex: 1,
+  },
+  bottomControls: {
+    paddingBottom: 40,
+    paddingTop: 16,
+  },
+  photosRemainingContainer: {
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  photosRemainingText: {
+    color: 'rgba(255,255,255,0.7)',
+    fontSize: 12,
+  },
+  controlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 16,
-  },
-  captureButton: {
-    borderRadius: 12,
-  },
-  captureButtonContent: {
-    paddingVertical: 16,
+    gap: 48,
   },
   galleryButton: {
+    width: 48,
+    height: 48,
     borderRadius: 12,
-  },
-  analyzingContainer: {
-    flex: 1,
-    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.1)',
     alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  shutterButton: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+  },
+  shutterInner: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#FFFFFF',
+  },
+  flipButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  analyzingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.8)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   analyzingText: {
+    color: '#FFFFFF',
+    fontSize: 18,
     marginTop: 16,
-    color: '#757575',
   },
-  resultCard: {
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
-    overflow: 'hidden',
-  },
-  foodImage: {
-    width: '100%',
-    height: 200,
-  },
-  nutritionContainer: {
-    padding: 20,
-  },
-  foodName: {
-    color: '#212121',
-    fontWeight: 'bold',
-  },
-  confidence: {
-    color: '#4CAF50',
-    marginTop: 4,
-  },
-  nutritionGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 20,
-    marginBottom: 20,
-  },
-  nutritionItem: {
-    alignItems: 'center',
-  },
-  nutritionValue: {
-    color: '#4CAF50',
-    fontWeight: 'bold',
-  },
-  actionButtons: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  retakeButton: {
+  permissionContainer: {
     flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
   },
-  saveButton: {
-    flex: 2,
+  permissionText: {
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  permissionSubtext: {
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  permissionButton: {
+    paddingHorizontal: 32,
+    paddingVertical: 16,
+    borderRadius: 12,
+  },
+  permissionButtonText: {
+    color: '#000000',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
 });

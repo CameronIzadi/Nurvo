@@ -4,20 +4,30 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PaperProvider } from 'react-native-paper';
 import { NavigationContainer } from '@react-navigation/native';
 import { UserProvider } from './src/context/UserContext';
+import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import RootNavigator from './src/navigation/RootNavigator';
-import { theme } from './src/config/theme';
+
+function AppContent() {
+  const { theme, navigationTheme, isDark } = useTheme();
+
+  return (
+    <PaperProvider theme={theme}>
+      <UserProvider>
+        <NavigationContainer theme={navigationTheme}>
+          <RootNavigator />
+          <StatusBar style={isDark ? 'light' : 'dark'} />
+        </NavigationContainer>
+      </UserProvider>
+    </PaperProvider>
+  );
+}
 
 export default function App() {
   return (
     <SafeAreaProvider>
-      <PaperProvider theme={theme}>
-        <UserProvider>
-          <NavigationContainer>
-            <RootNavigator />
-            <StatusBar style="auto" />
-          </NavigationContainer>
-        </UserProvider>
-      </PaperProvider>
+      <ThemeProvider>
+        <AppContent />
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }

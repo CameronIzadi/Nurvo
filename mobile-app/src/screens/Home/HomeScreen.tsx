@@ -1,9 +1,10 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { Text, Surface, Button, ProgressBar, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { useUser } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
 import { RATE_LIMITS } from '../../config/constants';
 import { api } from '../../services/api';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
@@ -21,10 +22,36 @@ type DashboardData = {
 
 export default function HomeScreen() {
   const { user, usage, refreshUsage } = useUser();
+  const { theme, isDark } = useTheme();
   const isFree = user?.tier === 'free';
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const hasFetchedRef = useRef(false);
+  const [selectedDateIndex, setSelectedDateIndex] = useState(2); // "Today" is index 2
+
+  // Generate date options for the selector
+  const getDateOptions = () => {
+    const options = [];
+    const today = new Date();
+    for (let i = -2; i <= 2; i++) {
+      const date = new Date(today);
+      date.setDate(today.getDate() + i);
+      let label = '';
+      if (i === 0) {
+        label = 'Today';
+      } else if (i === -1) {
+        label = 'Yesterday';
+      } else if (i === 1) {
+        label = 'Tomorrow';
+      } else {
+        label = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      }
+      options.push({ label, date });
+    }
+    return options;
+  };
+
+  const dateOptions = getDateOptions();
 
   const fetchDashboard = useCallback(async () => {
     const showLoading = !hasFetchedRef.current;
@@ -36,7 +63,6 @@ export default function HomeScreen() {
       const response = await api.getDashboard();
       if (response.success && response.dashboard) {
         const d = response.dashboard;
-        // Transform backend response to frontend format
         setDashboardData({
           projected_weight_change: d.projection?.projected_change_lbs || 0,
           avg_daily_calories: d.weekly?.days_logged
@@ -52,7 +78,6 @@ export default function HomeScreen() {
           target_protein: d.program?.daily_protein_g || 150,
         });
       }
-      // Also refresh usage stats
       await refreshUsage();
     } catch (err) {
       const status = (err as any)?.response?.status;
@@ -80,7 +105,6 @@ export default function HomeScreen() {
 
   const isLosingWeight = user?.profile?.goal === 'lose_weight';
 
-  // Get current week date range
   const getWeekDateRange = () => {
     const now = new Date();
     const dayOfWeek = now.getDay();
@@ -94,10 +118,12 @@ export default function HomeScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#4CAF50" />
-          <Text variant="bodyLarge" style={styles.loadingText}>Loading dashboard...</Text>
+          <ActivityIndicator size="large" color={theme.colors.primary} />
+          <Text variant="bodyLarge" style={[styles.loadingText, { color: theme.colors.onSurfaceVariant }]}>
+            Loading dashboard...
+          </Text>
         </View>
       </SafeAreaView>
     );
@@ -111,7 +137,6 @@ export default function HomeScreen() {
     }
   };
 
-  // Default values if no data
   const data = dashboardData || {
     projected_weight_change: 0,
     avg_daily_calories: 0,
@@ -124,19 +149,51 @@ export default function HomeScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.header}>
-          <Text variant="headlineSmall" style={styles.greeting}>
-            Welcome back! 👋
+          <Text variant="headlineSmall" style={[styles.greeting, { color: theme.colors.onBackground }]}>
+            Welcome back!
           </Text>
-          <Text variant="bodyMedium" style={styles.date}>
+          <Text variant="bodyMedium" style={[styles.date, { color: theme.colors.onSurfaceVariant }]}>
             {getWeekDateRange()}
           </Text>
         </View>
 
+        {/* Date Selector */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.dateSelectorContainer}
+        >
+          {dateOptions.map((option, index) => (
+            <TouchableOpacity
+              key={index}
+              style={[
+                styles.dateChip,
+                selectedDateIndex === index
+                  ? { backgroundColor: theme.colors.primary }
+                  : { backgroundColor: isDark ? theme.colors.surfaceVariant : theme.colors.surface },
+              ]}
+              onPress={() => setSelectedDateIndex(index)}
+              activeOpacity={0.7}
+            >
+              <Text
+                style={[
+                  styles.dateChipText,
+                  selectedDateIndex === index
+                    ? { color: isDark ? '#101f22' : '#000000', fontWeight: 'bold' }
+                    : { color: theme.colors.onSurfaceVariant },
+                ]}
+              >
+                {option.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
         {/* Main Projection Card */}
-        <Surface style={styles.projectionCard} elevation={3}>
+        <Surface style={[styles.projectionCard, { backgroundColor: theme.colors.primary }]} elevation={3}>
           <Text variant="labelLarge" style={styles.projectionLabel}>
             Projected Weight Change This Week
           </Text>
@@ -149,60 +206,68 @@ export default function HomeScreen() {
           </View>
           <Text variant="bodyMedium" style={styles.projectionStatus}>
             {data.days_tracked === 0
-              ? '📝 Start logging meals to see projections!'
+              ? 'Start logging meals to see projections!'
               : isLosingWeight
               ? data.projected_weight_change < 0
-                ? '✅ On track to meet your goal!'
-                : '⚠️ Slightly off track this week'
+                ? 'On track to meet your goal!'
+                : 'Slightly off track this week'
               : data.projected_weight_change > 0
-              ? '✅ On track to meet your goal!'
-              : '⚠️ Slightly off track this week'}
+              ? 'On track to meet your goal!'
+              : 'Slightly off track this week'}
           </Text>
         </Surface>
 
         {/* Stats Grid */}
         <View style={styles.statsGrid}>
-          <Surface style={styles.statCard} elevation={1}>
-            <Text variant="headlineMedium" style={styles.statValue}>
+          <Surface style={[styles.statCard, { backgroundColor: theme.colors.surface }]} elevation={1}>
+            <Text variant="headlineMedium" style={[styles.statValue, { color: theme.colors.onSurface }]}>
               {data.avg_daily_calories || '-'}
             </Text>
-            <Text variant="bodySmall" style={styles.statLabel}>Avg Calories</Text>
+            <Text variant="bodySmall" style={[styles.statLabel, { color: theme.colors.onSurfaceVariant }]}>
+              Avg Calories
+            </Text>
             <ProgressBar
               progress={data.target_calories ? data.avg_daily_calories / data.target_calories : 0}
-              color="#4CAF50"
+              color={theme.colors.primary}
               style={styles.progressBar}
             />
           </Surface>
 
-          <Surface style={styles.statCard} elevation={1}>
-            <Text variant="headlineMedium" style={styles.statValue}>
+          <Surface style={[styles.statCard, { backgroundColor: theme.colors.surface }]} elevation={1}>
+            <Text variant="headlineMedium" style={[styles.statValue, { color: theme.colors.onSurface }]}>
               {data.avg_daily_protein ? `${data.avg_daily_protein}g` : '-'}
             </Text>
-            <Text variant="bodySmall" style={styles.statLabel}>Avg Protein</Text>
+            <Text variant="bodySmall" style={[styles.statLabel, { color: theme.colors.onSurfaceVariant }]}>
+              Avg Protein
+            </Text>
             <ProgressBar
               progress={data.target_protein ? data.avg_daily_protein / data.target_protein : 0}
-              color="#2196F3"
+              color={theme.colors.secondary}
               style={styles.progressBar}
             />
           </Surface>
 
-          <Surface style={styles.statCard} elevation={1}>
-            <Text variant="headlineMedium" style={styles.statValue}>
+          <Surface style={[styles.statCard, { backgroundColor: theme.colors.surface }]} elevation={1}>
+            <Text variant="headlineMedium" style={[styles.statValue, { color: theme.colors.onSurface }]}>
               {data.avg_daily_fat ? `${data.avg_daily_fat}g` : '-'}
             </Text>
-            <Text variant="bodySmall" style={styles.statLabel}>Avg Fat</Text>
+            <Text variant="bodySmall" style={[styles.statLabel, { color: theme.colors.onSurfaceVariant }]}>
+              Avg Fat
+            </Text>
             <ProgressBar
               progress={data.avg_daily_fat / 65}
-              color="#FF9800"
+              color={theme.colors.tertiary}
               style={styles.progressBar}
             />
           </Surface>
 
-          <Surface style={styles.statCard} elevation={1}>
-            <Text variant="headlineMedium" style={styles.statValue}>
+          <Surface style={[styles.statCard, { backgroundColor: theme.colors.surface }]} elevation={1}>
+            <Text variant="headlineMedium" style={[styles.statValue, { color: theme.colors.onSurface }]}>
               {data.days_tracked}/7
             </Text>
-            <Text variant="bodySmall" style={styles.statLabel}>Days Tracked</Text>
+            <Text variant="bodySmall" style={[styles.statLabel, { color: theme.colors.onSurfaceVariant }]}>
+              Days Tracked
+            </Text>
             <ProgressBar
               progress={data.days_tracked / 7}
               color="#9C27B0"
@@ -213,31 +278,36 @@ export default function HomeScreen() {
 
         {/* Usage Limits (Free tier) */}
         {isFree && (
-          <Surface style={styles.usageCard} elevation={1}>
-            <Text variant="titleMedium" style={styles.usageTitle}>
+          <Surface style={[styles.usageCard, { backgroundColor: theme.colors.surfaceVariant }]} elevation={1}>
+            <Text variant="titleMedium" style={[styles.usageTitle, { color: theme.colors.tertiary }]}>
               Free Trial Usage
             </Text>
             <View style={styles.usageItem}>
-              <Text variant="bodyMedium">Photo uploads</Text>
-              <Text variant="bodyMedium" style={styles.usageValue}>
+              <Text variant="bodyMedium" style={{ color: theme.colors.onSurface }}>Photo uploads</Text>
+              <Text variant="bodyMedium" style={[styles.usageValue, { color: theme.colors.tertiary }]}>
                 {usage.photos_this_week}/{RATE_LIMITS.free.photos_per_week} this week
               </Text>
             </View>
             <View style={styles.usageItem}>
-              <Text variant="bodyMedium">AI chat messages</Text>
-              <Text variant="bodyMedium" style={styles.usageValue}>
+              <Text variant="bodyMedium" style={{ color: theme.colors.onSurface }}>AI chat messages</Text>
+              <Text variant="bodyMedium" style={[styles.usageValue, { color: theme.colors.tertiary }]}>
                 {usage.chat_today}/{RATE_LIMITS.free.chat_per_day} today
               </Text>
             </View>
-            <Button mode="contained" onPress={handleUpgrade} style={styles.upgradeButton}>
+            <Button
+              mode="contained"
+              onPress={handleUpgrade}
+              style={styles.upgradeButton}
+              buttonColor={theme.colors.tertiary}
+            >
               Upgrade to Pro
             </Button>
           </Surface>
         )}
 
         {/* Quick Actions */}
-        <Surface style={styles.actionsCard} elevation={1}>
-          <Text variant="titleMedium" style={styles.actionsTitle}>
+        <Surface style={[styles.actionsCard, { backgroundColor: theme.colors.surface }]} elevation={1}>
+          <Text variant="titleMedium" style={[styles.actionsTitle, { color: theme.colors.onSurface }]}>
             Quick Actions
           </Text>
           <View style={styles.actionsGrid}>
@@ -251,7 +321,7 @@ export default function HomeScreen() {
             </Button>
             <Button
               mode="contained-tonal"
-              icon="chat"
+              icon="robot"
               style={styles.actionButton}
               contentStyle={styles.actionButtonContent}
             >
@@ -267,7 +337,6 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
   },
   loadingContainer: {
     flex: 1,
@@ -276,7 +345,6 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     marginTop: 16,
-    color: '#757575',
   },
   scrollContent: {
     padding: 16,
@@ -285,17 +353,28 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   greeting: {
-    color: '#212121',
     fontWeight: 'bold',
   },
   date: {
-    color: '#757575',
     marginTop: 4,
+  },
+  dateSelectorContainer: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  dateChip: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 50,
+  },
+  dateChipText: {
+    fontSize: 13,
   },
   projectionCard: {
     padding: 24,
     borderRadius: 20,
-    backgroundColor: '#4CAF50',
     alignItems: 'center',
     marginBottom: 16,
   },
@@ -328,14 +407,11 @@ const styles = StyleSheet.create({
     width: '47%',
     padding: 16,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
   },
   statValue: {
-    color: '#212121',
     fontWeight: 'bold',
   },
   statLabel: {
-    color: '#757575',
     marginTop: 4,
   },
   progressBar: {
@@ -346,11 +422,9 @@ const styles = StyleSheet.create({
   usageCard: {
     padding: 16,
     borderRadius: 12,
-    backgroundColor: '#FFF3E0',
     marginBottom: 16,
   },
   usageTitle: {
-    color: '#E65100',
     marginBottom: 12,
   },
   usageItem: {
@@ -359,20 +433,16 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   usageValue: {
-    color: '#E65100',
     fontWeight: '600',
   },
   upgradeButton: {
     marginTop: 12,
-    backgroundColor: '#E65100',
   },
   actionsCard: {
     padding: 16,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
   },
   actionsTitle: {
-    color: '#212121',
     marginBottom: 12,
   },
   actionsGrid: {

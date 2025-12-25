@@ -1,8 +1,9 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, Alert } from 'react-native';
-import { Text, TextInput, IconButton, Surface, ActivityIndicator } from 'react-native-paper';
+import React, { useState, useRef } from 'react';
+import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, TouchableOpacity, TextInput } from 'react-native';
+import { Text, IconButton, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useUser } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
 import { RATE_LIMITS } from '../../config/constants';
 import { api } from '../../services/api';
 
@@ -15,11 +16,12 @@ interface Message {
 
 export default function ChatScreen() {
   const { user, usage } = useUser();
+  const { theme, isDark } = useTheme();
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '1',
       role: 'assistant',
-      content: "Hi! I'm your AI fitness assistant. Ask me anything about your diet, program, or fitness goals. I can also help you tweak your meal plan!",
+      content: "Hi! I'm your AI fitness coach. Ask me anything about your diet, program, or fitness goals!",
       timestamp: new Date(),
     },
   ]);
@@ -71,33 +73,83 @@ export default function ChatScreen() {
     }
   };
 
-  const renderMessage = ({ item }: { item: Message }) => (
-    <View
-      style={[
-        styles.messageBubble,
-        item.role === 'user' ? styles.userBubble : styles.aiBubble,
-      ]}
-    >
-      <Text
-        style={[
-          styles.messageText,
-          item.role === 'user' ? styles.userText : styles.aiText,
-        ]}
-      >
-        {item.content}
-      </Text>
-    </View>
-  );
+  const formatTime = (date: Date) => {
+    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+  };
+
+  const renderMessage = ({ item, index }: { item: Message; index: number }) => {
+    const isUser = item.role === 'user';
+    const showTimestamp = index === messages.length - 1 ||
+      messages[index + 1]?.role !== item.role;
+
+    return (
+      <View style={[styles.messageWrapper, isUser && styles.messageWrapperUser]}>
+        {!isUser && (
+          <View style={[styles.avatarContainer, { backgroundColor: theme.colors.primary }]}>
+            <IconButton
+              icon="robot-outline"
+              iconColor={isDark ? '#101f22' : '#000000'}
+              size={16}
+              style={styles.avatarIcon}
+            />
+          </View>
+        )}
+        <View style={styles.messageContent}>
+          <View
+            style={[
+              styles.messageBubble,
+              isUser
+                ? [styles.userBubble, { backgroundColor: theme.colors.primary }]
+                : [styles.aiBubble, { backgroundColor: isDark ? '#1f2e32' : '#e5e7eb' }],
+            ]}
+          >
+            <Text
+              style={[
+                styles.messageText,
+                isUser
+                  ? { color: isDark ? '#101f22' : '#000000' }
+                  : { color: theme.colors.onSurface },
+              ]}
+            >
+              {item.content}
+            </Text>
+          </View>
+          {showTimestamp && (
+            <Text style={[styles.timestamp, { color: theme.colors.onSurfaceVariant }, isUser && styles.timestampUser]}>
+              {formatTime(item.timestamp)}
+            </Text>
+          )}
+        </View>
+      </View>
+    );
+  };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
-        <Text variant="headlineSmall" style={styles.title}>AI Chat</Text>
-        <Text variant="bodySmall" style={styles.limitText}>
-          {messagesRemaining} messages left today
-        </Text>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
+      {/* Header */}
+      <View style={[styles.header, { borderBottomColor: theme.colors.outline }]}>
+        <View style={styles.headerLeft}>
+          <View style={[styles.headerAvatar, { backgroundColor: theme.colors.primary }]}>
+            <IconButton
+              icon="robot-outline"
+              iconColor={isDark ? '#101f22' : '#000000'}
+              size={22}
+              style={styles.headerAvatarIcon}
+            />
+            <View style={styles.onlineIndicator} />
+          </View>
+          <View>
+            <Text variant="titleMedium" style={[styles.headerTitle, { color: theme.colors.onBackground }]}>
+              AI Coach
+            </Text>
+            <Text variant="bodySmall" style={[styles.headerSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+              {messagesRemaining} messages left today
+            </Text>
+          </View>
+        </View>
       </View>
 
+      {/* Messages List */}
       <FlatList
         ref={flatListRef}
         data={messages}
@@ -105,43 +157,77 @@ export default function ChatScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.messagesList}
         onContentSizeChange={() => flatListRef.current?.scrollToEnd()}
+        showsVerticalScrollIndicator={false}
       />
 
+      {/* Typing Indicator */}
       {isTyping && (
-        <View style={styles.typingIndicator}>
-          <ActivityIndicator size="small" color="#4CAF50" />
-          <Text variant="bodySmall" style={styles.typingText}>
-            AI is typing...
-          </Text>
+        <View style={styles.typingWrapper}>
+          <View style={[styles.avatarContainer, { backgroundColor: theme.colors.primary }]}>
+            <IconButton
+              icon="robot-outline"
+              iconColor={isDark ? '#101f22' : '#000000'}
+              size={16}
+              style={styles.avatarIcon}
+            />
+          </View>
+          <View style={[styles.typingBubble, { backgroundColor: isDark ? '#1f2e32' : '#e5e7eb' }]}>
+            <View style={styles.typingDots}>
+              <View style={[styles.typingDot, { backgroundColor: theme.colors.onSurfaceVariant }]} />
+              <View style={[styles.typingDot, styles.typingDotMiddle, { backgroundColor: theme.colors.onSurfaceVariant }]} />
+              <View style={[styles.typingDot, { backgroundColor: theme.colors.onSurfaceVariant }]} />
+            </View>
+          </View>
         </View>
       )}
 
+      {/* Input Area */}
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
       >
-        <Surface style={styles.inputContainer} elevation={2}>
-          <TextInput
-            placeholder={
-              messagesRemaining > 0
-                ? "Ask about your diet, program..."
-                : "Daily limit reached. Upgrade to Pro!"
-            }
-            value={inputText}
-            onChangeText={setInputText}
-            mode="outlined"
-            style={styles.input}
-            disabled={messagesRemaining <= 0}
-            onSubmitEditing={sendMessage}
-          />
-          <IconButton
-            icon="send"
-            mode="contained"
-            containerColor="#4CAF50"
-            iconColor="#FFFFFF"
-            onPress={sendMessage}
-            disabled={!inputText.trim() || messagesRemaining <= 0}
-          />
-        </Surface>
+        <View style={[styles.inputWrapper, { backgroundColor: theme.colors.background }]}>
+          <View style={styles.gradientOverlay} />
+          <View
+            style={[
+              styles.inputContainer,
+              { backgroundColor: isDark ? '#1f2e32' : '#FFFFFF', borderColor: theme.colors.outline },
+            ]}
+          >
+            <TextInput
+              placeholder={
+                messagesRemaining > 0
+                  ? "Ask about your diet, program..."
+                  : "Daily limit reached"
+              }
+              placeholderTextColor={theme.colors.onSurfaceVariant}
+              value={inputText}
+              onChangeText={setInputText}
+              style={[styles.textInput, { color: theme.colors.onSurface }]}
+              editable={messagesRemaining > 0}
+              onSubmitEditing={sendMessage}
+              returnKeyType="send"
+              multiline={false}
+            />
+            <TouchableOpacity
+              style={[
+                styles.sendButton,
+                { backgroundColor: theme.colors.primary },
+                (!inputText.trim() || messagesRemaining <= 0) && styles.sendButtonDisabled,
+              ]}
+              onPress={sendMessage}
+              disabled={!inputText.trim() || messagesRemaining <= 0}
+              activeOpacity={0.7}
+            >
+              <IconButton
+                icon="send"
+                iconColor={isDark ? '#101f22' : '#000000'}
+                size={20}
+                style={styles.sendIcon}
+              />
+            </TouchableOpacity>
+          </View>
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -150,74 +236,162 @@ export default function ChatScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
   },
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 16,
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
   },
-  title: {
-    color: '#212121',
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  headerAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  headerAvatarIcon: {
+    margin: 0,
+  },
+  onlineIndicator: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#22c55e',
+    borderWidth: 2,
+    borderColor: '#101f22',
+  },
+  headerTitle: {
     fontWeight: 'bold',
   },
-  limitText: {
-    color: '#757575',
-  },
+  headerSubtitle: {},
   messagesList: {
     padding: 16,
-    flexGrow: 1,
+    paddingBottom: 100,
+  },
+  messageWrapper: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    marginBottom: 16,
+    gap: 8,
+  },
+  messageWrapperUser: {
+    flexDirection: 'row-reverse',
+  },
+  avatarContainer: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  avatarIcon: {
+    margin: 0,
+  },
+  messageContent: {
+    maxWidth: '80%',
   },
   messageBubble: {
-    maxWidth: '80%',
     padding: 12,
+    paddingHorizontal: 16,
     borderRadius: 16,
-    marginBottom: 12,
   },
   userBubble: {
-    backgroundColor: '#4CAF50',
-    alignSelf: 'flex-end',
     borderBottomRightRadius: 4,
   },
   aiBubble: {
-    backgroundColor: '#FFFFFF',
-    alignSelf: 'flex-start',
     borderBottomLeftRadius: 4,
-    borderWidth: 1,
-    borderColor: '#E0E0E0',
   },
   messageText: {
-    fontSize: 16,
+    fontSize: 15,
     lineHeight: 22,
   },
-  userText: {
-    color: '#FFFFFF',
+  timestamp: {
+    fontSize: 10,
+    marginTop: 4,
+    marginLeft: 4,
   },
-  aiText: {
-    color: '#212121',
+  timestampUser: {
+    textAlign: 'right',
+    marginRight: 4,
+    marginLeft: 0,
   },
-  typingIndicator: {
+  typingWrapper: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     paddingHorizontal: 16,
     paddingBottom: 8,
+    gap: 8,
   },
-  typingText: {
-    marginLeft: 8,
-    color: '#757575',
+  typingBubble: {
+    padding: 12,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    borderBottomLeftRadius: 4,
+  },
+  typingDots: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  typingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    opacity: 0.6,
+  },
+  typingDotMiddle: {
+    opacity: 0.8,
+  },
+  inputWrapper: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 24,
+  },
+  gradientOverlay: {
+    position: 'absolute',
+    top: -48,
+    left: 0,
+    right: 0,
+    height: 48,
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 8,
-    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingLeft: 16,
+    paddingRight: 6,
+    paddingVertical: 6,
   },
-  input: {
+  textInput: {
     flex: 1,
-    marginRight: 8,
-    backgroundColor: '#FFFFFF',
+    fontSize: 16,
+    paddingVertical: 8,
+  },
+  sendButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendButtonDisabled: {
+    opacity: 0.5,
+  },
+  sendIcon: {
+    margin: 0,
   },
 });
