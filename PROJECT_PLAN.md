@@ -2,13 +2,13 @@
 
 **Project Name:** Ophem
 **Platform:** iOS
-**Last Updated:** 2025-12-21
+**Last Updated:** 2025-12-24
 
 ---
 
 ## Executive Summary
 
-An AI-powered iOS fitness app that provides empirical weight loss/gain projections through personalized diet and exercise programs. Users **never need to weigh themselves** - the app serves as their weight tracking metric through AI-calculated projections based on meal adherence and metabolic learning. Users track meals via photo uploads and chat with AI to optimize their programs. The app uses cutting-edge Gemini models to deliver accurate nutritional analysis and intelligent program recommendations.
+Ophem is an AI-powered iOS fitness app that builds personalized nutrition programs from onboarding data and adapts them as you log meals. Users track food by photo, chat with an AI coach, and see weekly weight projections without daily weigh-ins. The system learns individual metabolism over time to improve accuracy. Pro also unlocks Foody Finds—ranked nearby restaurant recommendations with menu/portion guidance tailored to the user’s plan.
 
 **Core Value Proposition:** The most accurate weekly weight projection system that eliminates the need for daily weigh-ins. Track your food, and the AI tells you exactly how much you'll lose/gain each week.
 
@@ -22,21 +22,21 @@ An AI-powered iOS fitness app that provides empirical weight loss/gain projectio
 - **Framework:** React Native + Expo
 - **Language:** TypeScript
 - **UI Library:** React Native Paper
-- **State Management:** React Context API + Zustand
+- **State Management:** React Context API (Zustand installed for future use)
 - **Navigation:** React Navigation
-- **Camera:** Expo Camera
+- **Camera:** Expo Image Picker (camera + gallery)
 
 ### Backend
 - **API:** AWS Lambda + API Gateway (Serverless)
 - **Runtime:** Node.js 20.x
 - **Database:** Amazon RDS (PostgreSQL 15)
-- **Authentication:** Custom JWT (Phase 1), Cognito optional later
+- **Authentication:** Custom JWT (current), Cognito optional later
 - **File Storage:** Amazon S3
 - **Rate Limiting:** Amazon DynamoDB
 
 ### AI Integration
 - **Free Tier:** Gemini 2.5 Flash-Lite ($0.10/1M input, $0.40/1M output)
-- **Pro Tier:** Gemini 3.0 Flash ($0.50/1M input, $3.00/1M output)
+- **Pro Tier:** Gemini 3 Flash (preview) ($0.50/1M input, $3.00/1M output)
 
 ### Payments
 - **Phase 1:** RevenueCat + Apple In-App Purchase (IAP)
@@ -51,8 +51,9 @@ An AI-powered iOS fitness app that provides empirical weight loss/gain projectio
 | **Trial Duration** | 7 days | N/A (monthly sub) |
 | **Program Creation** | 1 program | Unlimited |
 | **Food Photos** | 5 per week | 5 per day (150/month) |
-| **AI Chat** | 10 per day | 100 per day |
+| **AI Chat** | 10 per day | 50 per day |
 | **Program Tweaks** | 1 major tweak | Unlimited |
+| **Foody Finds** | Disabled | 15 per month |
 
 ---
 
@@ -64,22 +65,31 @@ An AI-powered iOS fitness app that provides empirical weight loss/gain projectio
 
 ---
 
-## MVP Features (Phases 1-5)
+## Current Implementation (Shipped)
 
-1. User authentication (AWS Cognito)
-2. Onboarding with medical info collection
-3. AI program creation (detailed meal plans)
-4. Program upload (image/document/text with OCR)
-5. Food photo tracking with AI analysis
-6. Weekly weight projections (self-learning)
-7. AI chat for program tweaks
-8. In-app payments (RevenueCat + Apple IAP)
+1. Email/password auth with JWT, session storage, login/signup/logout
+2. Onboarding flow: welcome, goal, intensity, personal info, medical conditions, allergies/dislikes, dietary preference
+3. Maintain goal skips intensity and sets default intensity/target change
+4. Program generation and review (Gemini)
+5. Program upload flow (image/document/text)
+6. Food photo capture/gallery + analysis + meal logging
+7. Dashboard with daily summaries and projected weight changes
+8. AI chat with history + usage tracking
+9. Profile management (personal info, allergies/dislikes, medical conditions, view program)
+10. RevenueCat subscription status + verify purchase + webhook handler
 
-**Deferred Features:**
-- Restaurant search (post-MVP)
-- Apple Health integration (optional)
-- Push notifications (post-MVP)
-- Progress photos (post-MVP)
+---
+
+## Full Implementation (Planned)
+
+1. Foody Finds: Google Places search + ranked restaurant recommendations (Pro-only)
+2. Menu/dish recommendations with portion guidance (LLM-assisted)
+3. Enforce rate limits in orchestrators and align usage with DynamoDB counters
+4. Secure RevenueCat webhooks (Authorization header) and minimal-scope keys
+5. Harden legacy/test-user routes and date validation for meals endpoints
+6. Make API base URL configurable for non-staging builds
+7. Push notifications, Apple Health integration, and progress photos
+8. Expanded analytics and error tracking (Sentry)
 
 ---
 
