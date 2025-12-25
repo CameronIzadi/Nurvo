@@ -1,29 +1,42 @@
 import { MD3LightTheme, MD3DarkTheme } from 'react-native-paper';
 
-// Shared colors
-const sharedColors = {
-  primary: '#4CAF50',      // Green - health/fitness
-  secondary: '#2196F3',    // Blue - trust/reliability
-  tertiary: '#FF9800',     // Orange - energy/motivation
+// Design tokens from mockup
+const colors = {
+  // Primary cyan from mockup
+  primary: '#13c8ec',
+  primaryDark: '#0ea5c7',
+
+  // Secondary colors
+  secondary: '#9C27B0', // Purple for carbs
+  tertiary: '#FF9800',  // Orange for fats/energy
+
+  // Status colors
   error: '#F44336',
-  onPrimary: '#FFFFFF',
-  onSecondary: '#FFFFFF',
+  warning: '#FFC107',
+  success: '#4CAF50',
 };
 
 export const lightTheme = {
   ...MD3LightTheme,
   colors: {
     ...MD3LightTheme.colors,
-    ...sharedColors,
-    background: '#FAFAFA',
+    primary: colors.primary,
+    secondary: colors.secondary,
+    tertiary: colors.tertiary,
+    error: colors.error,
+    background: '#f6f8f8',
     surface: '#FFFFFF',
     surfaceVariant: '#F5F5F5',
+    onPrimary: '#000000',
+    onSecondary: '#FFFFFF',
     onBackground: '#212121',
     onSurface: '#212121',
     onSurfaceVariant: '#757575',
     outline: '#E0E0E0',
-    card: '#1A1A2E',        // Dark cards on light background
-    cardText: '#FFFFFF',
+    // Custom colors
+    inputBackground: '#FFFFFF',
+    cardBackground: '#FFFFFF',
+    textSecondary: '#757575',
   },
   roundness: 12,
   dark: false,
@@ -33,16 +46,23 @@ export const darkTheme = {
   ...MD3DarkTheme,
   colors: {
     ...MD3DarkTheme.colors,
-    ...sharedColors,
-    background: '#0D1B2A',
-    surface: '#1B2838',
-    surfaceVariant: '#243447',
+    primary: colors.primary,
+    secondary: colors.secondary,
+    tertiary: colors.tertiary,
+    error: colors.error,
+    background: '#101f22',
+    surface: '#192f33',
+    surfaceVariant: '#234248',
+    onPrimary: '#000000',
+    onSecondary: '#FFFFFF',
     onBackground: '#FFFFFF',
     onSurface: '#FFFFFF',
-    onSurfaceVariant: '#B0BEC5',
+    onSurfaceVariant: '#92c0c9',
     outline: '#37474F',
-    card: '#1B2838',
-    cardText: '#FFFFFF',
+    // Custom colors
+    inputBackground: '#234248',
+    cardBackground: '#1a2c30',
+    textSecondary: '#92c0c9',
   },
   roundness: 12,
   dark: true,
@@ -54,23 +74,23 @@ export type AppTheme = typeof lightTheme;
 export const navigationLightTheme = {
   dark: false,
   colors: {
-    primary: sharedColors.primary,
+    primary: colors.primary,
     background: lightTheme.colors.background,
     card: lightTheme.colors.surface,
     text: lightTheme.colors.onBackground,
     border: lightTheme.colors.outline,
-    notification: sharedColors.error,
+    notification: colors.error,
   },
 };
 
 export const navigationDarkTheme = {
   dark: true,
   colors: {
-    primary: sharedColors.primary,
+    primary: colors.primary,
     background: darkTheme.colors.background,
     card: darkTheme.colors.surface,
     text: darkTheme.colors.onBackground,
     border: darkTheme.colors.outline,
-    notification: sharedColors.error,
+    notification: colors.error,
   },
 };
