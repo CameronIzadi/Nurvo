@@ -108,7 +108,7 @@ export default function MealConfirmationScreen({
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: 100 + insets.bottom }]}
+        contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
         {/* Hero Image */}
@@ -338,38 +338,36 @@ export default function MealConfirmationScreen({
             ))}
           </View>
         </View>
-      </ScrollView>
 
-      {/* Bottom Action Bar */}
-      <View
-        style={[
-          styles.actionBar,
-          {
-            backgroundColor: isDark ? 'rgba(16, 31, 34, 0.9)' : 'rgba(255, 255, 255, 0.9)',
-            borderTopColor: theme.colors.outline,
-            paddingBottom: insets.bottom + 16,
-          },
-        ]}
-      >
-        <TouchableOpacity
-          style={[styles.retakeButton, { backgroundColor: isDark ? theme.colors.surfaceVariant : '#f3f4f6' }]}
-          onPress={onRetake}
-          activeOpacity={0.7}
+        {/* Action Buttons */}
+        <View
+          style={[
+            styles.actionBar,
+            {
+              paddingBottom: insets.bottom + 16,
+            },
+          ]}
         >
-          <IconButton icon="camera" iconColor={theme.colors.onSurface} size={24} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.confirmButton, { backgroundColor: theme.colors.primary }]}
-          onPress={handleConfirm}
-          activeOpacity={0.8}
-          disabled={isSubmitting}
-        >
-          <IconButton icon="check" iconColor={isDark ? '#101f22' : '#000000'} size={24} />
-          <Text style={[styles.confirmText, { color: isDark ? '#101f22' : '#000000' }]}>
-            {isSubmitting ? 'Saving...' : 'Confirm & Log Meal'}
-          </Text>
-        </TouchableOpacity>
-      </View>
+          <TouchableOpacity
+            style={[styles.retakeButton, { backgroundColor: isDark ? theme.colors.surfaceVariant : '#f3f4f6' }]}
+            onPress={onRetake}
+            activeOpacity={0.7}
+          >
+            <IconButton icon="camera" iconColor={theme.colors.onSurface} size={24} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.confirmButton, { backgroundColor: theme.colors.primary }]}
+            onPress={handleConfirm}
+            activeOpacity={0.8}
+            disabled={isSubmitting}
+          >
+            <IconButton icon="check" iconColor={isDark ? '#101f22' : '#000000'} size={24} />
+            <Text style={[styles.confirmText, { color: isDark ? '#101f22' : '#000000' }]}>
+              {isSubmitting ? 'Saving...' : 'Confirm & Log Meal'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
     </View>
   );
 }
@@ -617,15 +615,11 @@ const styles = StyleSheet.create({
     margin: 0,
   },
   actionBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: 16,
-    borderTopWidth: 1,
+    paddingTop: 24,
+    marginTop: 20,
     gap: 12,
   },
   retakeButton: {

@@ -102,6 +102,7 @@ export default function MainTabNavigator() {
         component={FoodTrackingScreen}
         options={{
           tabBarLabel: 'Snap',
+          tabBarStyle: { display: 'none' },
           tabBarIcon: () => null,
           tabBarButton: (props) => (
             <View style={styles.snapButtonContainer}>

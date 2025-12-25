@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { Text, Surface, Button, ProgressBar, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -22,11 +22,36 @@ type DashboardData = {
 
 export default function HomeScreen() {
   const { user, usage, refreshUsage } = useUser();
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const isFree = user?.tier === 'free';
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const hasFetchedRef = useRef(false);
+  const [selectedDateIndex, setSelectedDateIndex] = useState(2); // "Today" is index 2
+
+  // Generate date options for the selector
+  const getDateOptions = () => {
+    const options = [];
+    const today = new Date();
+    for (let i = -2; i <= 2; i++) {
+      const date = new Date(today);
+      date.setDate(today.getDate() + i);
+      let label = '';
+      if (i === 0) {
+        label = 'Today';
+      } else if (i === -1) {
+        label = 'Yesterday';
+      } else if (i === 1) {
+        label = 'Tomorrow';
+      } else {
+        label = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      }
+      options.push({ label, date });
+    }
+    return options;
+  };
+
+  const dateOptions = getDateOptions();
 
   const fetchDashboard = useCallback(async () => {
     const showLoading = !hasFetchedRef.current;
@@ -134,6 +159,38 @@ export default function HomeScreen() {
             {getWeekDateRange()}
           </Text>
         </View>
+
+        {/* Date Selector */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.dateSelectorContainer}
+        >
+          {dateOptions.map((option, index) => (
+            <TouchableOpacity
+              key={index}
+              style={[
+                styles.dateChip,
+                selectedDateIndex === index
+                  ? { backgroundColor: theme.colors.primary }
+                  : { backgroundColor: isDark ? theme.colors.surfaceVariant : theme.colors.surface },
+              ]}
+              onPress={() => setSelectedDateIndex(index)}
+              activeOpacity={0.7}
+            >
+              <Text
+                style={[
+                  styles.dateChipText,
+                  selectedDateIndex === index
+                    ? { color: isDark ? '#101f22' : '#000000', fontWeight: 'bold' }
+                    : { color: theme.colors.onSurfaceVariant },
+                ]}
+              >
+                {option.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
 
         {/* Main Projection Card */}
         <Surface style={[styles.projectionCard, { backgroundColor: theme.colors.primary }]} elevation={3}>
@@ -300,6 +357,20 @@ const styles = StyleSheet.create({
   },
   date: {
     marginTop: 4,
+  },
+  dateSelectorContainer: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  dateChip: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 50,
+  },
+  dateChipText: {
+    fontSize: 13,
   },
   projectionCard: {
     padding: 24,

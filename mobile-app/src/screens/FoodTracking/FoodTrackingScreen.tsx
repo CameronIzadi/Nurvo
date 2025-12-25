@@ -206,10 +206,6 @@ export default function FoodTrackingScreen() {
         facing={facing}
         flash={flashEnabled ? 'on' : 'off'}
       >
-        {/* Gradient overlays for better UI visibility */}
-        <View style={styles.topGradient} />
-        <View style={styles.bottomGradient} />
-
         {/* Top App Bar */}
         <View style={styles.topBar}>
           <IconButton
@@ -229,30 +225,8 @@ export default function FoodTrackingScreen() {
           />
         </View>
 
-        {/* Scanning Frame */}
-        <View style={styles.scannerContainer}>
-          <View style={styles.scannerFrame}>
-            {/* Corner accents */}
-            <View style={[styles.corner, styles.cornerTopLeft, { borderColor: theme.colors.primary }]} />
-            <View style={[styles.corner, styles.cornerTopRight, { borderColor: theme.colors.primary }]} />
-            <View style={[styles.corner, styles.cornerBottomLeft, { borderColor: theme.colors.primary }]} />
-            <View style={[styles.corner, styles.cornerBottomRight, { borderColor: theme.colors.primary }]} />
-
-            {/* Scanning line */}
-            <View style={[styles.scanLine, { backgroundColor: theme.colors.primary }]} />
-          </View>
-
-          {/* Instruction text */}
-          <View style={styles.instructionContainer}>
-            <IconButton
-              icon="crosshairs"
-              iconColor={theme.colors.primary}
-              size={16}
-              style={styles.instructionIcon}
-            />
-            <Text style={styles.instructionText}>Point at your food</Text>
-          </View>
-        </View>
+        {/* Spacer to push controls to bottom */}
+        <View style={styles.spacer} />
 
         {/* Bottom Controls */}
         <View style={styles.bottomControls}>
@@ -314,8 +288,6 @@ export default function FoodTrackingScreen() {
   );
 }
 
-const FRAME_SIZE = SCREEN_WIDTH * 0.85;
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -324,32 +296,12 @@ const styles = StyleSheet.create({
   camera: {
     flex: 1,
   },
-  topGradient: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 120,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-  bottomGradient: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 200,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-  },
   topBar: {
-    position: 'absolute',
-    top: 50,
-    left: 0,
-    right: 0,
+    paddingTop: 50,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 8,
-    zIndex: 10,
   },
   topBarButton: {
     margin: 0,
@@ -362,89 +314,12 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 4,
   },
-  scannerContainer: {
+  spacer: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  scannerFrame: {
-    width: FRAME_SIZE,
-    height: FRAME_SIZE,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
-    position: 'relative',
-  },
-  corner: {
-    position: 'absolute',
-    width: 32,
-    height: 32,
-    borderWidth: 4,
-  },
-  cornerTopLeft: {
-    top: -2,
-    left: -2,
-    borderRightWidth: 0,
-    borderBottomWidth: 0,
-    borderTopLeftRadius: 12,
-  },
-  cornerTopRight: {
-    top: -2,
-    right: -2,
-    borderLeftWidth: 0,
-    borderBottomWidth: 0,
-    borderTopRightRadius: 12,
-  },
-  cornerBottomLeft: {
-    bottom: -2,
-    left: -2,
-    borderRightWidth: 0,
-    borderTopWidth: 0,
-    borderBottomLeftRadius: 12,
-  },
-  cornerBottomRight: {
-    bottom: -2,
-    right: -2,
-    borderLeftWidth: 0,
-    borderTopWidth: 0,
-    borderBottomRightRadius: 12,
-  },
-  scanLine: {
-    position: 'absolute',
-    top: '50%',
-    left: 16,
-    right: 16,
-    height: 1,
-    opacity: 0.5,
-  },
-  instructionContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 24,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 50,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  instructionIcon: {
-    margin: 0,
-    marginRight: 4,
-  },
-  instructionText: {
-    color: '#FFFFFF',
-    fontSize: 16,
   },
   bottomControls: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     paddingBottom: 40,
     paddingTop: 16,
-    backgroundColor: 'rgba(0,0,0,0.5)',
   },
   photosRemainingContainer: {
     alignItems: 'center',
