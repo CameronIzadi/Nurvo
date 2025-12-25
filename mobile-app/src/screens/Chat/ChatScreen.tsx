@@ -1,8 +1,9 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, Alert } from 'react-native';
+import React, { useState, useRef } from 'react';
+import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform } from 'react-native';
 import { Text, TextInput, IconButton, Surface, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useUser } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
 import { RATE_LIMITS } from '../../config/constants';
 import { api } from '../../services/api';
 
@@ -15,11 +16,12 @@ interface Message {
 
 export default function ChatScreen() {
   const { user, usage } = useUser();
+  const { theme, isDark } = useTheme();
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '1',
       role: 'assistant',
-      content: "Hi! I'm your AI fitness assistant. Ask me anything about your diet, program, or fitness goals. I can also help you tweak your meal plan!",
+      content: "Hi! I'm your AI fitness coach. Ask me anything about your diet, program, or fitness goals!",
       timestamp: new Date(),
     },
   ]);
@@ -75,13 +77,17 @@ export default function ChatScreen() {
     <View
       style={[
         styles.messageBubble,
-        item.role === 'user' ? styles.userBubble : styles.aiBubble,
+        item.role === 'user'
+          ? [styles.userBubble, { backgroundColor: theme.colors.primary }]
+          : [styles.aiBubble, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outline }],
       ]}
     >
       <Text
         style={[
           styles.messageText,
-          item.role === 'user' ? styles.userText : styles.aiText,
+          item.role === 'user'
+            ? styles.userText
+            : [styles.aiText, { color: theme.colors.onSurface }],
         ]}
       >
         {item.content}
@@ -90,10 +96,12 @@ export default function ChatScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
-        <Text variant="headlineSmall" style={styles.title}>AI Chat</Text>
-        <Text variant="bodySmall" style={styles.limitText}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
+      <View style={[styles.header, { borderBottomColor: theme.colors.outline }]}>
+        <Text variant="headlineSmall" style={[styles.title, { color: theme.colors.onBackground }]}>
+          AI Coach
+        </Text>
+        <Text variant="bodySmall" style={[styles.limitText, { color: theme.colors.onSurfaceVariant }]}>
           {messagesRemaining} messages left today
         </Text>
       </View>
@@ -109,8 +117,8 @@ export default function ChatScreen() {
 
       {isTyping && (
         <View style={styles.typingIndicator}>
-          <ActivityIndicator size="small" color="#4CAF50" />
-          <Text variant="bodySmall" style={styles.typingText}>
+          <ActivityIndicator size="small" color={theme.colors.primary} />
+          <Text variant="bodySmall" style={[styles.typingText, { color: theme.colors.onSurfaceVariant }]}>
             AI is typing...
           </Text>
         </View>
@@ -119,7 +127,7 @@ export default function ChatScreen() {
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <Surface style={styles.inputContainer} elevation={2}>
+        <Surface style={[styles.inputContainer, { backgroundColor: theme.colors.surface }]} elevation={2}>
           <TextInput
             placeholder={
               messagesRemaining > 0
@@ -129,14 +137,16 @@ export default function ChatScreen() {
             value={inputText}
             onChangeText={setInputText}
             mode="outlined"
-            style={styles.input}
+            style={[styles.input, { backgroundColor: theme.colors.surface }]}
             disabled={messagesRemaining <= 0}
             onSubmitEditing={sendMessage}
+            outlineColor={theme.colors.outline}
+            activeOutlineColor={theme.colors.primary}
           />
           <IconButton
             icon="send"
             mode="contained"
-            containerColor="#4CAF50"
+            containerColor={theme.colors.primary}
             iconColor="#FFFFFF"
             onPress={sendMessage}
             disabled={!inputText.trim() || messagesRemaining <= 0}
@@ -150,7 +160,6 @@ export default function ChatScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
   },
   header: {
     flexDirection: 'row',
@@ -158,15 +167,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
   },
   title: {
-    color: '#212121',
     fontWeight: 'bold',
   },
-  limitText: {
-    color: '#757575',
-  },
+  limitText: {},
   messagesList: {
     padding: 16,
     flexGrow: 1,
@@ -178,16 +183,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   userBubble: {
-    backgroundColor: '#4CAF50',
     alignSelf: 'flex-end',
     borderBottomRightRadius: 4,
   },
   aiBubble: {
-    backgroundColor: '#FFFFFF',
     alignSelf: 'flex-start',
     borderBottomLeftRadius: 4,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
   },
   messageText: {
     fontSize: 16,
@@ -196,9 +198,7 @@ const styles = StyleSheet.create({
   userText: {
     color: '#FFFFFF',
   },
-  aiText: {
-    color: '#212121',
-  },
+  aiText: {},
   typingIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -207,17 +207,14 @@ const styles = StyleSheet.create({
   },
   typingText: {
     marginLeft: 8,
-    color: '#757575',
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 8,
-    backgroundColor: '#FFFFFF',
   },
   input: {
     flex: 1,
     marginRight: 8,
-    backgroundColor: '#FFFFFF',
   },
 });

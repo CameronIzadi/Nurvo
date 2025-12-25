@@ -7,11 +7,13 @@ import { File } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
 import { fromByteArray } from 'base64-js';
 import { useUser } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
 import { RATE_LIMITS } from '../../config/constants';
 import { api } from '../../services/api';
 
 export default function FoodTrackingScreen() {
   const { user, usage, refreshUsage } = useUser();
+  const { theme } = useTheme();
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<any>(null);
@@ -64,7 +66,6 @@ export default function FoodTrackingScreen() {
   const analyzeImage = async (uri: string) => {
     setIsAnalyzing(true);
     try {
-      // Convert image to base64
       const file = new File(uri);
       const buffer = await file.arrayBuffer();
       const base64 = fromByteArray(new Uint8Array(buffer));
@@ -136,20 +137,20 @@ export default function FoodTrackingScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.header}>
-          <Text variant="headlineSmall" style={styles.title}>
+          <Text variant="headlineSmall" style={[styles.title, { color: theme.colors.onBackground }]}>
             Track Your Food
           </Text>
-          <Text variant="bodyMedium" style={styles.subtitle}>
+          <Text variant="bodyMedium" style={[styles.subtitle, { color: theme.colors.onSurfaceVariant }]}>
             Take a photo of your meal for instant nutrition analysis
           </Text>
         </View>
 
-        <Surface style={styles.limitCard} elevation={1}>
-          <Text variant="bodyMedium">
-            Photos remaining: <Text style={styles.limitValue}>{photosRemaining}</Text>
+        <Surface style={[styles.limitCard, { backgroundColor: theme.colors.surfaceVariant }]} elevation={1}>
+          <Text variant="bodyMedium" style={{ color: theme.colors.onSurface }}>
+            Photos remaining: <Text style={[styles.limitValue, { color: theme.colors.secondary }]}>{photosRemaining}</Text>
             {isFree ? ' this week' : ' today'}
           </Text>
         </Surface>
@@ -179,56 +180,57 @@ export default function FoodTrackingScreen() {
 
         {isAnalyzing && (
           <View style={styles.analyzingContainer}>
-            <ActivityIndicator size="large" color="#4CAF50" />
-            <Text variant="titleMedium" style={styles.analyzingText}>
+            <ActivityIndicator size="large" color={theme.colors.primary} />
+            <Text variant="titleMedium" style={[styles.analyzingText, { color: theme.colors.onSurfaceVariant }]}>
               Analyzing your meal...
             </Text>
           </View>
         )}
 
         {imageUri && !isAnalyzing && (
-          <Surface style={styles.resultCard} elevation={2}>
+          <Surface style={[styles.resultCard, { backgroundColor: theme.colors.surface }]} elevation={2}>
             <Image source={{ uri: imageUri }} style={styles.foodImage} />
 
             {analysisResult && (
               <View style={styles.nutritionContainer}>
-                <Text variant="titleLarge" style={styles.foodName}>
+                <Text variant="titleLarge" style={[styles.foodName, { color: theme.colors.onSurface }]}>
                   {analysisResult.food_name}
                 </Text>
-                <Text variant="bodySmall" style={styles.confidence}>
+                <Text variant="bodySmall" style={[styles.confidence, { color: theme.colors.primary }]}>
                   {Math.round(analysisResult.confidence * 100)}% confident
                 </Text>
 
                 <View style={styles.nutritionGrid}>
                   <View style={styles.nutritionItem}>
-                    <Text variant="headlineMedium" style={styles.nutritionValue}>
+                    <Text variant="headlineMedium" style={[styles.nutritionValue, { color: theme.colors.primary }]}>
                       {analysisResult.calories}
                     </Text>
-                    <Text variant="bodySmall">Calories</Text>
+                    <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>Calories</Text>
                   </View>
                   <View style={styles.nutritionItem}>
-                    <Text variant="headlineMedium" style={styles.nutritionValue}>
+                    <Text variant="headlineMedium" style={[styles.nutritionValue, { color: theme.colors.primary }]}>
                       {analysisResult.protein_g}g
                     </Text>
-                    <Text variant="bodySmall">Protein</Text>
+                    <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>Protein</Text>
                   </View>
                   <View style={styles.nutritionItem}>
-                    <Text variant="headlineMedium" style={styles.nutritionValue}>
+                    <Text variant="headlineMedium" style={[styles.nutritionValue, { color: theme.colors.primary }]}>
                       {analysisResult.carbs_g}g
                     </Text>
-                    <Text variant="bodySmall">Carbs</Text>
+                    <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>Carbs</Text>
                   </View>
                   <View style={styles.nutritionItem}>
-                    <Text variant="headlineMedium" style={styles.nutritionValue}>
+                    <Text variant="headlineMedium" style={[styles.nutritionValue, { color: theme.colors.primary }]}>
                       {analysisResult.fat_g}g
                     </Text>
-                    <Text variant="bodySmall">Fat</Text>
+                    <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>Fat</Text>
                   </View>
                 </View>
 
                 <View style={styles.actionButtons}>
                   <Button
                     mode="outlined"
+                    icon="camera"
                     onPress={() => {
                       setImageUri(null);
                       setAnalysisResult(null);
@@ -257,7 +259,6 @@ export default function FoodTrackingScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
   },
   scrollContent: {
     padding: 16,
@@ -267,22 +268,18 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   title: {
-    color: '#212121',
     fontWeight: 'bold',
   },
   subtitle: {
-    color: '#757575',
     marginTop: 4,
   },
   limitCard: {
     padding: 12,
     borderRadius: 8,
-    backgroundColor: '#E3F2FD',
     marginBottom: 24,
   },
   limitValue: {
     fontWeight: 'bold',
-    color: '#1565C0',
   },
   buttonsContainer: {
     flex: 1,
@@ -305,11 +302,9 @@ const styles = StyleSheet.create({
   },
   analyzingText: {
     marginTop: 16,
-    color: '#757575',
   },
   resultCard: {
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
     overflow: 'hidden',
   },
   foodImage: {
@@ -320,11 +315,9 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   foodName: {
-    color: '#212121',
     fontWeight: 'bold',
   },
   confidence: {
-    color: '#4CAF50',
     marginTop: 4,
   },
   nutritionGrid: {
@@ -337,7 +330,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   nutritionValue: {
-    color: '#4CAF50',
     fontWeight: 'bold',
   },
   actionButtons: {

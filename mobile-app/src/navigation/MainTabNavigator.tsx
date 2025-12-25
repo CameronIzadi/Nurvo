@@ -3,17 +3,20 @@ import { Platform } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from '../context/ThemeContext';
 
 // Screens
 import HomeScreen from '../screens/Home/HomeScreen';
 import FoodTrackingScreen from '../screens/FoodTracking/FoodTrackingScreen';
 import ChatScreen from '../screens/Chat/ChatScreen';
+import FoodyFindsScreen from '../screens/FoodyFinds/FoodyFindsScreen';
 import ProfileNavigator from './ProfileNavigator';
 
 export type MainTabParamList = {
   Home: undefined;
   FoodTracking: undefined;
   Chat: undefined;
+  FoodyFinds: undefined;
   Profile: undefined;
 };
 
@@ -21,6 +24,7 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 
 export default function MainTabNavigator() {
   const insets = useSafeAreaInsets();
+  const { theme } = useTheme();
 
   // Calculate proper tab bar height accounting for safe area
   const tabBarHeight = 60 + (Platform.OS === 'ios' ? insets.bottom : 0);
@@ -28,18 +32,18 @@ export default function MainTabNavigator() {
   return (
     <Tab.Navigator
       screenOptions={{
-        tabBarActiveTintColor: '#4CAF50',
-        tabBarInactiveTintColor: '#9E9E9E',
+        tabBarActiveTintColor: theme.colors.primary,
+        tabBarInactiveTintColor: theme.colors.onSurfaceVariant,
         tabBarStyle: {
           paddingBottom: Platform.OS === 'ios' ? insets.bottom : 8,
           paddingTop: 8,
           height: tabBarHeight,
-          backgroundColor: '#FFFFFF',
+          backgroundColor: theme.colors.surface,
           borderTopWidth: 1,
-          borderTopColor: '#E0E0E0',
+          borderTopColor: theme.colors.outline,
         },
         tabBarLabelStyle: {
-          fontSize: 12,
+          fontSize: 11,
           fontWeight: '500',
         },
         headerShown: false,
@@ -59,7 +63,7 @@ export default function MainTabNavigator() {
         name="FoodTracking"
         component={FoodTrackingScreen}
         options={{
-          tabBarLabel: 'Track Food',
+          tabBarLabel: 'Snap',
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons name="camera" color={color} size={size} />
           ),
@@ -69,9 +73,19 @@ export default function MainTabNavigator() {
         name="Chat"
         component={ChatScreen}
         options={{
-          tabBarLabel: 'AI Chat',
+          tabBarLabel: 'AI Coach',
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="chat" color={color} size={size} />
+            <MaterialCommunityIcons name="robot" color={color} size={size} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="FoodyFinds"
+        component={FoodyFindsScreen}
+        options={{
+          tabBarLabel: 'Foody Finds',
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons name="map-search" color={color} size={size} />
           ),
         }}
       />
