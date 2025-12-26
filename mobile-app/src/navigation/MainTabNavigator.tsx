@@ -9,7 +9,7 @@ import { useTheme } from '../context/ThemeContext';
 import HomeScreen from '../screens/Home/HomeScreen';
 import FoodTrackingScreen from '../screens/FoodTracking/FoodTrackingScreen';
 import ChatScreen from '../screens/Chat/ChatScreen';
-import FoodyFindsScreen from '../screens/FoodyFinds/FoodyFindsScreen';
+import FoodyFindsNavigator from './FoodyFindsNavigator';
 import ProfileNavigator from './ProfileNavigator';
 
 export type MainTabParamList = {
@@ -123,7 +123,7 @@ export default function MainTabNavigator() {
       />
       <Tab.Screen
         name="FoodyFinds"
-        component={FoodyFindsScreen}
+        component={FoodyFindsNavigator}
         options={{
           tabBarLabel: 'Foody Finds',
           tabBarIcon: ({ color, focused }) => (

@@ -115,6 +115,40 @@ class ApiService {
     return response.data;
   }
 
+  // ============ FOODY FINDS ============
+
+  async getFoodyFindsNearby(latitude: number, longitude: number, radius = 5000) {
+    const response = await this.client.get('/foody-finds/nearby', {
+      params: { latitude, longitude, radius },
+    });
+    return response.data;
+  }
+
+  async analyzeFoodyFindsRestaurants(latitude: number, longitude: number) {
+    // Calls backend which uses Gemini Flash to:
+    // 1. Fetch nearby restaurants from Google Places
+    // 2. Get user's remaining macros, allergies, conditions
+    // 3. Use Gemini to analyze and score each restaurant
+    // 4. Return recommendations with match scores and suggested menu items
+    const response = await this.client.post('/foody-finds/analyze', {
+      latitude,
+      longitude,
+    });
+    return response.data;
+  }
+
+  async getRestaurantRecommendations(restaurantId: string, restaurantName: string) {
+    // Calls backend which uses Gemini Flash to:
+    // 1. Analyze specific restaurant's menu
+    // 2. Consider user's remaining macros, allergies, conditions
+    // 3. Return personalized menu recommendations with nutritional info
+    const response = await this.client.post('/foody-finds/restaurant-recommendations', {
+      restaurant_id: restaurantId,
+      restaurant_name: restaurantName,
+    });
+    return response.data;
+  }
+
   // ============ DASHBOARD ============
 
   async getDashboard() {

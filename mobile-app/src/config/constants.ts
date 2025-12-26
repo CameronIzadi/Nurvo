@@ -14,7 +14,7 @@ export const RATE_LIMITS = {
   },
   pro: {
     photos_per_day: 5,
-    chat_per_day: 100,
+    chat_per_day: 50,
     program_tweaks: Infinity,
   },
 };

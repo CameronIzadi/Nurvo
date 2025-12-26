@@ -82,125 +82,133 @@ export default function ProfileScreen() {
         )}
 
         <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
-          <List.Item
-            title="My Program"
-            description="View your diet plan"
-            titleStyle={{ color: theme.colors.onSurface }}
-            descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-            left={(props) => <List.Icon {...props} icon="food-apple" color={theme.colors.primary} />}
-            right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-            onPress={() => navigation.navigate('ViewProgram')}
-          />
-          <Divider style={{ backgroundColor: theme.colors.outline }} />
-          <List.Item
-            title="Weight History"
-            description="View your projected progress"
-            titleStyle={{ color: theme.colors.onSurface }}
-            descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-            left={(props) => <List.Icon {...props} icon="chart-line" color={theme.colors.primary} />}
-            right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-            onPress={() => navigation.navigate('WeightHistory')}
-          />
-          <Divider style={{ backgroundColor: theme.colors.outline }} />
-          <List.Item
-            title="Meal Log"
-            description="View past meals"
-            titleStyle={{ color: theme.colors.onSurface }}
-            descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-            left={(props) => <List.Icon {...props} icon="history" color={theme.colors.primary} />}
-            right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-            onPress={() => navigation.navigate('MealLog')}
-          />
-        </Surface>
-
-        <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
-          <List.Item
-            title="Personal Info"
-            description="Height, weight, age, gender"
-            titleStyle={{ color: theme.colors.onSurface }}
-            descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-            left={(props) => <List.Icon {...props} icon="account" color={theme.colors.primary} />}
-            right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-            onPress={() => navigation.navigate('PersonalInfo')}
-          />
-          <Divider style={{ backgroundColor: theme.colors.outline }} />
-          <List.Item
-            title="Allergies & Preferences"
-            description="View food restrictions"
-            titleStyle={{ color: theme.colors.onSurface }}
-            descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-            left={(props) => <List.Icon {...props} icon="food-off" color={theme.colors.primary} />}
-            right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-            onPress={() => navigation.navigate('AllergiesPreferences')}
-          />
-          <Divider style={{ backgroundColor: theme.colors.outline }} />
-          <List.Item
-            title="Medical Conditions"
-            description="Conditions affecting metabolism"
-            titleStyle={{ color: theme.colors.onSurface }}
-            descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-            left={(props) => <List.Icon {...props} icon="medical-bag" color={theme.colors.primary} />}
-            right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-            onPress={() => navigation.navigate('MedicalConditionsEdit')}
-          />
-        </Surface>
-
-        <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
-          <List.Item
-            title="Appearance"
-            description="Choose your theme"
-            titleStyle={{ color: theme.colors.onSurface }}
-            descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-            left={(props) => <List.Icon {...props} icon="brightness-6" color={theme.colors.primary} />}
-          />
-          <View style={styles.themeSelector}>
-            <SegmentedButtons
-              value={themeMode}
-              onValueChange={(value) => setThemeMode(value as 'light' | 'dark' | 'system')}
-              buttons={[
-                { value: 'light', label: 'Light', icon: 'white-balance-sunny' },
-                { value: 'dark', label: 'Dark', icon: 'moon-waning-crescent' },
-                { value: 'system', label: 'Auto', icon: 'cellphone' },
-              ]}
-              style={styles.segmentedButtons}
+          <View style={styles.sectionContent}>
+            <List.Item
+              title="My Program"
+              description="View your diet plan"
+              titleStyle={{ color: theme.colors.onSurface }}
+              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+              left={(props) => <List.Icon {...props} icon="food-apple" color={theme.colors.primary} />}
+              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+              onPress={() => navigation.navigate('ViewProgram')}
+            />
+            <Divider style={{ backgroundColor: theme.colors.outline }} />
+            <List.Item
+              title="Weight History"
+              description="View your projected progress"
+              titleStyle={{ color: theme.colors.onSurface }}
+              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+              left={(props) => <List.Icon {...props} icon="chart-line" color={theme.colors.primary} />}
+              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+              onPress={() => navigation.navigate('WeightHistory')}
+            />
+            <Divider style={{ backgroundColor: theme.colors.outline }} />
+            <List.Item
+              title="Meal Log"
+              description="View past meals"
+              titleStyle={{ color: theme.colors.onSurface }}
+              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+              left={(props) => <List.Icon {...props} icon="history" color={theme.colors.primary} />}
+              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+              onPress={() => navigation.navigate('MealLog')}
             />
           </View>
         </Surface>
 
         <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
-          <List.Item
-            title="Subscription"
-            description={user?.tier === 'pro' ? 'Manage your subscription' : 'Upgrade to Pro'}
-            titleStyle={{ color: theme.colors.onSurface }}
-            descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-            left={(props) => <List.Icon {...props} icon="credit-card" color={theme.colors.primary} />}
-            right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-            onPress={handleUpgrade}
-          />
-          <Divider style={{ backgroundColor: theme.colors.outline }} />
-          <List.Item
-            title="Privacy Policy"
-            titleStyle={{ color: theme.colors.onSurface }}
-            left={(props) => <List.Icon {...props} icon="shield-account" color={theme.colors.primary} />}
-            right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-            onPress={() => navigation.navigate('PrivacyPolicy')}
-          />
-          <Divider style={{ backgroundColor: theme.colors.outline }} />
-          <List.Item
-            title="Terms of Service"
-            titleStyle={{ color: theme.colors.onSurface }}
-            left={(props) => <List.Icon {...props} icon="file-document" color={theme.colors.primary} />}
-            right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-            onPress={() => navigation.navigate('TermsOfService')}
-          />
-          <Divider style={{ backgroundColor: theme.colors.outline }} />
-          <List.Item
-            title="Help & Support"
-            titleStyle={{ color: theme.colors.onSurface }}
-            left={(props) => <List.Icon {...props} icon="help-circle" color={theme.colors.primary} />}
-            right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-            onPress={() => navigation.navigate('HelpSupport')}
-          />
+          <View style={styles.sectionContent}>
+            <List.Item
+              title="Personal Info"
+              description="Height, weight, age, gender"
+              titleStyle={{ color: theme.colors.onSurface }}
+              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+              left={(props) => <List.Icon {...props} icon="account" color={theme.colors.primary} />}
+              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+              onPress={() => navigation.navigate('PersonalInfo')}
+            />
+            <Divider style={{ backgroundColor: theme.colors.outline }} />
+            <List.Item
+              title="Allergies & Preferences"
+              description="View food restrictions"
+              titleStyle={{ color: theme.colors.onSurface }}
+              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+              left={(props) => <List.Icon {...props} icon="food-off" color={theme.colors.primary} />}
+              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+              onPress={() => navigation.navigate('AllergiesPreferences')}
+            />
+            <Divider style={{ backgroundColor: theme.colors.outline }} />
+            <List.Item
+              title="Medical Conditions"
+              description="Conditions affecting metabolism"
+              titleStyle={{ color: theme.colors.onSurface }}
+              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+              left={(props) => <List.Icon {...props} icon="medical-bag" color={theme.colors.primary} />}
+              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+              onPress={() => navigation.navigate('MedicalConditionsEdit')}
+            />
+          </View>
+        </Surface>
+
+        <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
+          <View style={styles.sectionContent}>
+            <List.Item
+              title="Appearance"
+              description="Choose your theme"
+              titleStyle={{ color: theme.colors.onSurface }}
+              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+              left={(props) => <List.Icon {...props} icon="brightness-6" color={theme.colors.primary} />}
+            />
+            <View style={styles.themeSelector}>
+              <SegmentedButtons
+                value={themeMode}
+                onValueChange={(value) => setThemeMode(value as 'light' | 'dark' | 'system')}
+                buttons={[
+                  { value: 'light', label: 'Light', icon: 'white-balance-sunny' },
+                  { value: 'dark', label: 'Dark', icon: 'moon-waning-crescent' },
+                  { value: 'system', label: 'Auto', icon: 'cellphone' },
+                ]}
+                style={styles.segmentedButtons}
+              />
+            </View>
+          </View>
+        </Surface>
+
+        <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
+          <View style={styles.sectionContent}>
+            <List.Item
+              title="Subscription"
+              description={user?.tier === 'pro' ? 'Manage your subscription' : 'Upgrade to Pro'}
+              titleStyle={{ color: theme.colors.onSurface }}
+              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+              left={(props) => <List.Icon {...props} icon="credit-card" color={theme.colors.primary} />}
+              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+              onPress={handleUpgrade}
+            />
+            <Divider style={{ backgroundColor: theme.colors.outline }} />
+            <List.Item
+              title="Privacy Policy"
+              titleStyle={{ color: theme.colors.onSurface }}
+              left={(props) => <List.Icon {...props} icon="shield-account" color={theme.colors.primary} />}
+              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+              onPress={() => navigation.navigate('PrivacyPolicy')}
+            />
+            <Divider style={{ backgroundColor: theme.colors.outline }} />
+            <List.Item
+              title="Terms of Service"
+              titleStyle={{ color: theme.colors.onSurface }}
+              left={(props) => <List.Icon {...props} icon="file-document" color={theme.colors.primary} />}
+              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+              onPress={() => navigation.navigate('TermsOfService')}
+            />
+            <Divider style={{ backgroundColor: theme.colors.outline }} />
+            <List.Item
+              title="Help & Support"
+              titleStyle={{ color: theme.colors.onSurface }}
+              left={(props) => <List.Icon {...props} icon="help-circle" color={theme.colors.primary} />}
+              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+              onPress={() => navigation.navigate('HelpSupport')}
+            />
+          </View>
         </Surface>
 
         <Button
@@ -263,6 +271,9 @@ const styles = StyleSheet.create({
   section: {
     borderRadius: 12,
     marginBottom: 16,
+  },
+  sectionContent: {
+    borderRadius: 12,
     overflow: 'hidden',
   },
   themeSelector: {
