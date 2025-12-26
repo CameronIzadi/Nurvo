@@ -5,6 +5,7 @@ import { PaperProvider } from 'react-native-paper';
 import { NavigationContainer } from '@react-navigation/native';
 import { UserProvider } from './src/context/UserContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
+import { FoodyFindsProvider } from './src/context/FoodyFindsContext';
 import RootNavigator from './src/navigation/RootNavigator';
 
 function AppContent() {
@@ -13,10 +14,12 @@ function AppContent() {
   return (
     <PaperProvider theme={theme}>
       <UserProvider>
-        <NavigationContainer theme={navigationTheme}>
-          <RootNavigator />
-          <StatusBar style={isDark ? 'light' : 'dark'} />
-        </NavigationContainer>
+        <FoodyFindsProvider>
+          <NavigationContainer theme={navigationTheme}>
+            <RootNavigator />
+            <StatusBar style={isDark ? 'light' : 'dark'} />
+          </NavigationContainer>
+        </FoodyFindsProvider>
       </UserProvider>
     </PaperProvider>
   );

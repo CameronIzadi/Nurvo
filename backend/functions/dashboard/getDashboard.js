@@ -6,6 +6,79 @@ const toNumber = (value) => {
   return Number.isFinite(numberValue) ? numberValue : 0;
 };
 
+const DEFAULT_MEAL_RATIOS = {
+  breakfast: 0.25,
+  lunch: 0.35,
+  dinner: 0.3,
+  snack: 0.1,
+};
+
+const MEAL_TYPES = new Set(['breakfast', 'lunch', 'dinner', 'snack']);
+
+const getMealWindowForHour = (hour) => {
+  if (hour >= 5 && hour < 11) return 'breakfast';
+  if (hour >= 11 && hour < 16) return 'lunch';
+  if (hour >= 16 && hour < 21) return 'dinner';
+  return 'snack';
+};
+
+const normalizeMealType = (mealType, loggedAt) => {
+  if (mealType && MEAL_TYPES.has(mealType)) {
+    return mealType;
+  }
+  const hour = new Date(loggedAt).getHours();
+  return Number.isFinite(hour) ? getMealWindowForHour(hour) : null;
+};
+
+const getDateKey = (date) => {
+  const local = new Date(date);
+  const year = local.getFullYear();
+  const month = String(local.getMonth() + 1).padStart(2, '0');
+  const day = String(local.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const getMealRatiosFromPlan = (mealPlan) => {
+  if (!Array.isArray(mealPlan)) return null;
+
+  const dayPlan = mealPlan.find((day) => Array.isArray(day?.meals) && day.meals.length);
+  if (!dayPlan) return null;
+
+  const totals = {
+    breakfast: 0,
+    lunch: 0,
+    dinner: 0,
+    snack: 0,
+  };
+
+  for (const meal of dayPlan.meals) {
+    const name = meal?.name?.toLowerCase?.() || '';
+    if (name.includes('breakfast')) totals.breakfast += toNumber(meal.calories);
+    else if (name.includes('lunch')) totals.lunch += toNumber(meal.calories);
+    else if (name.includes('dinner')) totals.dinner += toNumber(meal.calories);
+    else if (name.includes('snack')) totals.snack += toNumber(meal.calories);
+  }
+
+  const totalCalories = Object.values(totals).reduce((sum, value) => sum + value, 0);
+  if (!totalCalories) return null;
+
+  return {
+    breakfast: totals.breakfast / totalCalories,
+    lunch: totals.lunch / totalCalories,
+    dinner: totals.dinner / totalCalories,
+    snack: totals.snack / totalCalories,
+  };
+};
+
+const sumMealRatios = (mealTypes, ratios) => {
+  if (!mealTypes?.size) return 0;
+  let ratioSum = 0;
+  mealTypes.forEach((mealType) => {
+    ratioSum += toNumber(ratios?.[mealType] ?? DEFAULT_MEAL_RATIOS[mealType] ?? 0);
+  });
+  return Math.min(1, Math.max(0, ratioSum));
+};
+
 /**
  * Get dashboard data including projected weight and daily summary
  * GET /dashboard
@@ -51,11 +124,26 @@ exports.handler = async (event, context) => {
 
     // Get current program
     const programResult = await db.query(
-      `SELECT daily_calories, daily_protein_g, daily_carbs_g, daily_fat_g
+      `SELECT daily_calories, daily_protein_g, daily_carbs_g, daily_fat_g, meal_plan
        FROM programs WHERE user_id = $1 AND is_active = true LIMIT 1`,
       [userId]
     );
-    const program = programResult.rows[0];
+    const program = programResult.rows[0]
+      ? {
+          ...programResult.rows[0],
+          meal_plan:
+            typeof programResult.rows[0].meal_plan === 'string'
+              ? (() => {
+                  try {
+                    return JSON.parse(programResult.rows[0].meal_plan);
+                  } catch (error) {
+                    console.warn('Dashboard meal_plan parse error:', error.message);
+                    return null;
+                  }
+                })()
+              : programResult.rows[0].meal_plan,
+        }
+      : null;
 
     // Get today's meals
     const today = new Date();
@@ -82,52 +170,64 @@ exports.handler = async (event, context) => {
     // Get this week's calorie data for projection
     const startOfWeek = new Date(today);
     startOfWeek.setDate(startOfWeek.getDate() - startOfWeek.getDay());
+    const endOfWeek = new Date(startOfWeek);
+    endOfWeek.setDate(endOfWeek.getDate() + 7);
 
     const weekMealsResult = await db.query(
-      `SELECT DATE(logged_at) as date, SUM(calories) as total_calories
-       FROM meals WHERE user_id = $1 AND logged_at >= $2
-       GROUP BY DATE(logged_at)`,
-      [userId, startOfWeek]
+      `SELECT calories, meal_type, logged_at
+       FROM meals WHERE user_id = $1 AND logged_at >= $2 AND logged_at < $3`,
+      [userId, startOfWeek, endOfWeek]
     );
 
     // Calculate weekly projection
     const goal = profile.goal || 'maintain';
     const targetCalories = toNumber(program?.daily_calories) || 2000;
     const metabolicFactor = toNumber(profile.metabolic_adjustment_factor) || 1;
-    const targetWeightChangeLbs = toNumber(profile.target_weight_change_per_week) || 0.5;
+    const targetWeightChangeLbs = Math.abs(toNumber(profile.target_weight_change_per_week) || 0);
+    const targetWeightChangeSigned =
+      goal === 'lose_weight'
+        ? -targetWeightChangeLbs
+        : goal === 'gain_weight'
+          ? targetWeightChangeLbs
+          : 0;
 
-    let actualWeeklyCalories = weekMealsResult.rows.reduce(
-      (sum, day) => sum + toNumber(day.total_calories),
-      0
-    );
-    const daysLogged = weekMealsResult.rows.length;
+    const mealRatios = getMealRatiosFromPlan(program?.meal_plan) || DEFAULT_MEAL_RATIOS;
+    const dayStats = new Map();
+    let actualWeeklyCalories = 0;
 
-    let projectedWeightChange;
-    let projectedWeeklyCalories = 0;
-
-    if (daysLogged === 0) {
-      // No meals logged yet - assume user is on track with their target
-      if (goal === 'lose_weight') {
-        projectedWeightChange = -targetWeightChangeLbs;
-      } else if (goal === 'gain_weight') {
-        projectedWeightChange = targetWeightChangeLbs;
-      } else {
-        projectedWeightChange = 0;
+    for (const meal of weekMealsResult.rows) {
+      const calories = toNumber(meal.calories);
+      actualWeeklyCalories += calories;
+      const dayKey = getDateKey(meal.logged_at);
+      const existing = dayStats.get(dayKey) || { totalCalories: 0, mealTypes: new Set() };
+      existing.totalCalories += calories;
+      const mealType = normalizeMealType(meal.meal_type, meal.logged_at);
+      if (mealType) {
+        existing.mealTypes.add(mealType);
       }
-      projectedWeeklyCalories = targetCalories * 7; // Assume on target
-    } else {
-      // Calculate based on actual logged meals
-      projectedWeeklyCalories = (actualWeeklyCalories / daysLogged) * 7;
-      const expectedDeficit = targetCalories * 7 - projectedWeeklyCalories;
-      projectedWeightChange = (expectedDeficit / 3500) * metabolicFactor;
-
-      // Apply goal direction
-      if (goal === 'lose_weight') {
-        projectedWeightChange = -Math.abs(projectedWeightChange);
-      } else if (goal === 'gain_weight') {
-        projectedWeightChange = Math.abs(projectedWeightChange);
-      }
+      dayStats.set(dayKey, existing);
     }
+
+    const todayKey = getDateKey(today);
+    const daysLogged = dayStats.size;
+    let totalDeviation = 0;
+
+    // Adjust weekly projection from target calories using logged meals;
+    // today's deviation is scaled by expected meal ratios to avoid over-skewing early in the day.
+    dayStats.forEach((stats, dayKey) => {
+      if (dayKey === todayKey) {
+        const ratioSum = sumMealRatios(stats.mealTypes, mealRatios);
+        const expectedLoggedCalories = ratioSum > 0 ? targetCalories * ratioSum : stats.totalCalories;
+        const estimatedTodayCalories = targetCalories + (stats.totalCalories - expectedLoggedCalories);
+        totalDeviation += estimatedTodayCalories - targetCalories;
+      } else {
+        totalDeviation += stats.totalCalories - targetCalories;
+      }
+    });
+
+    const projectedWeeklyCalories = targetCalories * 7 + totalDeviation;
+    const projectedWeightChange =
+      targetWeightChangeSigned + (totalDeviation / 3500) * metabolicFactor;
 
     // Current and projected weight
     const currentWeight = profile.weight_kg == null ? null : toNumber(profile.weight_kg);

@@ -58,6 +58,114 @@ const getCuisineType = (types = []) => {
   return 'Restaurant';
 };
 
+const QUICK_BITE_TYPES = new Set([
+  'fast_food_restaurant',
+  'meal_takeaway',
+  'meal_delivery',
+  'cafe',
+  'bakery',
+  'food_truck',
+  'food',
+]);
+
+const SIT_DOWN_TYPES = new Set([
+  'restaurant',
+  'bar',
+  'steak_house',
+  'seafood_restaurant',
+  'italian_restaurant',
+  'mexican_restaurant',
+  'japanese_restaurant',
+  'chinese_restaurant',
+  'indian_restaurant',
+  'thai_restaurant',
+  'french_restaurant',
+  'mediterranean_restaurant',
+  'greek_restaurant',
+  'american_restaurant',
+  'pizza_restaurant',
+  'vegetarian_restaurant',
+  'vegan_restaurant',
+]);
+
+const MEAL_WINDOW_TYPES = {
+  breakfast: new Set(['cafe', 'bakery', 'meal_takeaway', 'fast_food_restaurant']),
+  lunch: new Set(['restaurant', 'meal_takeaway', 'fast_food_restaurant', 'cafe']),
+  dinner: new Set([
+    'restaurant',
+    'bar',
+    'steak_house',
+    'seafood_restaurant',
+    'italian_restaurant',
+    'mexican_restaurant',
+    'japanese_restaurant',
+    'chinese_restaurant',
+    'indian_restaurant',
+    'thai_restaurant',
+    'french_restaurant',
+    'mediterranean_restaurant',
+    'greek_restaurant',
+  ]),
+  snack: new Set(['cafe', 'bakery', 'meal_takeaway', 'fast_food_restaurant']),
+};
+
+const normalizeServiceStyle = (value) => {
+  if (value === 'quick_bite' || value === 'sit_down') {
+    return value;
+  }
+  return null;
+};
+
+const hasMatchingType = (types, typeSet) =>
+  Array.isArray(types) && types.some((type) => typeSet.has(type));
+
+const filterByServiceStyle = (places, serviceStyle) => {
+  if (!serviceStyle) return places;
+
+  if (serviceStyle === 'quick_bite') {
+    return places.filter((place) => hasMatchingType(place.types, QUICK_BITE_TYPES));
+  }
+
+  if (serviceStyle === 'sit_down') {
+    return places.filter((place) => {
+      const types = place.types || [];
+      if (!hasMatchingType(types, SIT_DOWN_TYPES)) {
+        return false;
+      }
+      return !hasMatchingType(types, QUICK_BITE_TYPES);
+    });
+  }
+
+  return places;
+};
+
+const filterByMealWindow = (places, mealWindow) => {
+  if (!mealWindow) return places;
+  const preferredTypes = MEAL_WINDOW_TYPES[mealWindow];
+  if (!preferredTypes) return places;
+  return places.filter((place) => hasMatchingType(place.types, preferredTypes));
+};
+
+const filterPlacesForSearch = (places, mealWindow, serviceStyle) => {
+  const byStyle = filterByServiceStyle(places, serviceStyle);
+  const byStyleAndMeal = filterByMealWindow(byStyle, mealWindow);
+
+  if (byStyleAndMeal.length) {
+    return byStyleAndMeal;
+  }
+
+  if (byStyle.length) {
+    return byStyle;
+  }
+
+  const byMeal = filterByMealWindow(places, mealWindow);
+  if (byMeal.length) {
+    return byMeal;
+  }
+
+  return places;
+};
+
 /**
  * Orchestrator: Analyze nearby restaurants using Gemini Flash
  * POST /foody-finds/analyze
@@ -77,6 +185,9 @@ exports.handler = async (event) => {
     const body = JSON.parse(event.body || '{}');
     const latitude = toNumber(body.latitude);
     const longitude = toNumber(body.longitude);
+    const timezoneOffsetMinutes = toNumber(body.timezone_offset_minutes);
+    const mealWindow = body.meal_window;
+    const serviceStyle = normalizeServiceStyle(body.service_style);
     const radius = toNumber(body.radius) || DEFAULT_RADIUS_METERS;
 
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
@@ -90,7 +201,11 @@ exports.handler = async (event) => {
     const contextResult = await lambda.send(new InvokeCommand({
       FunctionName: `ophem-api-${STAGE}-getFoodyFindsContext`,
       InvocationType: 'RequestResponse',
-      Payload: JSON.stringify({ userId }),
+      Payload: JSON.stringify({
+        userId,
+        timezone_offset_minutes: timezoneOffsetMinutes,
+        meal_window: mealWindow,
+      }),
     }));
 
     const contextResponse = JSON.parse(Buffer.from(contextResult.Payload).toString());
@@ -163,14 +278,16 @@ exports.handler = async (event) => {
 
     const placesData = await placesResponse.json();
     const places = placesData.results || [];
+    const filteredPlaces = filterPlacesForSearch(places, mealWindow, serviceStyle);
 
-    const restaurants = places.map((place) => {
+    const restaurants = filteredPlaces.map((place) => {
       const distance = calculateDistance(
         latitude,
         longitude,
         place.geometry?.location?.lat,
         place.geometry?.location?.lng
       );
+      const photoReference = place.photos?.[0]?.photo_reference;
 
       return {
         id: place.place_id,
@@ -183,6 +300,7 @@ exports.handler = async (event) => {
         address: place.vicinity || '',
         latitude: place.geometry?.location?.lat,
         longitude: place.geometry?.location?.lng,
+        photo_reference: photoReference || null,
         match_score: 0,
       };
     });
@@ -190,7 +308,9 @@ exports.handler = async (event) => {
     let scoredRestaurants = restaurants;
 
     try {
-      const scored = await scoreRestaurants(restaurants.slice(0, 20), contextResponse, tier);
+      const scored = await scoreRestaurants(restaurants.slice(0, 20), contextResponse, tier, {
+        serviceStyle,
+      });
       const scoreMap = new Map(scored.map((item) => [item.place_id, item]));
       scoredRestaurants = restaurants.map((restaurant) => {
         const scoreData = scoreMap.get(restaurant.place_id);
@@ -234,6 +354,8 @@ exports.handler = async (event) => {
       body: JSON.stringify({
         success: true,
         restaurants: scoredRestaurants,
+        remaining_macros: contextResponse.remainingMacros,
+        meal_window: contextResponse.mealWindow,
       }),
     };
   } catch (error) {

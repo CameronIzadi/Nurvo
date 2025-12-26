@@ -10,12 +10,14 @@ export const RATE_LIMITS = {
     photos_per_week: 5,
     chat_per_day: 10,
     program_tweaks: 1,
+    foody_finds_per_month: 0,
     trial_days: 7,
   },
   pro: {
     photos_per_day: 5,
     chat_per_day: 50,
     program_tweaks: Infinity,
+    foody_finds_per_month: 15,
   },
 };
 

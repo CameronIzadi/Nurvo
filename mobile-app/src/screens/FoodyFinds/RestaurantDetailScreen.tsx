@@ -1,14 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, StyleSheet, ScrollView } from 'react-native';
 import { Text, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRoute, RouteProp, useNavigation } from '@react-navigation/native';
+import { useRoute, RouteProp } from '@react-navigation/native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
-import { useUser } from '../../context/UserContext';
-import { Restaurant } from '../../types/foodyFinds';
+import { useFoodyFinds } from '../../context/FoodyFindsContext';
+import { MenuItem, Restaurant, ServiceStyle } from '../../types/foodyFinds';
 import { api } from '../../services/api';
 
 type FoodyFindsStackParamList = {
@@ -16,6 +16,8 @@ type FoodyFindsStackParamList = {
   FoodyFindsResults: {
     latitude: number;
     longitude: number;
+    mealWindow?: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+    radiusMiles?: number;
   };
   RestaurantDetail: {
     restaurant: Restaurant;
@@ -24,33 +26,47 @@ type FoodyFindsStackParamList = {
 
 type RouteProps = RouteProp<FoodyFindsStackParamList, 'RestaurantDetail'>;
 
-type MenuItem = {
-  id: string;
-  name: string;
-  description: string;
-  calories: number;
-  protein_g: number;
-  carbs_g: number;
-  fat_g: number;
-  match_score: number;
-  tags: string[];
+const formatServiceStyle = (serviceStyle?: ServiceStyle | null) => {
+  if (serviceStyle === 'quick_bite') return 'Quick Bite';
+  if (serviceStyle === 'sit_down') return 'Sit-Down';
+  return null;
 };
 
 export default function RestaurantDetailScreen() {
   const route = useRoute<RouteProps>();
-  const navigation = useNavigation();
   const { theme } = useTheme();
-  const { user } = useUser();
   const tabBarHeight = useBottomTabBarHeight();
+  const { cachedSearch, getMenuRecommendations, setMenuRecommendations } = useFoodyFinds();
 
   const { restaurant } = route.params;
 
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const searchDetails = useMemo(() => {
+    const parts = [];
+    if (cachedSearch?.mealLabel) {
+      parts.push(cachedSearch.mealLabel);
+    }
+    if (cachedSearch?.radiusMiles) {
+      parts.push(`${cachedSearch.radiusMiles} mi radius`);
+    }
+    const serviceLabel = formatServiceStyle(cachedSearch?.serviceStyle);
+    if (serviceLabel) {
+      parts.push(serviceLabel);
+    }
+    return parts.length ? parts.join(' • ') : null;
+  }, [cachedSearch?.mealLabel, cachedSearch?.radiusMiles, cachedSearch?.serviceStyle]);
+
   useEffect(() => {
+    const cached = getMenuRecommendations(restaurant.id);
+    if (cached) {
+      setMenuItems(cached);
+      setLoading(false);
+      return;
+    }
     loadMenuRecommendations();
-  }, []);
+  }, [getMenuRecommendations, restaurant.id]);
 
   const loadMenuRecommendations = async () => {
     try {
@@ -58,10 +74,13 @@ export default function RestaurantDetailScreen() {
       // 1. Analyze the restaurant's menu (from Gemini's training data)
       // 2. Consider user's remaining macros, allergies, conditions
       // 3. Return personalized recommendations with nutritional info and customizations
-      const response = await api.getRestaurantRecommendations(restaurant.id, restaurant.name);
+      const response = await api.getRestaurantRecommendations(restaurant.id, restaurant.name, {
+        mealWindow: cachedSearch?.mealWindow || undefined,
+      });
 
-      const recommendations = response?.menu_items || [];
+      const recommendations = (response?.menu_items || []).slice(0, 3);
       setMenuItems(recommendations);
+      setMenuRecommendations(restaurant.id, recommendations);
     } catch (error) {
       console.error('Error loading menu recommendations:', error);
     } finally {
@@ -126,7 +145,7 @@ export default function RestaurantDetailScreen() {
           style={styles.infoCard}
         >
           <View style={styles.infoHeader}>
-            <MaterialCommunityIcons name="sparkles" size={20} color="#13c8ec" />
+            <MaterialCommunityIcons name="star-four-points" size={20} color="#13c8ec" />
             <Text variant="labelMedium" style={styles.infoBadge}>
               AI-POWERED RECOMMENDATIONS
             </Text>
@@ -134,6 +153,14 @@ export default function RestaurantDetailScreen() {
           <Text variant="bodyMedium" style={styles.infoDescription}>
             Based on your remaining macros, allergies, and dietary preferences
           </Text>
+          {searchDetails ? (
+            <View style={styles.searchDetailsRow}>
+              <MaterialCommunityIcons name="tune" size={16} color="#92c0c9" />
+              <Text variant="bodySmall" style={styles.searchDetailsText}>
+                {searchDetails}
+              </Text>
+            </View>
+          ) : null}
         </LinearGradient>
 
         {/* Menu Items */}
@@ -296,6 +323,15 @@ const styles = StyleSheet.create({
   infoDescription: {
     color: '#B0BEC5',
     lineHeight: 20,
+  },
+  searchDetailsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+  },
+  searchDetailsText: {
+    color: '#92c0c9',
   },
 
   // Section Header

@@ -6,6 +6,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useUser } from '../../context/UserContext';
+import { RATE_LIMITS } from '../../config/constants';
 import { useTheme } from '../../context/ThemeContext';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
 import { ProfileStackParamList } from '../../navigation/ProfileNavigator';
@@ -14,9 +15,65 @@ type ProfileScreenNavigationProp = NativeStackNavigationProp<ProfileStackParamLi
 
 export default function ProfileScreen() {
   const navigation = useNavigation<ProfileScreenNavigationProp>();
-  const { user, logout } = useUser();
+  const { user, usage, logout } = useUser();
   const { theme, themeMode, setThemeMode, isDark } = useTheme();
   const tabBarHeight = useBottomTabBarHeight();
+  const isPro = user?.tier === 'pro';
+
+  const usageItems = [
+    {
+      key: 'photos',
+      label: isPro ? 'Photos (per day)' : 'Photos (per week)',
+      used: isPro ? usage.photos_today : usage.photos_this_week,
+      limit: isPro ? RATE_LIMITS.pro.photos_per_day : RATE_LIMITS.free.photos_per_week,
+    },
+    {
+      key: 'chat',
+      label: 'AI Chat (per day)',
+      used: usage.chat_today,
+      limit: isPro ? RATE_LIMITS.pro.chat_per_day : RATE_LIMITS.free.chat_per_day,
+    },
+    {
+      key: 'foody',
+      label: 'Foody Finds (per month)',
+      used: usage.foody_finds_used || 0,
+      limit: isPro ? RATE_LIMITS.pro.foody_finds_per_month : RATE_LIMITS.free.foody_finds_per_month,
+    },
+    {
+      key: 'program',
+      label: 'Program Tweaks',
+      used: usage.program_tweaks_used,
+      limit: isPro ? RATE_LIMITS.pro.program_tweaks : RATE_LIMITS.free.program_tweaks,
+    },
+  ];
+
+  const renderUsageRow = (item: { key: string; label: string; used: number; limit: number }) => {
+    const isUnlimited = item.limit === Infinity;
+    const isLocked = !isUnlimited && item.limit === 0;
+    const progress = isUnlimited ? 1 : item.limit > 0 ? Math.min(item.used / item.limit, 1) : 0;
+    const barColor = isLocked
+      ? theme.colors.outline
+      : !isUnlimited && item.limit > 0 && item.used >= item.limit
+        ? theme.colors.error
+        : theme.colors.primary;
+    const limitLabel = isUnlimited ? 'Unlimited' : isLocked ? 'Locked' : `${item.used}/${item.limit}`;
+
+    return (
+      <View key={item.key} style={styles.usageRow}>
+        <View style={styles.usageRowHeader}>
+          <Text variant="bodyMedium" style={[styles.usageLabel, { color: theme.colors.onSurface }]}>
+            {item.label}
+          </Text>
+          <Text variant="bodySmall" style={[styles.usageValue, { color: theme.colors.onSurfaceVariant }]}>
+            {limitLabel}
+          </Text>
+        </View>
+        <View style={[styles.usageTrack, { backgroundColor: theme.colors.surfaceVariant }]}>
+          <View style={[styles.usageFill, { width: `${progress * 100}%`, backgroundColor: barColor }]} />
+        </View>
+      </View>
+    );
+  };
 
   const handleLogout = () => {
     Alert.alert(
@@ -80,6 +137,22 @@ export default function ProfileScreen() {
             </Button>
           </Surface>
         )}
+
+        <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
+          <View style={styles.sectionContent}>
+            <View style={styles.usageHeader}>
+              <Text variant="titleMedium" style={[styles.usageTitle, { color: theme.colors.onSurface }]}>
+                Usage & Limits
+              </Text>
+              <Text variant="bodySmall" style={[styles.usageSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+                Track how much of your monthly plan you have left.
+              </Text>
+            </View>
+            <View style={styles.usageList}>
+              {usageItems.map(renderUsageRow)}
+            </View>
+          </View>
+        </Surface>
 
         <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
           <View style={styles.sectionContent}>
@@ -275,6 +348,46 @@ const styles = StyleSheet.create({
   sectionContent: {
     borderRadius: 12,
     overflow: 'hidden',
+  },
+  usageHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 8,
+  },
+  usageTitle: {
+    fontWeight: '600',
+  },
+  usageSubtitle: {
+    marginTop: 4,
+  },
+  usageList: {
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    gap: 12,
+  },
+  usageRow: {
+    gap: 6,
+  },
+  usageRowHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  usageLabel: {
+    flexShrink: 1,
+  },
+  usageValue: {
+    fontWeight: '600',
+  },
+  usageTrack: {
+    height: 8,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  usageFill: {
+    height: '100%',
+    borderRadius: 999,
   },
   themeSelector: {
     paddingHorizontal: 16,

@@ -240,6 +240,16 @@ functions:
           method: post
           cors: true
 
+  foodyFindsPhoto:
+    handler: functions/foodyFinds/getPhoto.handler
+    timeout: 20
+    # NO VPC - needs internet for Google Places API
+    events:
+      - http:
+          path: /foody-finds/photo
+          method: get
+          cors: true
+
   # Dashboard
   getDashboard:
     handler: functions/dashboard/getDashboard.handler

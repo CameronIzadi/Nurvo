@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, Alert, Platform } from 'react-native';
+import { View, StyleSheet, Alert, Platform, Modal, TouchableOpacity } from 'react-native';
 import { Text, Button, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
@@ -9,13 +9,19 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useUser } from '../../context/UserContext';
+import { RATE_LIMITS } from '../../config/constants';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
+import { useFoodyFinds } from '../../context/FoodyFindsContext';
+import { ServiceStyle } from '../../types/foodyFinds';
 
 type FoodyFindsStackParamList = {
   FoodyFindsMap: undefined;
   FoodyFindsResults: {
     latitude: number;
     longitude: number;
+    mealWindow?: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+    radiusMiles?: number;
+    serviceStyle?: ServiceStyle;
   };
 };
 
@@ -24,11 +30,28 @@ type NavigationProp = NativeStackNavigationProp<FoodyFindsStackParamList, 'Foody
 export default function FoodyFindsMapScreen() {
   const navigation = useNavigation<NavigationProp>();
   const { theme } = useTheme();
-  const { user } = useUser();
+  const { user, usage } = useUser();
+  const { resetSearch } = useFoodyFinds();
 
   const [location, setLocation] = useState<Location.LocationObject | null>(null);
   const [loading, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
+  const [showOptions, setShowOptions] = useState(false);
+  const [selectedMeal, setSelectedMeal] = useState<'breakfast' | 'lunch' | 'dinner' | 'snack'>('lunch');
+  const [selectedRadius, setSelectedRadius] = useState(5);
+  const [selectedServiceStyle, setSelectedServiceStyle] = useState<ServiceStyle>('quick_bite');
+
+  const mealOptions = [
+    { value: 'breakfast', label: 'Breakfast' },
+    { value: 'lunch', label: 'Lunch' },
+    { value: 'dinner', label: 'Dinner' },
+    { value: 'snack', label: 'Snack' },
+  ] as const;
+  const radiusOptions = [1, 2, 5, 10];
+  const serviceStyleOptions = [
+    { value: 'quick_bite', label: 'Quick Bite' },
+    { value: 'sit_down', label: 'Sit-Down' },
+  ] as const;
 
   useEffect(() => {
     getLocation();
@@ -69,17 +92,39 @@ export default function FoodyFindsMapScreen() {
       return;
     }
 
+    const foodyLimit = RATE_LIMITS.pro.foody_finds_per_month;
+    const foodyUsed = usage.foody_finds_used || 0;
+    if (Number.isFinite(foodyLimit) && foodyUsed >= foodyLimit) {
+      Alert.alert(
+        'Foody Finds Limit Reached',
+        'You have used all of your Foody Finds searches for this month. Try again after your limit resets.'
+      );
+      return;
+    }
+
     if (!location) {
       Alert.alert('Location Required', 'Please enable location services to find restaurants.');
       return;
     }
 
-    setSearching(true);
+    setShowOptions(true);
+  };
 
-    // Navigate to results screen
+  const handleConfirmSearch = () => {
+    if (!location) {
+      return;
+    }
+
+    setSearching(true);
+    setShowOptions(false);
+    resetSearch();
+
     navigation.navigate('FoodyFindsResults', {
       latitude: location.coords.latitude,
       longitude: location.coords.longitude,
+      mealWindow: selectedMeal,
+      radiusMiles: selectedRadius,
+      serviceStyle: selectedServiceStyle,
     });
 
     setSearching(false);
@@ -166,9 +211,122 @@ export default function FoodyFindsMapScreen() {
           contentStyle={styles.searchButtonContent}
           labelStyle={styles.searchButtonLabel}
         >
-          {searching ? 'Searching...' : 'Find Foody Finds'}
+          {searching ? 'Searching...' : 'Find Foodys'}
         </Button>
       </View>
+
+      <Modal
+        visible={showOptions}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowOptions(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: theme.colors.surface }]}>
+            <Text variant="titleLarge" style={[styles.modalTitle, { color: theme.colors.onSurface }]}>
+              Find Foodys
+            </Text>
+            <Text variant="bodyMedium" style={[styles.modalSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+              What meal are you looking for?
+            </Text>
+            <View style={styles.optionsWrap}>
+              {mealOptions.map((option) => {
+                const isSelected = selectedMeal === option.value;
+                return (
+                  <TouchableOpacity
+                    key={option.value}
+                    style={[
+                      styles.optionChip,
+                      {
+                        backgroundColor: isSelected ? theme.colors.primary : theme.colors.surfaceVariant,
+                        borderColor: isSelected ? theme.colors.primary : theme.colors.outline,
+                      },
+                    ]}
+                    onPress={() => setSelectedMeal(option.value)}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      variant="labelMedium"
+                      style={{ color: isSelected ? theme.colors.onPrimary : theme.colors.onSurface }}
+                    >
+                      {option.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text variant="bodyMedium" style={[styles.modalSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+              Quick bite or sit-down?
+            </Text>
+            <View style={styles.optionsWrap}>
+              {serviceStyleOptions.map((option) => {
+                const isSelected = selectedServiceStyle === option.value;
+                return (
+                  <TouchableOpacity
+                    key={option.value}
+                    style={[
+                      styles.optionChip,
+                      {
+                        backgroundColor: isSelected ? theme.colors.primary : theme.colors.surfaceVariant,
+                        borderColor: isSelected ? theme.colors.primary : theme.colors.outline,
+                      },
+                    ]}
+                    onPress={() => setSelectedServiceStyle(option.value)}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      variant="labelMedium"
+                      style={{ color: isSelected ? theme.colors.onPrimary : theme.colors.onSurface }}
+                    >
+                      {option.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text variant="bodyMedium" style={[styles.modalSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+              How far should we search?
+            </Text>
+            <View style={styles.optionsWrap}>
+              {radiusOptions.map((radius) => {
+                const isSelected = selectedRadius === radius;
+                return (
+                  <TouchableOpacity
+                    key={radius}
+                    style={[
+                      styles.optionChip,
+                      {
+                        backgroundColor: isSelected ? theme.colors.primary : theme.colors.surfaceVariant,
+                        borderColor: isSelected ? theme.colors.primary : theme.colors.outline,
+                      },
+                    ]}
+                    onPress={() => setSelectedRadius(radius)}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      variant="labelMedium"
+                      style={{ color: isSelected ? theme.colors.onPrimary : theme.colors.onSurface }}
+                    >
+                      {radius} mi
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <View style={styles.modalActions}>
+              <Button mode="text" onPress={() => setShowOptions(false)}>
+                Cancel
+              </Button>
+              <Button mode="contained" onPress={handleConfirmSearch}>
+                Search
+              </Button>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -254,5 +412,39 @@ const styles = StyleSheet.create({
   searchButtonLabel: {
     fontSize: 16,
     fontWeight: '600',
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+  },
+  modalCard: {
+    padding: 20,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+  },
+  modalTitle: {
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  modalSubtitle: {
+    marginTop: 8,
+    marginBottom: 12,
+  },
+  optionsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  optionChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 20,
   },
 });

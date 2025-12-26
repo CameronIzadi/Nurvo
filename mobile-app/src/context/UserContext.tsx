@@ -40,6 +40,7 @@ export interface UsageStats {
   photos_today: number;
   chat_today: number;
   program_tweaks_used: number;
+  foody_finds_used: number;
 }
 
 interface UserContextType {
@@ -65,6 +66,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     photos_today: 0,
     chat_today: 0,
     program_tweaks_used: 0,
+    foody_finds_used: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
   const minLaunchDurationMs = 3000;
@@ -189,6 +191,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
         photos_today: 0,
         chat_today: 0,
         program_tweaks_used: 0,
+        foody_finds_used: 0,
       });
     } catch (error) {
       console.error('Logout error:', error);
@@ -235,7 +238,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     try {
       const response = await api.getUsage();
       if (response.success && response.usage) {
-        setUsage(response.usage);
+        setUsage((prev) => ({ ...prev, ...response.usage }));
       }
     } catch (error) {
       const status = (error as any)?.response?.status;

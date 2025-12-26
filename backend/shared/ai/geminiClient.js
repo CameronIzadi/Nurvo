@@ -246,7 +246,7 @@ GUIDELINES:
 - Be encouraging and supportive
 - Give specific, actionable advice
 - Reference their program when relevant
-- Keep responses concise (2-3 paragraphs max)
+- Keep responses concise: 2-4 short sentences or up to 3 bullets (<= 80 words)
 - If asked to modify their program, explain the changes clearly`;
 
   const messages = [
@@ -345,11 +345,12 @@ Only return valid JSON.`;
 /**
  * Score nearby restaurants for Foody Finds
  */
-async function scoreRestaurants(restaurants, userContext, tier = 'free') {
+async function scoreRestaurants(restaurants, userContext, tier = 'free', options = {}) {
   const model = getModel(tier);
 
   const profile = userContext.profile || {};
   const remaining = userContext.remainingMacros || {};
+  const serviceStyle = options.serviceStyle;
 
   const restaurantLines = restaurants.map((restaurant) => {
     const price = restaurant.price_level ? '$'.repeat(restaurant.price_level) : 'N/A';
@@ -359,11 +360,14 @@ async function scoreRestaurants(restaurants, userContext, tier = 'free') {
 
   const prompt = `You are a nutrition assistant. Score each restaurant for how well it fits the user's remaining macros and restrictions.
 
-USER REMAINING MACROS (TODAY):
+USER REMAINING MACROS (CURRENT MEAL WINDOW):
 - Calories: ${remaining.calories ?? 0}
 - Protein: ${remaining.protein_g ?? 0}g
 - Carbs: ${remaining.carbs_g ?? 0}g
 - Fat: ${remaining.fat_g ?? 0}g
+
+USER PREFERENCES:
+- Service style: ${serviceStyle === 'quick_bite' ? 'Quick bite' : serviceStyle === 'sit_down' ? 'Sit-down' : 'No preference'}
 
 USER RESTRICTIONS:
 - Allergies: ${profile.allergies?.length ? profile.allergies.join(', ') : 'None'}
@@ -414,14 +418,33 @@ async function recommendRestaurantMenu(restaurantName, userContext, tier = 'free
 
   const profile = userContext.profile || {};
   const remaining = userContext.remainingMacros || {};
+  const mealWindow = userContext.mealWindow;
+
+  const mealGuidanceMap = {
+    breakfast:
+      'Focus on breakfast-appropriate items (eggs/omelets, oatmeal, yogurt parfaits, pancakes, French toast, avocado toast, breakfast bowls, breakfast burritos/sandwiches). Avoid lunch/dinner entrees (burgers, steaks, chicken/turkey plates) unless explicitly breakfast-style (e.g., chicken and waffles, turkey bacon/sausage).',
+    lunch:
+      'Focus on lunch-appropriate items (salads, bowls, wraps, sandwiches, lighter plates). Avoid breakfast-only items unless clearly offered all day.',
+    dinner:
+      'Focus on dinner-appropriate items (entrees, plates, hearty bowls). Avoid breakfast-only items.',
+    snack:
+      'Focus on smaller portions and light bites (snacks, smoothies, small plates). Avoid full entrees.',
+  };
+  const mealGuidance = mealWindow ? mealGuidanceMap[mealWindow] : null;
 
   const prompt = `You are a nutrition assistant. Provide menu recommendations for "${restaurantName}" using general menu knowledge.
 
-USER REMAINING MACROS (TODAY):
+USER REMAINING MACROS (CURRENT MEAL WINDOW):
 - Calories: ${remaining.calories ?? 0}
 - Protein: ${remaining.protein_g ?? 0}g
 - Carbs: ${remaining.carbs_g ?? 0}g
 - Fat: ${remaining.fat_g ?? 0}g
+
+MEAL WINDOW:
+- ${mealWindow || 'Not specified'}
+
+MEAL GUIDELINES:
+- ${mealGuidance || 'Use items appropriate for the requested meal time.'}
 
 USER RESTRICTIONS:
 - Allergies: ${profile.allergies?.length ? profile.allergies.join(', ') : 'None'}
@@ -446,10 +469,10 @@ Return JSON only in this exact format:
 }
 
 Rules:
-- Provide 3-5 items.
+- Provide exactly 3 items.
 - Avoid any allergens explicitly.
 - Include smart modifications when needed (e.g., "no cheese").
-- Keep descriptions concise.
+- Keep descriptions concise (<= 12 words).
 - Do not include any extra text outside JSON.`;
 
   try {
