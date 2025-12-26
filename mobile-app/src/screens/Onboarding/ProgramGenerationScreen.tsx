@@ -1,34 +1,34 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, StyleSheet, Animated, Alert } from 'react-native';
+import { View, StyleSheet, Animated } from 'react-native';
 import { Text, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
 import { useUser } from '../../context/UserContext';
 import { api } from '../../services/api';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import StepIndicator from '../../components/StepIndicator';
 
 type ProgramGenerationScreenProps = {
   navigation: NativeStackNavigationProp<OnboardingStackParamList, 'ProgramGeneration'>;
 };
 
 const steps = [
-  'Analyzing your profile...',
-  'Calculating your metabolism...',
-  'Creating meal plans...',
-  'Designing exercise routine...',
-  'Finalizing your program...',
+  { label: 'Analyzing Biometrics', completed: false },
+  { label: 'Calculating Calorie Targets', completed: false },
+  { label: 'Generating Meal Plan', completed: false },
 ];
 
 export default function ProgramGenerationScreen({ navigation }: ProgramGenerationScreenProps) {
   const { user } = useUser();
-  const [currentStep, setCurrentStep] = useState(0);
-  const [fadeAnim] = useState(new Animated.Value(1));
+  const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [completedSteps, setCompletedSteps] = useState<boolean[]>([false, false, false]);
   const programGenerated = useRef(false);
   const apiCallComplete = useRef(false);
 
   useEffect(() => {
-    // Start program generation API call in parallel with animation
     const generateProgram = async () => {
       if (programGenerated.current) return;
       programGenerated.current = true;
@@ -46,32 +46,29 @@ export default function ProgramGenerationScreen({ navigation }: ProgramGeneratio
 
     generateProgram();
 
-    // Animation for step progression - loops until API completes
     const interval = setInterval(() => {
-      Animated.sequence([
-        Animated.timing(fadeAnim, {
-          toValue: 0,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-        Animated.timing(fadeAnim, {
-          toValue: 1,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-      ]).start();
-
-      setCurrentStep((prev) => {
-        // If API is complete, navigate to review
+      setCurrentStepIndex((prev) => {
         if (apiCallComplete.current) {
           clearInterval(interval);
-          setTimeout(() => navigation.navigate('ProgramReview'), 500);
+          setProgress(100);
+          setCompletedSteps([true, true, true]);
+          setTimeout(() => navigation.navigate('ProgramReview'), 800);
           return prev;
         }
-        // Loop animation through steps while waiting
-        return (prev + 1) % steps.length;
+
+        const nextStep = (prev + 1) % steps.length;
+        setCompletedSteps((prevCompleted) => {
+          const newCompleted = [...prevCompleted];
+          if (prev < steps.length) {
+            newCompleted[prev] = true;
+          }
+          return newCompleted;
+        });
+
+        setProgress(((nextStep + 1) / steps.length) * 100);
+        return nextStep;
       });
-    }, 1500);
+    }, 2000);
 
     return () => clearInterval(interval);
   }, []);
@@ -79,45 +76,63 @@ export default function ProgramGenerationScreen({ navigation }: ProgramGeneratio
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
-        <View style={styles.iconContainer}>
-          <Text style={styles.icon}>🧠</Text>
+        <StepIndicator currentStep={6} totalSteps={6} />
+
+        <View style={styles.titleContainer}>
+          <Text variant="displaySmall" style={styles.title}>
+            Building Your
+          </Text>
+          <Text variant="displaySmall" style={styles.titleAccent}>
+            Blueprint
+          </Text>
         </View>
 
-        <Text variant="headlineMedium" style={styles.title}>
-          Creating Your Program
-        </Text>
-
-        <Animated.View style={[styles.stepContainer, { opacity: fadeAnim }]}>
-          <ActivityIndicator size="small" color="#4CAF50" style={styles.spinner} />
-          <Text variant="bodyLarge" style={styles.stepText}>
-            {steps[currentStep]}
-          </Text>
-        </Animated.View>
-
         <View style={styles.progressContainer}>
-          {steps.map((_, index) => (
-            <View
-              key={index}
-              style={[
-                styles.progressDot,
-                index <= currentStep && styles.progressDotActive,
-              ]}
-            />
+          <View style={styles.progressBarContainer}>
+            <View style={[styles.progressBar, { width: `${progress}%` }]} />
+          </View>
+          <Text variant="titleMedium" style={styles.progressText}>
+            {steps[currentStepIndex].label}...
+          </Text>
+          <Text variant="bodyLarge" style={styles.progressPercentage}>
+            {Math.round(progress)}%
+          </Text>
+        </View>
+
+        <View style={styles.spinner}>
+          <ActivityIndicator size={64} color="#13c8ec" />
+        </View>
+
+        <View style={styles.checklistContainer}>
+          {steps.map((step, index) => (
+            <View key={index} style={styles.checklistItem}>
+              <View style={styles.checkIconContainer}>
+                {completedSteps[index] ? (
+                  <MaterialCommunityIcons name="check-circle" size={24} color="#4CAF50" />
+                ) : currentStepIndex === index ? (
+                  <MaterialCommunityIcons name="information" size={24} color="#13c8ec" />
+                ) : (
+                  <MaterialCommunityIcons name="checkbox-blank-circle-outline" size={24} color="#BDBDBD" />
+                )}
+              </View>
+              <Text
+                variant="bodyLarge"
+                style={[
+                  styles.checklistText,
+                  completedSteps[index] && styles.checklistTextCompleted,
+                  currentStepIndex === index && styles.checklistTextCurrent,
+                ]}
+              >
+                {step.label}
+              </Text>
+            </View>
           ))}
         </View>
 
-        <View style={styles.infoContainer}>
-          <Text variant="bodyMedium" style={styles.infoText}>
-            Based on your profile:
-          </Text>
-          <Text variant="bodySmall" style={styles.infoDetail}>
-            Goal: {user?.profile?.goal === 'lose_weight' ? 'Lose Weight' : 'Gain Weight'}
-          </Text>
-          <Text variant="bodySmall" style={styles.infoDetail}>
-            Intensity: {user?.profile?.intensity}
-          </Text>
-          <Text variant="bodySmall" style={styles.infoDetail}>
-            Target: {user?.profile?.target_weight_change_per_week} lbs/week
+        <View style={styles.footer}>
+          <MaterialCommunityIcons name="database" size={20} color="#13c8ec" />
+          <Text variant="bodyMedium" style={styles.footerText}>
+            Based on 1.2M data points tailored to you
           </Text>
         </View>
       </View>
@@ -134,63 +149,87 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 24,
     justifyContent: 'center',
-    alignItems: 'center',
   },
-  iconContainer: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: '#E8F5E9',
-    justifyContent: 'center',
+  titleContainer: {
     alignItems: 'center',
-    marginBottom: 32,
-  },
-  icon: {
-    fontSize: 48,
+    marginBottom: 48,
   },
   title: {
     color: '#212121',
     fontWeight: 'bold',
     textAlign: 'center',
-    marginBottom: 32,
   },
-  stepContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  spinner: {
-    marginRight: 12,
-  },
-  stepText: {
-    color: '#4CAF50',
+  titleAccent: {
+    color: '#13c8ec',
+    fontWeight: 'bold',
+    textAlign: 'center',
   },
   progressContainer: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 48,
+    marginBottom: 32,
   },
-  progressDot: {
-    width: 8,
+  progressBarContainer: {
     height: 8,
-    borderRadius: 4,
     backgroundColor: '#E0E0E0',
+    borderRadius: 4,
+    overflow: 'hidden',
+    marginBottom: 16,
   },
-  progressDotActive: {
-    backgroundColor: '#4CAF50',
+  progressBar: {
+    height: '100%',
+    backgroundColor: '#13c8ec',
+    borderRadius: 4,
   },
-  infoContainer: {
-    backgroundColor: '#FFFFFF',
-    padding: 20,
-    borderRadius: 12,
-    width: '100%',
-  },
-  infoText: {
-    color: '#212121',
+  progressText: {
+    color: '#13c8ec',
+    textAlign: 'center',
     marginBottom: 8,
   },
-  infoDetail: {
+  progressPercentage: {
     color: '#757575',
-    marginTop: 4,
+    textAlign: 'center',
+    fontWeight: 'bold',
+  },
+  spinner: {
+    alignItems: 'center',
+    marginBottom: 48,
+  },
+  checklistContainer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 20,
+    gap: 16,
+  },
+  checklistItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  checkIconContainer: {
+    width: 32,
+    height: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  checklistText: {
+    flex: 1,
+    color: '#9E9E9E',
+  },
+  checklistTextCompleted: {
+    color: '#4CAF50',
+    textDecorationLine: 'line-through',
+  },
+  checklistTextCurrent: {
+    color: '#13c8ec',
+    fontWeight: '600',
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 32,
+  },
+  footerText: {
+    color: '#13c8ec',
   },
 });

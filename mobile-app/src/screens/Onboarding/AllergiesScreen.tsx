@@ -1,11 +1,12 @@
 import React, { useState, useRef } from 'react';
 import { View, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
-import { Text, Button, Chip, TextInput, Surface } from 'react-native-paper';
+import { Text, Button, Chip, TextInput, Surface, IconButton } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
 import { useUser, DietaryPreference } from '../../context/UserContext';
 import { COMMON_ALLERGENS } from '../../config/constants';
+import StepIndicator from '../../components/StepIndicator';
 
 type AllergiesScreenProps = {
   navigation: NativeStackNavigationProp<OnboardingStackParamList, 'Allergies'>;
@@ -55,6 +56,14 @@ export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
 
   return (
     <SafeAreaView style={styles.container}>
+      <View style={styles.topBar}>
+        <IconButton
+          icon="arrow-left"
+          size={24}
+          onPress={() => navigation.goBack()}
+          iconColor="#212121"
+        />
+      </View>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -65,10 +74,11 @@ export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
+          <StepIndicator currentStep={5} totalSteps={6} />
           <View style={styles.header}>
           <Text variant="bodyMedium" style={styles.stepIndicator}>Step 5 of 6</Text>
           <Text variant="headlineMedium" style={styles.title}>
-            Allergies & Food Preferences
+            Refine Your Nutrition
           </Text>
           <Text variant="bodyLarge" style={styles.subtitle}>
             We'll make sure your meal plan avoids these foods
@@ -104,7 +114,13 @@ export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
                     >
                       {option.label}
                     </Text>
-                    <Text variant="bodySmall" style={styles.dietaryDescription}>
+                    <Text
+                      variant="bodySmall"
+                      style={[
+                        styles.dietaryDescription,
+                        dietaryPreference === option.id && styles.dietaryDescriptionSelected,
+                      ]}
+                    >
                       {option.description}
                     </Text>
                   </View>
@@ -116,7 +132,7 @@ export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
 
         <Surface style={styles.section} elevation={1}>
           <Text variant="titleMedium" style={styles.sectionTitle}>
-            Food Allergies
+            Allergies
           </Text>
           <View style={styles.chipContainer}>
             {COMMON_ALLERGENS.map((allergen) => (
@@ -173,24 +189,16 @@ export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
           </View>
         </Surface>
 
-        <View style={styles.buttonContainer}>
-          <Button
-            mode="outlined"
-            onPress={() => navigation.goBack()}
-            style={styles.backButton}
-            contentStyle={styles.buttonContent}
-          >
-            Back
-          </Button>
-          <Button
-            mode="contained"
-            onPress={handleContinue}
-            style={styles.continueButton}
-            contentStyle={styles.buttonContent}
-          >
-            Continue
-          </Button>
-        </View>
+        <Button
+          mode="contained"
+          onPress={handleContinue}
+          style={styles.continueButton}
+          contentStyle={styles.buttonContent}
+          icon="arrow-right"
+          contentStyle={{ flexDirection: 'row-reverse' }}
+        >
+          Finalize Profile
+        </Button>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -202,12 +210,17 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FAFAFA',
   },
+  topBar: {
+    paddingHorizontal: 8,
+    paddingTop: 8,
+  },
   keyboardView: {
     flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
     padding: 24,
+    paddingTop: 8,
   },
   header: {
     marginBottom: 24,
@@ -248,7 +261,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 14,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#37474F',
     borderWidth: 2,
     borderColor: 'transparent',
   },
@@ -264,15 +277,18 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   dietaryLabel: {
-    color: '#212121',
+    color: '#FFFFFF',
     fontWeight: '600',
   },
   dietaryLabelSelected: {
     color: '#4CAF50',
   },
   dietaryDescription: {
-    color: '#757575',
+    color: '#E0E0E0',
     marginTop: 2,
+  },
+  dietaryDescriptionSelected: {
+    color: '#757575',
   },
   chipContainer: {
     flexDirection: 'row',
@@ -292,18 +308,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FFFFFF',
   },
-  buttonContainer: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 24,
-  },
-  backButton: {
-    flex: 1,
-    borderRadius: 12,
-  },
   continueButton: {
-    flex: 2,
     borderRadius: 12,
+    backgroundColor: '#13c8ec',
+    marginTop: 24,
   },
   buttonContent: {
     paddingVertical: 8,

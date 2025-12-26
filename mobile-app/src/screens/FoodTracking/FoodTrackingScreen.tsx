@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
 import { fromByteArray } from 'base64-js';
-import { useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { RATE_LIMITS } from '../../config/constants';
@@ -26,6 +26,7 @@ export default function FoodTrackingScreen() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<any>(null);
   const cameraRef = useRef<CameraView>(null);
+  const isFocused = useIsFocused();
 
   const isFree = user?.tier === 'free';
   const photosRemaining = isFree
@@ -54,7 +55,6 @@ export default function FoodTrackingScreen() {
       });
       if (photo?.uri) {
         setImageUri(photo.uri);
-        analyzeImage(photo.uri);
       }
     } catch (error) {
       console.error('Camera error:', error);
@@ -75,7 +75,6 @@ export default function FoodTrackingScreen() {
 
     if (!result.canceled) {
       setImageUri(result.assets[0].uri);
-      analyzeImage(result.assets[0].uri);
     }
   };
 
@@ -169,6 +168,38 @@ export default function FoodTrackingScreen() {
     );
   }
 
+  if (imageUri && !analysisResult) {
+    return (
+      <View style={styles.previewContainer}>
+        <Image source={{ uri: imageUri }} style={styles.previewImage} />
+        <View style={styles.previewActions}>
+          <TouchableOpacity
+            style={[styles.previewButton, styles.retakeButton]}
+            onPress={handleRetake}
+            disabled={isAnalyzing}
+          >
+            <Text style={styles.previewButtonText}>Retake</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.previewButton, styles.analyzeButton]}
+            onPress={() => analyzeImage(imageUri)}
+            disabled={isAnalyzing}
+          >
+            <Text style={styles.analyzeButtonText}>
+              {isAnalyzing ? 'Analyzing...' : 'Analyze Meal'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+        {isAnalyzing && (
+          <View style={styles.analyzingOverlay}>
+            <ActivityIndicator size="large" color={theme.colors.primary} />
+            <Text style={styles.analyzingText}>Analyzing your meal...</Text>
+          </View>
+        )}
+      </View>
+    );
+  }
+
   // Request camera permission if not granted
   if (!permission) {
     return (
@@ -200,90 +231,85 @@ export default function FoodTrackingScreen() {
   return (
     <View style={styles.container}>
       {/* Camera View */}
-      <CameraView
-        ref={cameraRef}
-        style={styles.camera}
-        facing={facing}
-        flash={flashEnabled ? 'on' : 'off'}
-      >
-        {/* Top App Bar */}
-        <View style={styles.topBar}>
-          <IconButton
-            icon="close"
-            iconColor="#FFFFFF"
-            size={28}
-            onPress={() => navigation.navigate('Home' as never)}
-            style={styles.topBarButton}
-          />
-          <Text style={styles.title}>Log Meal</Text>
-          <IconButton
-            icon={flashEnabled ? 'flash' : 'flash-off'}
-            iconColor="#FFFFFF"
-            size={28}
-            onPress={toggleFlash}
-            style={styles.topBarButton}
-          />
-        </View>
-
-        {/* Spacer to push controls to bottom */}
-        <View style={styles.spacer} />
-
-        {/* Bottom Controls */}
-        <View style={styles.bottomControls}>
-          {/* Photos remaining indicator */}
-          <View style={styles.photosRemainingContainer}>
-            <Text style={styles.photosRemainingText}>
-              {photosRemaining} {isFree ? 'this week' : 'today'}
-            </Text>
+      {isFocused && (
+        <CameraView
+          ref={cameraRef}
+          style={styles.camera}
+          facing={facing}
+          flash={flashEnabled ? 'on' : 'off'}
+        >
+          {/* Top App Bar */}
+          <View style={styles.topBar}>
+            <IconButton
+              icon="close"
+              iconColor="#FFFFFF"
+              size={28}
+              onPress={() => navigation.navigate('Home' as never)}
+              style={styles.topBarButton}
+            />
+            <Text style={styles.title}>Log Meal</Text>
+            <IconButton
+              icon={flashEnabled ? 'flash' : 'flash-off'}
+              iconColor="#FFFFFF"
+              size={28}
+              onPress={toggleFlash}
+              style={styles.topBarButton}
+            />
           </View>
 
-          {/* Camera Controls */}
-          <View style={styles.controlsRow}>
-            {/* Gallery Button */}
-            <TouchableOpacity
-              style={styles.galleryButton}
-              onPress={pickImage}
-              activeOpacity={0.7}
-            >
-              <IconButton
-                icon="image"
-                iconColor="#FFFFFF"
-                size={24}
-              />
-            </TouchableOpacity>
+          {/* Spacer to push controls to bottom */}
+          <View style={styles.spacer} />
 
-            {/* Shutter Button */}
-            <TouchableOpacity
-              style={styles.shutterButton}
-              onPress={takePhoto}
-              activeOpacity={0.8}
-            >
-              <View style={styles.shutterInner} />
-            </TouchableOpacity>
+          {/* Bottom Controls */}
+          <View style={styles.bottomControls}>
+            {/* Photos remaining indicator */}
+            <View style={styles.photosRemainingContainer}>
+              <Text style={styles.photosRemainingText}>
+                {photosRemaining} {isFree ? 'this week' : 'today'}
+              </Text>
+            </View>
 
-            {/* Flip Camera Button */}
-            <TouchableOpacity
-              style={styles.flipButton}
-              onPress={toggleCameraFacing}
-              activeOpacity={0.7}
-            >
-              <IconButton
-                icon="camera-flip"
-                iconColor="#FFFFFF"
-                size={24}
-              />
-            </TouchableOpacity>
+            {/* Camera Controls */}
+            <View style={styles.controlsRow}>
+              {/* Gallery Button */}
+              <TouchableOpacity
+                style={styles.galleryButton}
+                onPress={pickImage}
+                activeOpacity={0.7}
+              >
+                <IconButton
+                  icon="image"
+                  iconColor="#FFFFFF"
+                  size={24}
+                />
+              </TouchableOpacity>
+
+              {/* Shutter Button */}
+              <TouchableOpacity
+                style={styles.shutterButton}
+                onPress={takePhoto}
+                activeOpacity={0.8}
+              >
+                <View style={styles.shutterInner} />
+              </TouchableOpacity>
+
+              {/* Flip Camera Button */}
+              <TouchableOpacity
+                style={styles.flipButton}
+                onPress={toggleCameraFacing}
+                activeOpacity={0.7}
+              >
+                <IconButton
+                  icon="camera-flip"
+                  iconColor="#FFFFFF"
+                  size={24}
+                />
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
 
-        {/* Analyzing Overlay */}
-        {isAnalyzing && (
-          <View style={styles.analyzingOverlay}>
-            <ActivityIndicator size="large" color={theme.colors.primary} />
-            <Text style={styles.analyzingText}>Analyzing your meal...</Text>
-          </View>
-        )}
-      </CameraView>
+        </CameraView>
+      )}
     </View>
   );
 }
@@ -381,6 +407,44 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 18,
     marginTop: 16,
+  },
+  previewContainer: {
+    flex: 1,
+    backgroundColor: '#000000',
+  },
+  previewImage: {
+    width: '100%',
+    height: '70%',
+    resizeMode: 'cover',
+  },
+  previewActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 24,
+    paddingVertical: 24,
+  },
+  previewButton: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  retakeButton: {
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.5)',
+    backgroundColor: 'transparent',
+  },
+  analyzeButton: {
+    backgroundColor: '#13c8ec',
+  },
+  previewButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
+  analyzeButtonText: {
+    color: '#000000',
+    fontWeight: '700',
   },
   permissionContainer: {
     flex: 1,

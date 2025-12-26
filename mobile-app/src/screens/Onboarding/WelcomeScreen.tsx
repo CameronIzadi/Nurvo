@@ -1,79 +1,96 @@
 import React from 'react';
-import { View, StyleSheet, Image } from 'react-native';
-import { Text, Button } from 'react-native-paper';
+import { View, StyleSheet, Image, ScrollView } from 'react-native';
+import { Text, Button, Surface } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 type WelcomeScreenProps = {
   navigation: NativeStackNavigationProp<OnboardingStackParamList, 'Welcome'>;
 };
 
+const features = [
+  {
+    icon: 'camera',
+    title: 'Photo Logging',
+    description: 'Just snap it eat',
+  },
+  {
+    icon: 'scale-off',
+    title: 'No Weigh-ins',
+    description: 'Focus on fuel',
+  },
+  {
+    icon: 'brain',
+    title: 'Adaptive AI',
+    description: 'Evolving plans',
+  },
+  {
+    icon: 'account',
+    title: 'Personalized',
+    description: 'Made for you',
+  },
+];
+
 export default function WelcomeScreen({ navigation }: WelcomeScreenProps) {
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <View style={styles.heroSection}>
-          <Text variant="displayMedium" style={styles.title}>
-            Welcome to Ophem
-          </Text>
-          <Text variant="bodyLarge" style={styles.subtitle}>
-            Your AI-powered fitness companion that tracks your progress without the scale
-          </Text>
+      <ScrollView contentContainerStyle={styles.content}>
+        {/* Hero Image */}
+        <View style={styles.imageContainer}>
+          <View style={styles.imagePlaceholder}>
+            <Text style={styles.heroEmoji}>🍎🥗🍌</Text>
+          </View>
         </View>
 
-        <View style={styles.featuresSection}>
-          <FeatureItem
-            icon="scale-balance"
-            title="No More Weighing"
-            description="We predict your weight loss/gain based on what you eat"
-          />
-          <FeatureItem
-            icon="camera"
-            title="Snap Your Meals"
-            description="Take a photo and we'll analyze the nutrition instantly"
-          />
-          <FeatureItem
-            icon="brain"
-            title="AI That Learns You"
-            description="Our algorithm adapts to your unique metabolism over time"
-          />
-          <FeatureItem
-            icon="food-apple"
-            title="Personalized Plans"
-            description="Get detailed meal plans tailored to your goals and preferences"
-          />
+        {/* Main Heading */}
+        <Text variant="displaySmall" style={styles.mainTitle}>
+          Eat Smarter,{'\n'}Not Less.
+        </Text>
+
+        {/* Feature Cards Grid */}
+        <View style={styles.featuresGrid}>
+          {features.map((feature, index) => (
+            <Surface key={index} style={styles.featureCard} elevation={2}>
+              <View style={styles.featureIconContainer}>
+                <MaterialCommunityIcons
+                  name={feature.icon as any}
+                  size={28}
+                  color="#13c8ec"
+                />
+              </View>
+              <Text variant="titleMedium" style={styles.featureTitle}>
+                {feature.title}
+              </Text>
+              <Text variant="bodySmall" style={styles.featureDescription}>
+                {feature.description}
+              </Text>
+            </Surface>
+          ))}
         </View>
 
-        <View style={styles.buttonSection}>
-          <Button
-            mode="contained"
-            onPress={() => navigation.navigate('GoalSelection')}
-            style={styles.button}
-            contentStyle={styles.buttonContent}
-          >
-            Let's Get Started
-          </Button>
-          <Text variant="bodySmall" style={styles.timeEstimate}>
-            Takes about 2 minutes to set up
+        {/* CTA Button */}
+        <Button
+          mode="contained"
+          onPress={() => navigation.navigate('GoalSelection')}
+          style={styles.ctaButton}
+          contentStyle={styles.ctaButtonContent}
+          icon="arrow-right"
+          contentStyle={{ flexDirection: 'row-reverse' }}
+        >
+          Build My Plan
+        </Button>
+
+        {/* Time Estimate Badge */}
+        <View style={styles.timeBadge}>
+          <MaterialCommunityIcons name="clock-outline" size={16} color="#13c8ec" />
+          <Text variant="bodySmall" style={styles.timeText}>
+            Takes 3-4 mins
           </Text>
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
-  );
-}
-
-function FeatureItem({ icon, title, description }: { icon: string; title: string; description: string }) {
-  return (
-    <View style={styles.featureItem}>
-      <View style={styles.featureIcon}>
-        <Text style={styles.featureIconText}>{icon === 'scale-balance' ? '⚖️' : icon === 'camera' ? '📸' : icon === 'brain' ? '🧠' : '🍎'}</Text>
-      </View>
-      <View style={styles.featureText}>
-        <Text variant="titleMedium" style={styles.featureTitle}>{title}</Text>
-        <Text variant="bodySmall" style={styles.featureDescription}>{description}</Text>
-      </View>
-    </View>
   );
 }
 
@@ -83,70 +100,84 @@ const styles = StyleSheet.create({
     backgroundColor: '#FAFAFA',
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     padding: 24,
-    justifyContent: 'space-between',
+    paddingTop: 16,
   },
-  heroSection: {
+  imageContainer: {
     alignItems: 'center',
-    marginTop: 32,
+    marginBottom: 24,
   },
-  title: {
-    color: '#4CAF50',
-    fontWeight: 'bold',
-    textAlign: 'center',
-  },
-  subtitle: {
-    color: '#757575',
-    textAlign: 'center',
-    marginTop: 16,
-    paddingHorizontal: 16,
-  },
-  featuresSection: {
-    marginVertical: 32,
-  },
-  featureItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 20,
-    paddingHorizontal: 8,
-  },
-  featureIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  imagePlaceholder: {
+    width: 280,
+    height: 200,
+    borderRadius: 20,
     backgroundColor: '#E8F5E9',
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 16,
   },
-  featureIconText: {
-    fontSize: 24,
+  heroEmoji: {
+    fontSize: 80,
   },
-  featureText: {
-    flex: 1,
+  mainTitle: {
+    color: '#212121',
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginBottom: 32,
+    lineHeight: 48,
+  },
+  featuresGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginBottom: 32,
+  },
+  featureCard: {
+    width: '48%',
+    backgroundColor: '#2C3E50',
+    borderRadius: 16,
+    padding: 16,
+    alignItems: 'flex-start',
+  },
+  featureIconContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(19, 200, 236, 0.15)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
   },
   featureTitle: {
-    color: '#212121',
+    color: '#FFFFFF',
     fontWeight: '600',
+    marginBottom: 4,
   },
   featureDescription: {
-    color: '#757575',
-    marginTop: 2,
+    color: '#B0BEC5',
+    fontSize: 12,
   },
-  buttonSection: {
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  button: {
-    width: '100%',
+  ctaButton: {
     borderRadius: 12,
+    backgroundColor: '#13c8ec',
   },
-  buttonContent: {
+  ctaButtonContent: {
+    paddingVertical: 12,
+  },
+  timeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 16,
     paddingVertical: 8,
+    paddingHorizontal: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    alignSelf: 'center',
   },
-  timeEstimate: {
-    color: '#9E9E9E',
-    marginTop: 12,
+  timeText: {
+    color: '#13c8ec',
+    fontWeight: '500',
   },
 });

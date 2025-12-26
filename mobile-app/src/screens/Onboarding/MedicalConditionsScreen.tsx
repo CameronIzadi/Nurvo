@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
-import { Text, Button, Checkbox, Surface } from 'react-native-paper';
+import { Text, Button, Checkbox, Surface, IconButton } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
 import { useUser } from '../../context/UserContext';
 import { MEDICAL_CONDITIONS } from '../../config/constants';
+import StepIndicator from '../../components/StepIndicator';
 
 type MedicalConditionsScreenProps = {
   navigation: NativeStackNavigationProp<OnboardingStackParamList, 'MedicalConditions'>;
@@ -38,7 +39,16 @@ export default function MedicalConditionsScreen({ navigation }: MedicalCondition
 
   return (
     <SafeAreaView style={styles.container}>
+      <View style={styles.topBar}>
+        <IconButton
+          icon="arrow-left"
+          size={24}
+          onPress={() => navigation.goBack()}
+          iconColor="#212121"
+        />
+      </View>
       <ScrollView contentContainerStyle={styles.scrollContent}>
+        <StepIndicator currentStep={4} totalSteps={6} />
         <View style={styles.header}>
           <Text variant="bodyMedium" style={styles.stepIndicator}>Step 4 of 6</Text>
           <Text variant="headlineMedium" style={styles.title}>
@@ -51,7 +61,14 @@ export default function MedicalConditionsScreen({ navigation }: MedicalCondition
 
         <View style={styles.optionsContainer}>
           {MEDICAL_CONDITIONS.map((condition) => (
-            <Surface key={condition.id} style={styles.optionCard} elevation={1}>
+            <Surface
+              key={condition.id}
+              style={[
+                styles.optionCard,
+                selectedConditions.includes(condition.id) && styles.optionCardSelected,
+              ]}
+              elevation={1}
+            >
               <Checkbox
                 status={selectedConditions.includes(condition.id) ? 'checked' : 'unchecked'}
                 onPress={() => toggleCondition(condition.id)}
@@ -59,7 +76,10 @@ export default function MedicalConditionsScreen({ navigation }: MedicalCondition
               />
               <Text
                 variant="bodyLarge"
-                style={styles.optionLabel}
+                style={[
+                  styles.optionLabel,
+                  selectedConditions.includes(condition.id) && styles.optionLabelSelected,
+                ]}
                 onPress={() => toggleCondition(condition.id)}
               >
                 {condition.label}
@@ -74,24 +94,16 @@ export default function MedicalConditionsScreen({ navigation }: MedicalCondition
           </Text>
         </View>
 
-        <View style={styles.buttonContainer}>
-          <Button
-            mode="outlined"
-            onPress={() => navigation.goBack()}
-            style={styles.backButton}
-            contentStyle={styles.buttonContent}
-          >
-            Back
-          </Button>
-          <Button
-            mode="contained"
-            onPress={handleContinue}
-            style={styles.continueButton}
-            contentStyle={styles.buttonContent}
-          >
-            Continue
-          </Button>
-        </View>
+        <Button
+          mode="contained"
+          onPress={handleContinue}
+          style={styles.continueButton}
+          contentStyle={styles.buttonContent}
+          icon="arrow-right"
+          contentStyle={{ flexDirection: 'row-reverse' }}
+        >
+          Continue
+        </Button>
       </ScrollView>
     </SafeAreaView>
   );
@@ -102,9 +114,14 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FAFAFA',
   },
+  topBar: {
+    paddingHorizontal: 8,
+    paddingTop: 8,
+  },
   scrollContent: {
     flexGrow: 1,
     padding: 24,
+    paddingTop: 8,
   },
   header: {
     marginBottom: 24,
@@ -130,10 +147,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 12,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#37474F',
+  },
+  optionCardSelected: {
+    backgroundColor: '#E8F5E9',
   },
   optionLabel: {
     flex: 1,
+    color: '#FFFFFF',
+  },
+  optionLabelSelected: {
     color: '#212121',
   },
   infoBox: {
@@ -145,18 +168,10 @@ const styles = StyleSheet.create({
   infoText: {
     color: '#1565C0',
   },
-  buttonContainer: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 24,
-  },
-  backButton: {
-    flex: 1,
-    borderRadius: 12,
-  },
   continueButton: {
-    flex: 2,
     borderRadius: 12,
+    backgroundColor: '#13c8ec',
+    marginTop: 24,
   },
   buttonContent: {
     paddingVertical: 8,

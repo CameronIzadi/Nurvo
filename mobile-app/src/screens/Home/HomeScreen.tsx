@@ -1,11 +1,13 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { Text, Surface, Button, ProgressBar, ActivityIndicator } from 'react-native-paper';
+import { Text, Surface, Button, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
+import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
-import { RATE_LIMITS } from '../../config/constants';
 import { api } from '../../services/api';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
 
@@ -18,46 +20,21 @@ type DashboardData = {
   current_weight: number;
   target_calories: number;
   target_protein: number;
+  target_fat: number;
 };
 
 export default function HomeScreen() {
-  const { user, usage, refreshUsage } = useUser();
+  const { user, refreshUsage } = useUser();
   const { theme, isDark } = useTheme();
   const isFree = user?.tier === 'free';
+  const tabBarHeight = useBottomTabBarHeight();
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const hasFetchedRef = useRef(false);
-  const [selectedDateIndex, setSelectedDateIndex] = useState(2); // "Today" is index 2
-
-  // Generate date options for the selector
-  const getDateOptions = () => {
-    const options = [];
-    const today = new Date();
-    for (let i = -2; i <= 2; i++) {
-      const date = new Date(today);
-      date.setDate(today.getDate() + i);
-      let label = '';
-      if (i === 0) {
-        label = 'Today';
-      } else if (i === -1) {
-        label = 'Yesterday';
-      } else if (i === 1) {
-        label = 'Tomorrow';
-      } else {
-        label = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      }
-      options.push({ label, date });
-    }
-    return options;
-  };
-
-  const dateOptions = getDateOptions();
 
   const fetchDashboard = useCallback(async () => {
     const showLoading = !hasFetchedRef.current;
-    if (showLoading) {
-      setLoading(true);
-    }
+    if (showLoading) setLoading(true);
 
     try {
       const response = await api.getDashboard();
@@ -76,19 +53,12 @@ export default function HomeScreen() {
             : 0,
           target_calories: d.program?.daily_calories || d.today?.target_calories || 2000,
           target_protein: d.program?.daily_protein_g || 150,
+          target_fat: 70,
         });
       }
       await refreshUsage();
     } catch (err) {
-      const status = (err as any)?.response?.status;
-      const data = (err as any)?.response?.data;
-      const headers = (err as any)?.response?.headers;
-      console.error(
-        'Dashboard fetch error:',
-        status,
-        data || err,
-        headers?.['x-amzn-requestid'] || headers?.['x-amzn-request-id'] || headers?.['x-amzn-errortype']
-      );
+      console.error('Dashboard fetch error:', err);
     } finally {
       if (showLoading) {
         setLoading(false);
@@ -104,7 +74,6 @@ export default function HomeScreen() {
   );
 
   const isLosingWeight = user?.profile?.goal === 'lose_weight';
-
   const getWeekDateRange = () => {
     const now = new Date();
     const dayOfWeek = now.getDay();
@@ -112,8 +81,9 @@ export default function HomeScreen() {
     start.setDate(now.getDate() - dayOfWeek);
     const end = new Date(start);
     end.setDate(start.getDate() + 6);
-    const formatDate = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    return `Week of ${formatDate(start)}-${formatDate(end)}`;
+    const formatDate = (d: Date) =>
+      d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return `Week of ${formatDate(start)}-${formatDate(end).split(' ')[1]}`;
   };
 
   if (loading) {
@@ -121,21 +91,16 @@ export default function HomeScreen() {
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text variant="bodyLarge" style={[styles.loadingText, { color: theme.colors.onSurfaceVariant }]}>
+          <Text
+            variant="bodyLarge"
+            style={[styles.loadingText, { color: theme.colors.onSurfaceVariant }]}
+          >
             Loading dashboard...
           </Text>
         </View>
       </SafeAreaView>
     );
   }
-
-  const handleUpgrade = async () => {
-    try {
-      await showRevenueCatPaywall();
-    } catch (error) {
-      console.error('RevenueCat paywall error:', error);
-    }
-  };
 
   const data = dashboardData || {
     projected_weight_change: 0,
@@ -146,189 +111,207 @@ export default function HomeScreen() {
     current_weight: user?.profile?.weight_kg ? Math.round(user.profile.weight_kg * 2.205) : 0,
     target_calories: 2000,
     target_protein: 150,
+    target_fat: 70,
+  };
+
+  const isOnTrack =
+    isLosingWeight
+      ? data.projected_weight_change < 0
+      : data.projected_weight_change > 0;
+
+  const handleUpgrade = async () => {
+    try {
+      await showRevenueCatPaywall();
+    } catch (error) {
+      console.error('RevenueCat paywall error:', error);
+    }
+  };
+
+  const trackColor = isOnTrack ? '#4CAF50' : '#FF6B6B';
+
+  const renderMacroBar = (
+    label: string,
+    current: number,
+    target: number,
+    color: string
+  ) => {
+    const progress = target > 0 ? Math.min(current / target, 1) : 0;
+    return (
+      <View style={styles.macroRow}>
+        <View style={styles.macroLabelRow}>
+          <Text variant="bodyMedium" style={styles.macroLabel}>
+            {label}
+          </Text>
+          <Text variant="bodySmall" style={styles.macroValue}>
+            {current}/{target}
+          </Text>
+        </View>
+        <View style={styles.macroTrack}>
+          <View style={[styles.macroBar, { width: `${progress * 100}%`, backgroundColor: color }]} />
+        </View>
+      </View>
+    );
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+    <SafeAreaView
+      edges={['top', 'left', 'right']}
+      style={[
+        styles.container,
+        { backgroundColor: theme.colors.background },
+      ]}
+    >
+      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
+        {/* Header */}
         <View style={styles.header}>
-          <Text variant="headlineSmall" style={[styles.greeting, { color: theme.colors.onBackground }]}>
-            Welcome back!
+          <Text variant="headlineMedium" style={[styles.pageTitle, { color: theme.colors.onBackground }]}>
+            Dashboard
           </Text>
-          <Text variant="bodyMedium" style={[styles.date, { color: theme.colors.onSurfaceVariant }]}>
-            {getWeekDateRange()}
-          </Text>
+          <TouchableOpacity>
+            <MaterialCommunityIcons name="cog" size={24} color={theme.colors.onSurfaceVariant} />
+          </TouchableOpacity>
         </View>
 
-        {/* Date Selector */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.dateSelectorContainer}
+        {/* Hero Metric - Focal Point */}
+        <LinearGradient
+          colors={['#263238', '#2C3942']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.heroCard}
         >
-          {dateOptions.map((option, index) => (
-            <TouchableOpacity
-              key={index}
-              style={[
-                styles.dateChip,
-                selectedDateIndex === index
-                  ? { backgroundColor: theme.colors.primary }
-                  : { backgroundColor: isDark ? theme.colors.surfaceVariant : theme.colors.surface },
-              ]}
-              onPress={() => setSelectedDateIndex(index)}
-              activeOpacity={0.7}
-            >
-              <Text
-                style={[
-                  styles.dateChipText,
-                  selectedDateIndex === index
-                    ? { color: isDark ? '#101f22' : '#000000', fontWeight: 'bold' }
-                    : { color: theme.colors.onSurfaceVariant },
-                ]}
-              >
-                {option.label}
+          <View style={styles.heroHeader}>
+            <View style={[styles.trackBadge, { backgroundColor: isOnTrack ? 'rgba(76, 175, 80, 0.15)' : 'rgba(255, 107, 107, 0.15)' }]}>
+              <MaterialCommunityIcons
+                name={isOnTrack ? 'check-circle' : 'alert-circle'}
+                size={14}
+                color={trackColor}
+              />
+              <Text variant="labelSmall" style={[styles.trackText, { color: trackColor }]}>
+                {isOnTrack ? 'On track' : 'Off track'}
               </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+            </View>
+          </View>
 
-        {/* Main Projection Card */}
-        <Surface style={[styles.projectionCard, { backgroundColor: theme.colors.primary }]} elevation={3}>
-          <Text variant="labelLarge" style={styles.projectionLabel}>
-            Projected Weight Change This Week
-          </Text>
-          <View style={styles.projectionValueContainer}>
-            <Text variant="displayMedium" style={styles.projectionValue}>
+          <View style={styles.heroMetric}>
+            <Text variant="displayLarge" style={styles.heroValue}>
               {data.projected_weight_change > 0 ? '+' : ''}
               {data.projected_weight_change.toFixed(1)}
             </Text>
-            <Text variant="titleLarge" style={styles.projectionUnit}>lbs</Text>
+            <Text variant="titleMedium" style={styles.heroUnit}> lbs</Text>
           </View>
-          <Text variant="bodyMedium" style={styles.projectionStatus}>
-            {data.days_tracked === 0
-              ? 'Start logging meals to see projections!'
-              : isLosingWeight
-              ? data.projected_weight_change < 0
-                ? 'On track to meet your goal!'
-                : 'Slightly off track this week'
-              : data.projected_weight_change > 0
-              ? 'On track to meet your goal!'
-              : 'Slightly off track this week'}
+
+          <Text variant="bodyMedium" style={styles.heroLabel}>
+            Projected Weekly Change
           </Text>
-        </Surface>
 
-        {/* Stats Grid */}
-        <View style={styles.statsGrid}>
-          <Surface style={[styles.statCard, { backgroundColor: theme.colors.surface }]} elevation={1}>
-            <Text variant="headlineMedium" style={[styles.statValue, { color: theme.colors.onSurface }]}>
-              {data.avg_daily_calories || '-'}
+          <View style={styles.heroFooter}>
+            <Text variant="labelSmall" style={styles.heroFooterLabel}>
+              TIMELINE
             </Text>
-            <Text variant="bodySmall" style={[styles.statLabel, { color: theme.colors.onSurfaceVariant }]}>
-              Avg Calories
+            <Text variant="bodySmall" style={styles.heroFooterValue}>
+              {getWeekDateRange()}
             </Text>
-            <ProgressBar
-              progress={data.target_calories ? data.avg_daily_calories / data.target_calories : 0}
-              color={theme.colors.primary}
-              style={styles.progressBar}
-            />
-          </Surface>
+          </View>
+        </LinearGradient>
 
-          <Surface style={[styles.statCard, { backgroundColor: theme.colors.surface }]} elevation={1}>
-            <Text variant="headlineMedium" style={[styles.statValue, { color: theme.colors.onSurface }]}>
-              {data.avg_daily_protein ? `${data.avg_daily_protein}g` : '-'}
-            </Text>
-            <Text variant="bodySmall" style={[styles.statLabel, { color: theme.colors.onSurfaceVariant }]}>
-              Avg Protein
-            </Text>
-            <ProgressBar
-              progress={data.target_protein ? data.avg_daily_protein / data.target_protein : 0}
-              color={theme.colors.secondary}
-              style={styles.progressBar}
-            />
-          </Surface>
-
-          <Surface style={[styles.statCard, { backgroundColor: theme.colors.surface }]} elevation={1}>
-            <Text variant="headlineMedium" style={[styles.statValue, { color: theme.colors.onSurface }]}>
-              {data.avg_daily_fat ? `${data.avg_daily_fat}g` : '-'}
-            </Text>
-            <Text variant="bodySmall" style={[styles.statLabel, { color: theme.colors.onSurfaceVariant }]}>
-              Avg Fat
-            </Text>
-            <ProgressBar
-              progress={data.avg_daily_fat / 65}
-              color={theme.colors.tertiary}
-              style={styles.progressBar}
-            />
-          </Surface>
-
-          <Surface style={[styles.statCard, { backgroundColor: theme.colors.surface }]} elevation={1}>
-            <Text variant="headlineMedium" style={[styles.statValue, { color: theme.colors.onSurface }]}>
-              {data.days_tracked}/7
-            </Text>
-            <Text variant="bodySmall" style={[styles.statLabel, { color: theme.colors.onSurfaceVariant }]}>
-              Days Tracked
-            </Text>
-            <ProgressBar
-              progress={data.days_tracked / 7}
-              color="#9C27B0"
-              style={styles.progressBar}
-            />
-          </Surface>
+        {/* Macro Control Panel */}
+        <View style={styles.sectionHeader}>
+          <Text variant="titleLarge" style={[styles.sectionTitle, { color: theme.colors.onBackground }]}>
+            Daily Targets
+          </Text>
         </View>
 
-        {/* Usage Limits (Free tier) */}
-        {isFree && (
-          <Surface style={[styles.usageCard, { backgroundColor: theme.colors.surfaceVariant }]} elevation={1}>
-            <Text variant="titleMedium" style={[styles.usageTitle, { color: theme.colors.tertiary }]}>
-              Free Trial Usage
+        <LinearGradient
+          colors={['#263238', '#2C3942']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.macroCard}
+        >
+          {renderMacroBar('Calories', data.avg_daily_calories, data.target_calories, '#FF6B35')}
+          {renderMacroBar('Protein', data.avg_daily_protein, data.target_protein, '#13c8ec')}
+          {renderMacroBar('Fat', data.avg_daily_fat, data.target_fat, '#FFC107')}
+        </LinearGradient>
+
+        {/* Secondary Cards */}
+        <View style={styles.secondaryGrid}>
+          {/* Consistency Card - Minimal 7-day strip */}
+          <LinearGradient
+            colors={['#263238', '#2C3942']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.consistencyCard}
+          >
+            <MaterialCommunityIcons name="calendar-check" size={18} color="#E8EEF2" />
+            <Text variant="labelMedium" style={styles.secondaryLabel}>
+              Consistency
             </Text>
-            <View style={styles.usageItem}>
-              <Text variant="bodyMedium" style={{ color: theme.colors.onSurface }}>Photo uploads</Text>
-              <Text variant="bodyMedium" style={[styles.usageValue, { color: theme.colors.tertiary }]}>
-                {usage.photos_this_week}/{RATE_LIMITS.free.photos_per_week} this week
+            <Text variant="headlineMedium" style={styles.secondaryValue}>
+              {data.days_tracked}
+              <Text variant="bodyMedium" style={styles.secondarySub}>/7</Text>
+            </Text>
+            <View style={styles.dayStrip}>
+              {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+                <View
+                  key={day}
+                  style={[
+                    styles.dayBar,
+                    day <= data.days_tracked
+                      ? { backgroundColor: '#13c8ec' }
+                      : { backgroundColor: '#37474F' },
+                  ]}
+                />
+              ))}
+            </View>
+          </LinearGradient>
+
+          {/* AI Tip Card - with accent border */}
+          <LinearGradient
+            colors={['#263238', '#2C3942']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.tipCard}
+          >
+            <View style={styles.tipAccent} />
+            <View style={styles.tipHeader}>
+              <MaterialCommunityIcons name="lightbulb-outline" size={16} color="#13c8ec" />
+              <Text variant="labelSmall" style={styles.tipBadge}>
+                AI TIP
               </Text>
             </View>
-            <View style={styles.usageItem}>
-              <Text variant="bodyMedium" style={{ color: theme.colors.onSurface }}>AI chat messages</Text>
-              <Text variant="bodyMedium" style={[styles.usageValue, { color: theme.colors.tertiary }]}>
-                {usage.chat_today}/{RATE_LIMITS.free.chat_per_day} today
+            <Text variant="bodyMedium" style={styles.tipText}>
+              You're slightly under on protein. A greek yogurt snack would bridge the gap perfectly.
+            </Text>
+          </LinearGradient>
+        </View>
+
+        {/* Upgrade Card (Free Tier) */}
+        {isFree && (
+          <LinearGradient
+            colors={['#1A1A1A', '#212121']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.upgradeCard}
+          >
+            <MaterialCommunityIcons name="lock" size={24} color="#E8EEF2" />
+            <View style={styles.upgradeText}>
+              <Text variant="titleMedium" style={{ color: '#FFFFFF' }}>
+                Unlock Advanced Trends
+              </Text>
+              <Text variant="bodySmall" style={{ color: '#B0BEC5' }}>
+                See 30-day projection with Pro
               </Text>
             </View>
             <Button
               mode="contained"
               onPress={handleUpgrade}
               style={styles.upgradeButton}
-              buttonColor={theme.colors.tertiary}
+              labelStyle={styles.upgradeButtonLabel}
+              buttonColor="#FFFFFF"
             >
-              Upgrade to Pro
+              Upgrade
             </Button>
-          </Surface>
+          </LinearGradient>
         )}
-
-        {/* Quick Actions */}
-        <Surface style={[styles.actionsCard, { backgroundColor: theme.colors.surface }]} elevation={1}>
-          <Text variant="titleMedium" style={[styles.actionsTitle, { color: theme.colors.onSurface }]}>
-            Quick Actions
-          </Text>
-          <View style={styles.actionsGrid}>
-            <Button
-              mode="contained-tonal"
-              icon="camera"
-              style={styles.actionButton}
-              contentStyle={styles.actionButtonContent}
-            >
-              Log Meal
-            </Button>
-            <Button
-              mode="contained-tonal"
-              icon="robot"
-              style={styles.actionButton}
-              contentStyle={styles.actionButtonContent}
-            >
-              Ask AI
-            </Button>
-          </View>
-        </Surface>
       </ScrollView>
     </SafeAreaView>
   );
@@ -347,112 +330,202 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   scrollContent: {
-    padding: 16,
+    padding: 20,
   },
   header: {
-    marginBottom: 16,
-  },
-  greeting: {
-    fontWeight: 'bold',
-  },
-  date: {
-    marginTop: 4,
-  },
-  dateSelectorContainer: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingVertical: 8,
-    marginBottom: 8,
-  },
-  dateChip: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 50,
-  },
-  dateChipText: {
-    fontSize: 13,
-  },
-  projectionCard: {
-    padding: 24,
-    borderRadius: 20,
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  projectionLabel: {
-    color: 'rgba(255,255,255,0.9)',
-  },
-  projectionValueContainer: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    marginVertical: 8,
-  },
-  projectionValue: {
-    color: '#FFFFFF',
-    fontWeight: 'bold',
-  },
-  projectionUnit: {
-    color: 'rgba(255,255,255,0.9)',
-    marginLeft: 4,
-  },
-  projectionStatus: {
-    color: 'rgba(255,255,255,0.9)',
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 16,
-  },
-  statCard: {
-    width: '47%',
-    padding: 16,
-    borderRadius: 12,
-  },
-  statValue: {
-    fontWeight: 'bold',
-  },
-  statLabel: {
-    marginTop: 4,
-  },
-  progressBar: {
-    marginTop: 8,
-    height: 4,
-    borderRadius: 2,
-  },
-  usageCard: {
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 16,
-  },
-  usageTitle: {
-    marginBottom: 12,
-  },
-  usageItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    alignItems: 'center',
+    marginBottom: 24,
   },
-  usageValue: {
-    fontWeight: '600',
+  pageTitle: {
+    fontWeight: 'bold',
   },
-  upgradeButton: {
-    marginTop: 12,
+
+  // Hero Card - Focal Point
+  heroCard: {
+    padding: 24,
+    borderRadius: 20,
+    marginBottom: 32,
   },
-  actionsCard: {
-    padding: 16,
+  heroHeader: {
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    marginBottom: 20,
+  },
+  trackBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: 12,
   },
-  actionsTitle: {
-    marginBottom: 12,
+  trackText: {
+    fontWeight: '600',
+    fontSize: 12,
   },
-  actionsGrid: {
+  heroMetric: {
     flexDirection: 'row',
-    gap: 12,
+    alignItems: 'baseline',
+    marginBottom: 8,
   },
-  actionButton: {
+  heroValue: {
+    color: '#E8EEF2',
+    fontWeight: 'bold',
+    fontSize: 56,
+    lineHeight: 64,
+  },
+  heroUnit: {
+    color: '#B0BEC5',
+    fontWeight: '500',
+  },
+  heroLabel: {
+    color: '#B0BEC5',
+    marginBottom: 20,
+  },
+  heroFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  heroFooterLabel: {
+    color: '#78909C',
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  heroFooterValue: {
+    color: '#B0BEC5',
+    fontWeight: '500',
+  },
+
+  // Section Header
+  sectionHeader: {
+    marginBottom: 16,
+  },
+  sectionTitle: {
+    fontWeight: 'bold',
+  },
+
+  // Macro Control Panel
+  macroCard: {
+    padding: 20,
+    borderRadius: 20,
+    marginBottom: 32,
+    gap: 16,
+  },
+  macroRow: {
+    gap: 8,
+  },
+  macroLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  macroLabel: {
+    color: '#E8EEF2',
+    fontWeight: '500',
+  },
+  macroValue: {
+    color: '#B0BEC5',
+    fontSize: 13,
+  },
+  macroTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#37474F',
+    overflow: 'hidden',
+  },
+  macroBar: {
+    height: '100%',
+    borderRadius: 3,
+  },
+
+  // Secondary Cards
+  secondaryGrid: {
+    flexDirection: 'row',
+    gap: 16,
+    marginBottom: 24,
+  },
+  consistencyCard: {
+    flex: 1,
+    padding: 16,
+    borderRadius: 16,
+    gap: 8,
+  },
+  secondaryLabel: {
+    color: '#90A4AE',
+    marginTop: 4,
+  },
+  secondaryValue: {
+    color: '#E8EEF2',
+    fontWeight: 'bold',
+  },
+  secondarySub: {
+    color: '#78909C',
+  },
+  dayStrip: {
+    flexDirection: 'row',
+    gap: 3,
+    marginTop: 8,
+  },
+  dayBar: {
+    flex: 1,
+    height: 28,
+    borderRadius: 3,
+  },
+
+  // AI Tip Card
+  tipCard: {
+    flex: 1.2,
+    padding: 16,
+    borderRadius: 16,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  tipAccent: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 3,
+    backgroundColor: '#13c8ec',
+  },
+  tipHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 10,
+  },
+  tipBadge: {
+    color: '#13c8ec',
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  tipText: {
+    color: '#B0BEC5',
+    lineHeight: 20,
+  },
+
+  // Upgrade Card
+  upgradeCard: {
+    borderRadius: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 20,
+    gap: 16,
+  },
+  upgradeText: {
     flex: 1,
   },
-  actionButtonContent: {
-    paddingVertical: 8,
+  upgradeButton: {
+    borderRadius: 8,
+  },
+  upgradeButtonLabel: {
+    color: '#212121',
+    fontWeight: '700',
   },
 });

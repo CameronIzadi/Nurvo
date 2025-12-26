@@ -67,6 +67,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     program_tweaks_used: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
+  const minLaunchDurationMs = 3000;
 
   // Check for existing session on mount
   useEffect(() => {
@@ -77,6 +78,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const checkAuthStatus = async () => {
+    const startTime = Date.now();
     try {
       const token = await SecureStore.getItemAsync('auth_token');
       if (token) {
@@ -103,6 +105,11 @@ export function UserProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error('Error checking auth status:', error);
     } finally {
+      const elapsed = Date.now() - startTime;
+      const remaining = Math.max(0, minLaunchDurationMs - elapsed);
+      if (remaining > 0) {
+        await new Promise((resolve) => setTimeout(resolve, remaining));
+      }
       setIsLoading(false);
     }
   };

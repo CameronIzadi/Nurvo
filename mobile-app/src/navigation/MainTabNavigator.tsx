@@ -87,7 +87,7 @@ export default function MainTabNavigator() {
         name="Chat"
         component={ChatScreen}
         options={{
-          tabBarLabel: 'AI Coach',
+          tabBarLabel: 'Chat',
           tabBarIcon: ({ color, focused }) => (
             <MaterialCommunityIcons
               name={focused ? 'robot' : 'robot-outline'}

@@ -1,32 +1,46 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, TouchableOpacity } from 'react-native';
-import { Text, Button, Surface } from 'react-native-paper';
+import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { Text, Button, Surface, RadioButton, IconButton } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
 import { useUser, Intensity } from '../../context/UserContext';
 import { INTENSITY_LEVELS } from '../../config/constants';
+import StepIndicator from '../../components/StepIndicator';
 
 type IntensitySelectionScreenProps = {
   navigation: NativeStackNavigationProp<OnboardingStackParamList, 'IntensitySelection'>;
 };
 
-const intensities: { id: Intensity; emoji: string }[] = [
-  { id: 'low', emoji: '🐢' },
-  { id: 'medium', emoji: '🚶' },
-  { id: 'high', emoji: '🏃' },
+const intensities: { id: Intensity; title: string; description: string; difficulty: number; recommended?: boolean }[] = [
+  {
+    id: 'low',
+    title: 'Relaxed',
+    description: 'Steady & sustainable. Eat more freely while making slow progress.',
+    difficulty: 1,
+  },
+  {
+    id: 'medium',
+    title: 'Balanced',
+    description: 'Best of both worlds. Moderate restrictions with steady weight loss.',
+    difficulty: 2,
+    recommended: true,
+  },
+  {
+    id: 'high',
+    title: 'Intense',
+    description: 'Aggressive pace. Strict caloric deficit for rapid transformation.',
+    difficulty: 3,
+  },
 ];
 
 export default function IntensitySelectionScreen({ navigation }: IntensitySelectionScreenProps) {
   const { user, updateProfile } = useUser();
-  const [selectedIntensity, setSelectedIntensity] = useState<Intensity | null>(null);
-
+  const [selectedIntensity, setSelectedIntensity] = useState<Intensity>('medium');
   const isLosing = user?.profile?.goal === 'lose_weight';
   const isGaining = user?.profile?.goal === 'gain_weight';
 
   const handleContinue = async () => {
-    if (!selectedIntensity) return;
-
     const intensityData = INTENSITY_LEVELS[selectedIntensity];
     await updateProfile({
       intensity: selectedIntensity,
@@ -35,61 +49,113 @@ export default function IntensitySelectionScreen({ navigation }: IntensitySelect
     navigation.navigate('PersonalInfo');
   };
 
+  const renderDifficultyBars = (level: number) => {
+    return (
+      <View style={styles.difficultyContainer}>
+        <Text variant="labelSmall" style={styles.difficultyLabel}>
+          DIFFICULTY
+        </Text>
+        <View style={styles.difficultyBars}>
+          {[1, 2, 3].map((bar) => (
+            <View
+              key={bar}
+              style={[
+                styles.difficultyBar,
+                bar <= level && styles.difficultyBarActive,
+              ]}
+            />
+          ))}
+        </View>
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
+      <View style={styles.topBar}>
+        <IconButton
+          icon="arrow-left"
+          size={24}
+          onPress={() => navigation.goBack()}
+          iconColor="#212121"
+        />
+      </View>
+      <ScrollView contentContainerStyle={styles.content}>
+        <StepIndicator currentStep={2} totalSteps={6} />
+
         <View style={styles.header}>
-          <Text variant="bodyMedium" style={styles.stepIndicator}>Step 2 of 6</Text>
-          <Text variant="headlineMedium" style={styles.title}>
-            How intense do you want to go?
+          <Text variant="bodyMedium" style={styles.stepText}>
+            Step 2 of 6
+          </Text>
+          <Text variant="headlineLarge" style={styles.title}>
+            Choose your pace.
           </Text>
           <Text variant="bodyLarge" style={styles.subtitle}>
-            {isLosing
-              ? 'Higher intensity means faster weight loss but requires more discipline'
-              : isGaining
-              ? 'Higher intensity means faster muscle gain with strict eating'
-              : 'Choose how strictly you want to follow your plan'}
+            Select an intensity level. Higher intensity means faster results but stricter adherence.
           </Text>
         </View>
 
         <View style={styles.optionsContainer}>
           {intensities.map((intensity) => {
-            const data = INTENSITY_LEVELS[intensity.id];
+            const intensityData = INTENSITY_LEVELS[intensity.id];
             return (
               <TouchableOpacity
                 key={intensity.id}
                 onPress={() => setSelectedIntensity(intensity.id)}
-                activeOpacity={0.7}
+                activeOpacity={0.8}
               >
                 <Surface
                   style={[
                     styles.optionCard,
                     selectedIntensity === intensity.id && styles.optionCardSelected,
                   ]}
-                  elevation={selectedIntensity === intensity.id ? 3 : 1}
+                  elevation={selectedIntensity === intensity.id ? 4 : 0}
                 >
-                  <Text style={styles.optionEmoji}>{intensity.emoji}</Text>
-                  <View style={styles.optionTextContainer}>
+                  {intensity.recommended && (
+                    <View style={styles.recommendedBadge}>
+                      <Text style={styles.recommendedText}>AI RECOMMENDED</Text>
+                    </View>
+                  )}
+
+                  <View style={styles.cardContent}>
+                    <View style={styles.headerRow}>
+                      <Text
+                        variant="titleLarge"
+                        style={[
+                          styles.optionTitle,
+                          selectedIntensity === intensity.id && styles.optionTitleSelected,
+                        ]}
+                      >
+                        {intensity.title}
+                      </Text>
+                      <RadioButton
+                        value={intensity.id}
+                        status={selectedIntensity === intensity.id ? 'checked' : 'unchecked'}
+                        onPress={() => setSelectedIntensity(intensity.id)}
+                        color={selectedIntensity === intensity.id ? '#13c8ec' : '#FFFFFF'}
+                      />
+                    </View>
+
                     <Text
-                      variant="titleLarge"
+                      variant="bodyMedium"
                       style={[
-                        styles.optionTitle,
-                        selectedIntensity === intensity.id && styles.optionTitleSelected,
+                        styles.optionDescription,
+                        selectedIntensity === intensity.id && styles.optionDescriptionSelected,
                       ]}
                     >
-                      {data.label}
+                      {intensity.description}
                     </Text>
-                    <Text variant="bodyMedium" style={styles.optionDescription}>
-                      {data.description}
-                    </Text>
-                    <View style={styles.weightChangeContainer}>
-                      <Text variant="labelLarge" style={styles.weightChangeLabel}>
+
+                    <View style={styles.weightChangeRow}>
+                      <Text variant="labelSmall" style={styles.weightChangeLabel}>
                         {isLosing ? 'Lose' : isGaining ? 'Gain' : 'Change'}:
                       </Text>
-                      <Text variant="titleMedium" style={styles.weightChangeValue}>
-                        {data.weight_change_per_week} lbs/week
+                      <Text variant="titleSmall" style={styles.weightChangeValue}>
+                        {intensityData.weight_change_per_week} lbs/week
                       </Text>
                     </View>
+
+                    {renderDifficultyBars(intensity.difficulty)}
                   </View>
                 </Surface>
               </TouchableOpacity>
@@ -97,26 +163,16 @@ export default function IntensitySelectionScreen({ navigation }: IntensitySelect
           })}
         </View>
 
-        <View style={styles.buttonContainer}>
-          <Button
-            mode="outlined"
-            onPress={() => navigation.goBack()}
-            style={styles.backButton}
-            contentStyle={styles.buttonContent}
-          >
-            Back
-          </Button>
-          <Button
-            mode="contained"
-            onPress={handleContinue}
-            disabled={!selectedIntensity}
-            style={styles.continueButton}
-            contentStyle={styles.buttonContent}
-          >
-            Continue
-          </Button>
-        </View>
-      </View>
+        <Button
+          mode="contained"
+          onPress={handleContinue}
+          style={styles.continueButton}
+          icon="arrow-right"
+          contentStyle={[styles.buttonContent, { flexDirection: 'row-reverse' }]}
+        >
+          Set Intensity
+        </Button>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -126,14 +182,20 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FAFAFA',
   },
+  topBar: {
+    paddingHorizontal: 8,
+    paddingTop: 8,
+  },
   content: {
-    flex: 1,
+    flexGrow: 1,
     padding: 24,
+    paddingTop: 8,
   },
   header: {
-    marginBottom: 24,
+    marginBottom: 32,
+    marginTop: 16,
   },
-  stepIndicator: {
+  stepText: {
     color: '#4CAF50',
     fontWeight: '600',
     marginBottom: 8,
@@ -141,77 +203,111 @@ const styles = StyleSheet.create({
   title: {
     color: '#212121',
     fontWeight: 'bold',
+    marginBottom: 12,
+    lineHeight: 36,
   },
   subtitle: {
     color: '#757575',
-    marginTop: 8,
+    lineHeight: 24,
   },
   optionsContainer: {
     flex: 1,
-    justifyContent: 'center',
     gap: 16,
+    marginBottom: 24,
   },
   optionCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 20,
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#37474F',
+    overflow: 'hidden',
     borderWidth: 2,
     borderColor: 'transparent',
   },
   optionCardSelected: {
-    borderColor: '#4CAF50',
-    backgroundColor: '#E8F5E9',
+    borderColor: '#13c8ec',
+    backgroundColor: '#2A3F4E',
   },
-  optionEmoji: {
-    fontSize: 40,
-    marginRight: 16,
+  recommendedBadge: {
+    backgroundColor: '#13c8ec',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    alignSelf: 'flex-start',
   },
-  optionTextContainer: {
-    flex: 1,
+  recommendedText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  cardContent: {
+    padding: 20,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
   },
   optionTitle: {
-    color: '#212121',
+    color: '#FFFFFF',
     fontWeight: '600',
   },
   optionTitleSelected: {
-    color: '#4CAF50',
+    color: '#FFFFFF',
   },
   optionDescription: {
-    color: '#757575',
-    marginTop: 4,
+    color: '#CFD8DC',
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 16,
   },
-  weightChangeContainer: {
+  optionDescriptionSelected: {
+    color: '#E0E0E0',
+  },
+  weightChangeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 8,
-    backgroundColor: '#F5F5F5',
-    padding: 8,
-    borderRadius: 8,
+    gap: 8,
+    marginBottom: 12,
   },
   weightChangeLabel: {
-    color: '#757575',
-    marginRight: 8,
+    color: '#90A4AE',
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
   },
   weightChangeValue: {
-    color: '#4CAF50',
-    fontWeight: 'bold',
+    color: '#E0E0E0',
+    fontWeight: '600',
   },
-  buttonContainer: {
+  difficultyContainer: {
+    marginTop: 8,
+  },
+  difficultyLabel: {
+    color: '#90A4AE',
+    fontSize: 10,
+    fontWeight: '600',
+    letterSpacing: 0.5,
+    marginBottom: 6,
+  },
+  difficultyBars: {
     flexDirection: 'row',
-    gap: 12,
-    marginTop: 24,
+    gap: 4,
   },
-  backButton: {
+  difficultyBar: {
     flex: 1,
-    borderRadius: 12,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#546E7A',
+  },
+  difficultyBarActive: {
+    backgroundColor: '#13c8ec',
   },
   continueButton: {
-    flex: 2,
     borderRadius: 12,
+    backgroundColor: '#13c8ec',
   },
   buttonContent: {
-    paddingVertical: 8,
+    paddingVertical: 12,
   },
 });
