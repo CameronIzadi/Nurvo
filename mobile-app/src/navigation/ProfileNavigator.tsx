@@ -1,11 +1,17 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useTheme } from '../context/ThemeContext';
 
 import ProfileScreen from '../screens/Profile/ProfileScreen';
 import ViewProgramScreen from '../screens/Profile/ViewProgramScreen';
 import PersonalInfoScreen from '../screens/Profile/PersonalInfoScreen';
 import AllergiesPreferencesScreen from '../screens/Profile/AllergiesPreferencesScreen';
 import MedicalConditionsEditScreen from '../screens/Profile/MedicalConditionsEditScreen';
+import WeightHistoryScreen from '../screens/Profile/WeightHistoryScreen';
+import MealLogScreen from '../screens/Profile/MealLogScreen';
+import PrivacyPolicyScreen from '../screens/Profile/PrivacyPolicyScreen';
+import TermsOfServiceScreen from '../screens/Profile/TermsOfServiceScreen';
+import HelpSupportScreen from '../screens/Profile/HelpSupportScreen';
 
 export type ProfileStackParamList = {
   ProfileMain: undefined;
@@ -13,22 +19,28 @@ export type ProfileStackParamList = {
   PersonalInfo: undefined;
   AllergiesPreferences: undefined;
   MedicalConditionsEdit: undefined;
+  WeightHistory: undefined;
+  MealLog: undefined;
+  PrivacyPolicy: undefined;
+  TermsOfService: undefined;
+  HelpSupport: undefined;
 };
 
 const Stack = createNativeStackNavigator<ProfileStackParamList>();
 
 export default function ProfileNavigator() {
+  const { theme } = useTheme();
   return (
     <Stack.Navigator
       screenOptions={{
         headerShown: true,
         headerStyle: {
-          backgroundColor: '#FAFAFA',
+          backgroundColor: theme.colors.background,
         },
-        headerTintColor: '#4CAF50',
+        headerTintColor: theme.colors.primary,
         headerTitleStyle: {
           fontWeight: '600',
-          color: '#212121',
+          color: theme.colors.onBackground,
         },
         headerShadowVisible: false,
       }}
@@ -57,6 +69,31 @@ export default function ProfileNavigator() {
         name="MedicalConditionsEdit"
         component={MedicalConditionsEditScreen}
         options={{ title: 'Medical Conditions' }}
+      />
+      <Stack.Screen
+        name="WeightHistory"
+        component={WeightHistoryScreen}
+        options={{ title: 'Weight History' }}
+      />
+      <Stack.Screen
+        name="MealLog"
+        component={MealLogScreen}
+        options={{ title: 'Meal Log' }}
+      />
+      <Stack.Screen
+        name="PrivacyPolicy"
+        component={PrivacyPolicyScreen}
+        options={{ title: 'Privacy Policy' }}
+      />
+      <Stack.Screen
+        name="TermsOfService"
+        component={TermsOfServiceScreen}
+        options={{ title: 'Terms of Service' }}
+      />
+      <Stack.Screen
+        name="HelpSupport"
+        component={HelpSupportScreen}
+        options={{ title: 'Help & Support' }}
       />
     </Stack.Navigator>
   );

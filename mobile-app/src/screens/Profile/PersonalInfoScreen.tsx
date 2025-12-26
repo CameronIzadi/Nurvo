@@ -1,12 +1,16 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
-import { Text, Surface } from 'react-native-paper';
+import { Text } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useUser } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
 import { INTENSITY_LEVELS } from '../../config/constants';
 
 export default function PersonalInfoScreen() {
   const { user } = useUser();
+  const { theme } = useTheme();
   const profile = user?.profile;
 
   const formatHeight = (cm: number | undefined) => {
@@ -46,56 +50,72 @@ export default function PersonalInfoScreen() {
     return level?.label || intensity;
   };
 
+  const InfoRow = ({ icon, label, value, color }: { icon: string; label: string; value: string; color: string }) => (
+    <View style={styles.infoRow}>
+      <View style={styles.infoLeft}>
+        <MaterialCommunityIcons name={icon as any} size={20} color={color} />
+        <Text variant="bodyLarge" style={styles.infoLabel}>{label}</Text>
+      </View>
+      <Text variant="bodyLarge" style={styles.infoValue}>{value}</Text>
+    </View>
+  );
+
   return (
-    <SafeAreaView style={styles.container} edges={['bottom']}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Surface style={styles.section} elevation={1}>
-          <Text variant="titleMedium" style={styles.sectionTitle}>
+        {/* Basic Info Section */}
+        <LinearGradient
+          colors={['#263238', '#2C3942']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.section}
+        >
+          <Text variant="titleLarge" style={styles.sectionTitle}>
             Basic Info
           </Text>
-          <View style={styles.row}>
-            <Text variant="bodyMedium" style={styles.label}>Gender</Text>
-            <Text variant="bodyMedium" style={styles.value}>{formatGender(profile?.gender)}</Text>
-          </View>
-          <View style={styles.row}>
-            <Text variant="bodyMedium" style={styles.label}>Age</Text>
-            <Text variant="bodyMedium" style={styles.value}>{profile?.age || '-'} years</Text>
-          </View>
-          <View style={styles.row}>
-            <Text variant="bodyMedium" style={styles.label}>Height</Text>
-            <Text variant="bodyMedium" style={styles.value}>{formatHeight(profile?.height_cm)}</Text>
-          </View>
-          <View style={styles.row}>
-            <Text variant="bodyMedium" style={styles.label}>Weight</Text>
-            <Text variant="bodyMedium" style={styles.value}>{formatWeight(profile?.weight_kg)}</Text>
-          </View>
-        </Surface>
+          <InfoRow icon="gender-male-female" label="Gender" value={formatGender(profile?.gender)} color="#13c8ec" />
+          <InfoRow icon="cake-variant" label="Age" value={`${profile?.age || '-'} years`} color="#FF9800" />
+          <InfoRow icon="human-male-height" label="Height" value={formatHeight(profile?.height_cm)} color="#4CAF50" />
+          <InfoRow icon="scale-bathroom" label="Weight" value={formatWeight(profile?.weight_kg)} color="#9C27B0" />
+        </LinearGradient>
 
-        <Surface style={styles.section} elevation={1}>
-          <Text variant="titleMedium" style={styles.sectionTitle}>
+        {/* Goals Section */}
+        <LinearGradient
+          colors={['#263238', '#2C3942']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.section}
+        >
+          <Text variant="titleLarge" style={styles.sectionTitle}>
             Goals
           </Text>
-          <View style={styles.row}>
-            <Text variant="bodyMedium" style={styles.label}>Goal</Text>
-            <Text variant="bodyMedium" style={styles.value}>{formatGoal(profile?.goal)}</Text>
-          </View>
-          <View style={styles.row}>
-            <Text variant="bodyMedium" style={styles.label}>Intensity</Text>
-            <Text variant="bodyMedium" style={styles.value}>{formatIntensity(profile?.intensity)}</Text>
-          </View>
-          <View style={styles.row}>
-            <Text variant="bodyMedium" style={styles.label}>Target Change</Text>
-            <Text variant="bodyMedium" style={styles.value}>
-              {profile?.target_weight_change_per_week || '-'} lbs/week
+          <InfoRow icon="target" label="Goal" value={formatGoal(profile?.goal)} color="#13c8ec" />
+          <InfoRow icon="speedometer" label="Intensity" value={formatIntensity(profile?.intensity)} color="#FF6B35" />
+          <InfoRow
+            icon="trending-down"
+            label="Target Change"
+            value={`${profile?.target_weight_change_per_week || '-'} lbs/week`}
+            color="#FFC107"
+          />
+        </LinearGradient>
+
+        {/* Info Card */}
+        <LinearGradient
+          colors={['#1E3A5F', '#2A4A6F']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.infoCard}
+        >
+          <View style={styles.infoCardHeader}>
+            <MaterialCommunityIcons name="information-outline" size={20} color="#64B5F6" />
+            <Text variant="labelMedium" style={styles.infoCardBadge}>
+              INFO
             </Text>
           </View>
-        </Surface>
-
-        <Surface style={styles.infoCard} elevation={1}>
-          <Text variant="bodySmall" style={styles.infoText}>
+          <Text variant="bodyMedium" style={styles.infoCardText}>
             To update your personal information, please contact support or complete the onboarding process again.
           </Text>
-        </Surface>
+        </LinearGradient>
       </ScrollView>
     </SafeAreaView>
   );
@@ -104,43 +124,64 @@ export default function PersonalInfoScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
   },
   scrollContent: {
-    padding: 16,
+    padding: 20,
+    paddingBottom: 32,
   },
+
+  // Sections
   section: {
-    padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#FFFFFF',
-    marginBottom: 16,
+    padding: 24,
+    borderRadius: 20,
+    marginBottom: 24,
   },
   sectionTitle: {
-    color: '#212121',
-    fontWeight: '600',
-    marginBottom: 16,
+    color: '#E8EEF2',
+    fontWeight: 'bold',
+    marginBottom: 20,
   },
-  row: {
+
+  // Info Rows
+  infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
   },
-  label: {
-    color: '#757575',
+  infoLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
-  value: {
-    color: '#212121',
-    fontWeight: '500',
+  infoLabel: {
+    color: '#B0BEC5',
   },
+  infoValue: {
+    color: '#E8EEF2',
+    fontWeight: '600',
+  },
+
+  // Info Card
   infoCard: {
-    padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#E3F2FD',
+    padding: 20,
+    borderRadius: 20,
   },
-  infoText: {
-    color: '#1565C0',
-    textAlign: 'center',
+  infoCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  infoCardBadge: {
+    color: '#64B5F6',
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  infoCardText: {
+    color: '#90CAF9',
+    lineHeight: 20,
   },
 });

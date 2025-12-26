@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
-import { Text, Surface, Divider, ActivityIndicator, SegmentedButtons } from 'react-native-paper';
+import { Text, ActivityIndicator, SegmentedButtons } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { api } from '../../services/api';
+import { useTheme } from '../../context/ThemeContext';
 
 type Meal = {
   name: string;
@@ -27,6 +30,10 @@ type Program = {
 };
 
 export default function ViewProgramScreen() {
+  const { theme } = useTheme();
+  const backgroundColor = theme.colors.background;
+  const secondaryText = theme.colors.onSurfaceVariant;
+  const accent = theme.colors.primary;
   const [program, setProgram] = useState<Program | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedDay, setSelectedDay] = useState('1');
@@ -49,10 +56,12 @@ export default function ViewProgramScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container} edges={['bottom']}>
+      <SafeAreaView style={[styles.container, { backgroundColor }]} edges={['bottom']}>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#4CAF50" />
-          <Text variant="bodyLarge" style={styles.loadingText}>Loading your program...</Text>
+          <ActivityIndicator size="large" color={accent} />
+          <Text variant="bodyLarge" style={[styles.loadingText, { color: secondaryText }]}>
+            Loading your program...
+          </Text>
         </View>
       </SafeAreaView>
     );
@@ -60,9 +69,11 @@ export default function ViewProgramScreen() {
 
   if (!program) {
     return (
-      <SafeAreaView style={styles.container} edges={['bottom']}>
+      <SafeAreaView style={[styles.container, { backgroundColor }]} edges={['bottom']}>
         <View style={styles.loadingContainer}>
-          <Text variant="bodyLarge" style={styles.loadingText}>No program found</Text>
+          <Text variant="bodyLarge" style={[styles.loadingText, { color: secondaryText }]}>
+            No program found
+          </Text>
         </View>
       </SafeAreaView>
     );
@@ -77,40 +88,51 @@ export default function ViewProgramScreen() {
   }));
 
   return (
-    <SafeAreaView style={styles.container} edges={['bottom']}>
+    <SafeAreaView style={[styles.container, { backgroundColor }]} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Surface style={styles.macrosCard} elevation={2}>
-          <Text variant="titleMedium" style={styles.sectionTitle}>
+        {/* Daily Targets Card */}
+        <LinearGradient
+          colors={['#263238', '#2C3942']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.macrosCard}
+        >
+          <Text variant="titleLarge" style={styles.sectionTitle}>
             Daily Targets
           </Text>
           <View style={styles.macrosGrid}>
             <View style={styles.macroItem}>
-              <Text variant="headlineMedium" style={styles.macroValue}>
+              <MaterialCommunityIcons name="fire" size={20} color="#FF6B35" />
+              <Text variant="headlineSmall" style={styles.macroValue}>
                 {program.daily_calories || 0}
               </Text>
               <Text variant="bodySmall" style={styles.macroLabel}>Calories</Text>
             </View>
             <View style={styles.macroItem}>
-              <Text variant="headlineMedium" style={styles.macroValue}>
+              <MaterialCommunityIcons name="food-drumstick" size={20} color="#13c8ec" />
+              <Text variant="headlineSmall" style={styles.macroValue}>
                 {program.daily_protein_g || 0}g
               </Text>
               <Text variant="bodySmall" style={styles.macroLabel}>Protein</Text>
             </View>
             <View style={styles.macroItem}>
-              <Text variant="headlineMedium" style={styles.macroValue}>
+              <MaterialCommunityIcons name="bread-slice" size={20} color="#FFC107" />
+              <Text variant="headlineSmall" style={styles.macroValue}>
                 {program.daily_carbs_g || 0}g
               </Text>
               <Text variant="bodySmall" style={styles.macroLabel}>Carbs</Text>
             </View>
             <View style={styles.macroItem}>
-              <Text variant="headlineMedium" style={styles.macroValue}>
+              <MaterialCommunityIcons name="water" size={20} color="#FF9800" />
+              <Text variant="headlineSmall" style={styles.macroValue}>
                 {program.daily_fat_g || 0}g
               </Text>
               <Text variant="bodySmall" style={styles.macroLabel}>Fat</Text>
             </View>
           </View>
-        </Surface>
+        </LinearGradient>
 
+        {/* Day Selector */}
         <View style={styles.daySelector}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <SegmentedButtons
@@ -123,28 +145,36 @@ export default function ViewProgramScreen() {
           </ScrollView>
         </View>
 
-        <Surface style={styles.mealsCard} elevation={1}>
-          <Text variant="titleMedium" style={styles.mealsSectionTitle}>
+        {/* Meals Card */}
+        <LinearGradient
+          colors={['#263238', '#2C3942']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.mealsCard}
+        >
+          <Text variant="titleLarge" style={styles.mealsSectionTitle}>
             Day {selectedDay} Meals
           </Text>
           {meals.length > 0 ? (
             meals.map((meal, index) => (
-              <View key={`${meal.name}-${index}`}>
-                {index > 0 && <Divider style={styles.divider} />}
-                <View style={styles.mealItem}>
-                  <View style={styles.mealHeader}>
-                    <Text variant="titleSmall" style={styles.mealName}>{meal.name}</Text>
-                    <Text variant="bodySmall" style={styles.mealTime}>{meal.time}</Text>
+              <View key={`${meal.name}-${index}`} style={styles.mealItem}>
+                <View style={styles.mealHeader}>
+                  <View style={styles.mealTitleRow}>
+                    <MaterialCommunityIcons name="silverware-fork-knife" size={18} color="#13c8ec" />
+                    <Text variant="titleMedium" style={styles.mealName}>{meal.name}</Text>
                   </View>
+                  <Text variant="bodySmall" style={styles.mealTime}>{meal.time}</Text>
+                </View>
+                <View style={styles.foodsList}>
                   {meal.foods?.map((food, i) => (
                     <Text key={i} variant="bodyMedium" style={styles.foodItem}>
                       • {food}
                     </Text>
                   ))}
-                  <Text variant="labelSmall" style={styles.mealCalories}>
-                    {meal.calories} cal
-                  </Text>
                 </View>
+                <Text variant="labelMedium" style={styles.mealCalories}>
+                  {meal.calories} calories
+                </Text>
               </View>
             ))
           ) : (
@@ -152,30 +182,48 @@ export default function ViewProgramScreen() {
               No meals planned for this day
             </Text>
           )}
-        </Surface>
+        </LinearGradient>
 
+        {/* Tips Card */}
         {program.tips && program.tips.length > 0 && (
-          <Surface style={styles.tipsCard} elevation={1}>
-            <Text variant="titleMedium" style={styles.tipsSectionTitle}>
-              Tips
-            </Text>
+          <LinearGradient
+            colors={['#263238', '#2C3942']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.tipsCard}
+          >
+            <View style={styles.tipsHeader}>
+              <MaterialCommunityIcons name="lightbulb-outline" size={20} color="#13c8ec" />
+              <Text variant="titleMedium" style={styles.tipsSectionTitle}>
+                Tips
+              </Text>
+            </View>
             {program.tips.map((tip, index) => (
               <Text key={index} variant="bodyMedium" style={styles.tipItem}>
                 • {tip}
               </Text>
             ))}
-          </Surface>
+          </LinearGradient>
         )}
 
+        {/* Notes Card */}
         {program.notes && (
-          <Surface style={styles.notesCard} elevation={1}>
-            <Text variant="titleMedium" style={styles.notesSectionTitle}>
-              Notes
-            </Text>
+          <LinearGradient
+            colors={['#263238', '#2C3942']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.notesCard}
+          >
+            <View style={styles.notesHeader}>
+              <MaterialCommunityIcons name="note-text-outline" size={20} color="#FFC107" />
+              <Text variant="titleMedium" style={styles.notesSectionTitle}>
+                Notes
+              </Text>
+            </View>
             <Text variant="bodyMedium" style={styles.notesText}>
               {program.notes}
             </Text>
-          </Surface>
+          </LinearGradient>
         )}
       </ScrollView>
     </SafeAreaView>
@@ -185,7 +233,6 @@ export default function ViewProgramScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
   },
   loadingContainer: {
     flex: 1,
@@ -194,20 +241,22 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     marginTop: 16,
-    color: '#757575',
   },
   scrollContent: {
-    padding: 16,
-  },
-  macrosCard: {
     padding: 20,
-    borderRadius: 16,
-    backgroundColor: '#4CAF50',
-    marginBottom: 16,
+    paddingBottom: 32,
+  },
+
+  // Daily Targets Card
+  macrosCard: {
+    padding: 24,
+    borderRadius: 20,
+    marginBottom: 24,
   },
   sectionTitle: {
-    color: '#FFFFFF',
-    marginBottom: 16,
+    color: '#E8EEF2',
+    fontWeight: 'bold',
+    marginBottom: 20,
   },
   macrosGrid: {
     flexDirection: 'row',
@@ -215,88 +264,117 @@ const styles = StyleSheet.create({
   },
   macroItem: {
     alignItems: 'center',
+    gap: 8,
   },
   macroValue: {
-    color: '#FFFFFF',
+    color: '#E8EEF2',
     fontWeight: 'bold',
   },
   macroLabel: {
-    color: 'rgba(255,255,255,0.8)',
+    color: '#90A4AE',
   },
+
+  // Day Selector
   daySelector: {
-    marginBottom: 16,
+    marginBottom: 24,
   },
   segmentedButtons: {
     flexShrink: 0,
   },
+
+  // Meals Card
   mealsCard: {
-    padding: 20,
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
-    marginBottom: 16,
+    padding: 24,
+    borderRadius: 20,
+    marginBottom: 24,
   },
   mealsSectionTitle: {
-    color: '#212121',
-    marginBottom: 16,
+    color: '#E8EEF2',
+    fontWeight: 'bold',
+    marginBottom: 20,
   },
   noMealsText: {
-    color: '#757575',
+    color: '#90A4AE',
     textAlign: 'center',
     paddingVertical: 20,
+    fontStyle: 'italic',
   },
   mealItem: {
-    paddingVertical: 12,
+    marginBottom: 20,
+    paddingBottom: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
   },
   mealHeader: {
+    marginBottom: 12,
+  },
+  mealTitleRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 8,
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
   },
   mealName: {
-    color: '#212121',
+    color: '#E8EEF2',
     fontWeight: '600',
   },
   mealTime: {
-    color: '#757575',
+    color: '#78909C',
+    marginLeft: 26,
+  },
+  foodsList: {
+    marginBottom: 12,
+    gap: 4,
   },
   foodItem: {
-    color: '#424242',
+    color: '#B0BEC5',
     marginLeft: 8,
-    marginTop: 2,
   },
   mealCalories: {
-    color: '#4CAF50',
-    marginTop: 8,
+    color: '#13c8ec',
     fontWeight: '600',
   },
-  divider: {
-    marginVertical: 4,
-  },
+
+  // Tips Card
   tipsCard: {
     padding: 20,
-    borderRadius: 16,
-    backgroundColor: '#E8F5E9',
+    borderRadius: 20,
+    marginBottom: 24,
+  },
+  tipsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     marginBottom: 16,
   },
   tipsSectionTitle: {
-    color: '#2E7D32',
-    marginBottom: 12,
+    color: '#E8EEF2',
+    fontWeight: '600',
   },
   tipItem: {
-    color: '#1B5E20',
+    color: '#B0BEC5',
     marginBottom: 8,
+    lineHeight: 20,
   },
+
+  // Notes Card
   notesCard: {
     padding: 20,
-    borderRadius: 16,
-    backgroundColor: '#FFF3E0',
-    marginBottom: 16,
+    borderRadius: 20,
+    marginBottom: 24,
   },
-  notesSectionTitle: {
-    color: '#E65100',
+  notesHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     marginBottom: 12,
   },
+  notesSectionTitle: {
+    color: '#E8EEF2',
+    fontWeight: '600',
+  },
   notesText: {
-    color: '#BF360C',
+    color: '#B0BEC5',
+    lineHeight: 20,
   },
 });
