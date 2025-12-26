@@ -63,7 +63,7 @@ export default function ProgramUploadScreen({ navigation }: ProgramUploadScreenP
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#4CAF50" />
+          <ActivityIndicator size="large" color="#13c8ec" />
           <Text variant="titleLarge" style={styles.loadingText}>
             Analyzing your program...
           </Text>
@@ -161,7 +161,8 @@ export default function ProgramUploadScreen({ navigation }: ProgramUploadScreenP
           <Button
             mode="outlined"
             onPress={() => navigation.goBack()}
-            style={styles.backButton}
+            textColor="#13c8ec"
+            style={[styles.backButton, styles.backButtonOutline]}
             contentStyle={styles.buttonContent}
           >
             Back
@@ -172,6 +173,8 @@ export default function ProgramUploadScreen({ navigation }: ProgramUploadScreenP
             disabled={!imageUri && !textInput}
             style={styles.continueButton}
             contentStyle={styles.buttonContent}
+            buttonColor="#13c8ec"
+            textColor="#0B0F12"
           >
             Analyze Program
           </Button>
@@ -184,7 +187,7 @@ export default function ProgramUploadScreen({ navigation }: ProgramUploadScreenP
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
+    backgroundColor: '#0F151A',
   },
   content: {
     flex: 1,
@@ -194,11 +197,11 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   title: {
-    color: '#212121',
+    color: '#FFFFFF',
     fontWeight: 'bold',
   },
   subtitle: {
-    color: '#757575',
+    color: '#B0BEC5',
     marginTop: 8,
   },
   optionsContainer: {
@@ -213,20 +216,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     padding: 16,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#263238',
     alignItems: 'center',
     borderWidth: 2,
     borderColor: 'transparent',
   },
   optionCardSelected: {
-    borderColor: '#4CAF50',
-    backgroundColor: '#E8F5E9',
+    borderColor: '#13c8ec',
+    backgroundColor: '#1B2A33',
   },
   optionIconContainer: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#F5F5F5',
+    backgroundColor: '#1B2A33',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 16,
@@ -238,17 +241,17 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   optionTitle: {
-    color: '#212121',
+    color: '#FFFFFF',
     fontWeight: '600',
   },
   optionDescription: {
-    color: '#757575',
+    color: '#B0BEC5',
     marginTop: 4,
   },
   previewContainer: {
     padding: 16,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#1B2A33',
     alignItems: 'center',
     marginBottom: 16,
   },
@@ -259,7 +262,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   textInput: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#1B2A33',
     marginBottom: 16,
   },
   buttonContainer: {
@@ -270,6 +273,9 @@ const styles = StyleSheet.create({
   backButton: {
     flex: 1,
     borderRadius: 12,
+  },
+  backButtonOutline: {
+    borderColor: '#13c8ec',
   },
   continueButton: {
     flex: 2,
@@ -285,12 +291,12 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   loadingText: {
-    color: '#212121',
+    color: '#FFFFFF',
     marginTop: 24,
     textAlign: 'center',
   },
   loadingSubtext: {
-    color: '#757575',
+    color: '#B0BEC5',
     marginTop: 8,
     textAlign: 'center',
   },

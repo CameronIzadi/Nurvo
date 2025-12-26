@@ -1,12 +1,16 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
-import { Text, Surface, Chip } from 'react-native-paper';
+import { Text, Chip } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useUser } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
 import { MEDICAL_CONDITIONS } from '../../config/constants';
 
 export default function MedicalConditionsEditScreen() {
   const { user } = useUser();
+  const { theme } = useTheme();
   const profile = user?.profile;
 
   const conditions = profile?.medical_conditions || [];
@@ -17,19 +21,33 @@ export default function MedicalConditionsEditScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={['bottom']}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Surface style={styles.section} elevation={1}>
-          <Text variant="titleMedium" style={styles.sectionTitle}>
-            Medical Conditions
-          </Text>
-          <Text variant="bodySmall" style={styles.sectionSubtitle}>
+        {/* Medical Conditions Section */}
+        <LinearGradient
+          colors={['#263238', '#2C3942']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.section}
+        >
+          <View style={styles.sectionHeader}>
+            <MaterialCommunityIcons name="medical-bag" size={22} color="#FF9800" />
+            <Text variant="titleLarge" style={styles.sectionTitle}>
+              Medical Conditions
+            </Text>
+          </View>
+          <Text variant="bodyMedium" style={styles.sectionSubtitle}>
             These conditions affect how we calculate your metabolism and weight projections.
           </Text>
           {conditions.length > 0 ? (
             <View style={styles.chipContainer}>
               {conditions.map((conditionId) => (
-                <Chip key={conditionId} style={styles.chip} textStyle={styles.chipText}>
+                <Chip
+                  key={conditionId}
+                  style={styles.conditionChip}
+                  textStyle={styles.conditionChipText}
+                  icon={() => <MaterialCommunityIcons name="heart-pulse" size={16} color="#FF9800" />}
+                >
                   {getConditionLabel(conditionId)}
                 </Chip>
               ))}
@@ -39,19 +57,43 @@ export default function MedicalConditionsEditScreen() {
               No medical conditions specified
             </Text>
           )}
-        </Surface>
+        </LinearGradient>
 
-        <Surface style={styles.disclaimerCard} elevation={1}>
-          <Text variant="bodySmall" style={styles.disclaimerText}>
+        {/* Disclaimer Card */}
+        <LinearGradient
+          colors={['#3E2723', '#4E342E']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.disclaimerCard}
+        >
+          <View style={styles.disclaimerHeader}>
+            <MaterialCommunityIcons name="shield-alert-outline" size={20} color="#FFAB91" />
+            <Text variant="labelMedium" style={styles.disclaimerBadge}>
+              DISCLAIMER
+            </Text>
+          </View>
+          <Text variant="bodyMedium" style={styles.disclaimerText}>
             This information is kept private and only used to improve the accuracy of your weight projections. We are not medical professionals and this app does not provide medical advice.
           </Text>
-        </Surface>
+        </LinearGradient>
 
-        <Surface style={styles.infoCard} elevation={1}>
-          <Text variant="bodySmall" style={styles.infoText}>
+        {/* Info Card */}
+        <LinearGradient
+          colors={['#1E3A5F', '#2A4A6F']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.infoCard}
+        >
+          <View style={styles.infoCardHeader}>
+            <MaterialCommunityIcons name="information-outline" size={20} color="#64B5F6" />
+            <Text variant="labelMedium" style={styles.infoCardBadge}>
+              INFO
+            </Text>
+          </View>
+          <Text variant="bodyMedium" style={styles.infoCardText}>
             To update your medical conditions, please contact support.
           </Text>
-        </Surface>
+        </LinearGradient>
       </ScrollView>
     </SafeAreaView>
   );
@@ -60,57 +102,94 @@ export default function MedicalConditionsEditScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
   },
   scrollContent: {
-    padding: 16,
+    padding: 20,
+    paddingBottom: 32,
   },
+
+  // Medical Conditions Section
   section: {
-    padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#FFFFFF',
-    marginBottom: 16,
+    padding: 24,
+    borderRadius: 20,
+    marginBottom: 24,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
   },
   sectionTitle: {
-    color: '#212121',
-    fontWeight: '600',
-    marginBottom: 4,
+    color: '#E8EEF2',
+    fontWeight: 'bold',
   },
   sectionSubtitle: {
-    color: '#757575',
-    marginBottom: 16,
+    color: '#90A4AE',
+    marginBottom: 20,
+    lineHeight: 20,
   },
+
+  // Chips
   chipContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 10,
   },
-  chip: {
-    backgroundColor: '#FFF3E0',
+  conditionChip: {
+    backgroundColor: 'rgba(255, 152, 0, 0.15)',
+    borderWidth: 1,
+    borderColor: '#FF9800',
   },
-  chipText: {
-    color: '#E65100',
+  conditionChipText: {
+    color: '#FFB74D',
+    fontWeight: '600',
   },
   emptyText: {
-    color: '#9E9E9E',
+    color: '#78909C',
     fontStyle: 'italic',
   },
+
+  // Disclaimer Card
   disclaimerCard: {
-    padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#FFF8E1',
-    marginBottom: 16,
+    padding: 20,
+    borderRadius: 20,
+    marginBottom: 24,
+  },
+  disclaimerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  disclaimerBadge: {
+    color: '#FFAB91',
+    fontWeight: '700',
+    letterSpacing: 0.5,
   },
   disclaimerText: {
-    color: '#F57C00',
+    color: '#FFCCBC',
+    lineHeight: 20,
   },
+
+  // Info Card
   infoCard: {
-    padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#E3F2FD',
+    padding: 20,
+    borderRadius: 20,
   },
-  infoText: {
-    color: '#1565C0',
-    textAlign: 'center',
+  infoCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  infoCardBadge: {
+    color: '#64B5F6',
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  infoCardText: {
+    color: '#90CAF9',
+    lineHeight: 20,
   },
 });

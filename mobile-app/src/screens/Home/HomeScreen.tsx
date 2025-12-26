@@ -2,7 +2,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { Text, Surface, Button, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -27,6 +27,7 @@ export default function HomeScreen() {
   const { user, refreshUsage } = useUser();
   const { theme, isDark } = useTheme();
   const isFree = user?.tier === 'free';
+  const navigation = useNavigation();
   const tabBarHeight = useBottomTabBarHeight();
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,7 +84,7 @@ export default function HomeScreen() {
     end.setDate(start.getDate() + 6);
     const formatDate = (d: Date) =>
       d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    return `Week of ${formatDate(start)}-${formatDate(end).split(' ')[1]}`;
+    return `${formatDate(start)}-${formatDate(end).split(' ')[1]}`;
   };
 
   if (loading) {
@@ -167,7 +168,7 @@ export default function HomeScreen() {
           <Text variant="headlineMedium" style={[styles.pageTitle, { color: theme.colors.onBackground }]}>
             Dashboard
           </Text>
-          <TouchableOpacity>
+          <TouchableOpacity onPress={() => navigation.navigate('Profile' as never)}>
             <MaterialCommunityIcons name="cog" size={24} color={theme.colors.onSurfaceVariant} />
           </TouchableOpacity>
         </View>
@@ -209,7 +210,7 @@ export default function HomeScreen() {
               TIMELINE
             </Text>
             <Text variant="bodySmall" style={styles.heroFooterValue}>
-              {getWeekDateRange()}
+              This week · {getWeekDateRange()}
             </Text>
           </View>
         </LinearGradient>
@@ -273,13 +274,19 @@ export default function HomeScreen() {
           >
             <View style={styles.tipAccent} />
             <View style={styles.tipHeader}>
-              <MaterialCommunityIcons name="lightbulb-outline" size={16} color="#13c8ec" />
+              <MaterialCommunityIcons
+                name={data.days_tracked > 0 ? 'lightbulb-outline' : 'lock-outline'}
+                size={16}
+                color="#13c8ec"
+              />
               <Text variant="labelSmall" style={styles.tipBadge}>
                 AI TIP
               </Text>
             </View>
             <Text variant="bodyMedium" style={styles.tipText}>
-              You're slightly under on protein. A greek yogurt snack would bridge the gap perfectly.
+              {data.days_tracked > 0
+                ? "You're slightly under on protein. A Greek yogurt snack would bridge the gap perfectly."
+                : 'Log meals for a day to unlock tips. We tailor insights once we have data.'}
             </Text>
           </LinearGradient>
         </View>
@@ -298,7 +305,7 @@ export default function HomeScreen() {
                 Unlock Advanced Trends
               </Text>
               <Text variant="bodySmall" style={{ color: '#B0BEC5' }}>
-                See 30-day projection with Pro
+                See in-depth projections and analysis with Pro
               </Text>
             </View>
             <Button

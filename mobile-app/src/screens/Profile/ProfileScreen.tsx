@@ -99,6 +99,7 @@ export default function ProfileScreen() {
             descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
             left={(props) => <List.Icon {...props} icon="chart-line" color={theme.colors.primary} />}
             right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+            onPress={() => navigation.navigate('WeightHistory')}
           />
           <Divider style={{ backgroundColor: theme.colors.outline }} />
           <List.Item
@@ -108,6 +109,7 @@ export default function ProfileScreen() {
             descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
             left={(props) => <List.Icon {...props} icon="history" color={theme.colors.primary} />}
             right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+            onPress={() => navigation.navigate('MealLog')}
           />
         </Surface>
 
@@ -181,6 +183,7 @@ export default function ProfileScreen() {
             titleStyle={{ color: theme.colors.onSurface }}
             left={(props) => <List.Icon {...props} icon="shield-account" color={theme.colors.primary} />}
             right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+            onPress={() => navigation.navigate('PrivacyPolicy')}
           />
           <Divider style={{ backgroundColor: theme.colors.outline }} />
           <List.Item
@@ -188,6 +191,7 @@ export default function ProfileScreen() {
             titleStyle={{ color: theme.colors.onSurface }}
             left={(props) => <List.Icon {...props} icon="file-document" color={theme.colors.primary} />}
             right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+            onPress={() => navigation.navigate('TermsOfService')}
           />
           <Divider style={{ backgroundColor: theme.colors.outline }} />
           <List.Item
@@ -195,6 +199,7 @@ export default function ProfileScreen() {
             titleStyle={{ color: theme.colors.onSurface }}
             left={(props) => <List.Icon {...props} icon="help-circle" color={theme.colors.primary} />}
             right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+            onPress={() => navigation.navigate('HelpSupport')}
           />
         </Surface>
 

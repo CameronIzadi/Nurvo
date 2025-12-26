@@ -172,6 +172,17 @@ export default function FoodTrackingScreen() {
     return (
       <View style={styles.previewContainer}>
         <Image source={{ uri: imageUri }} style={styles.previewImage} />
+        <View style={styles.previewTopBar}>
+          <IconButton
+            icon="close"
+            iconColor="#FFFFFF"
+            size={26}
+            onPress={handleRetake}
+            style={styles.topBarButton}
+          />
+          <Text style={styles.previewTitle}>Review</Text>
+          <View style={styles.previewTopBarSpacer} />
+        </View>
         <View style={styles.previewActions}>
           <TouchableOpacity
             style={[styles.previewButton, styles.retakeButton]}
@@ -411,18 +422,43 @@ const styles = StyleSheet.create({
   previewContainer: {
     flex: 1,
     backgroundColor: '#000000',
+    position: 'relative',
   },
   previewImage: {
-    width: '100%',
-    height: '70%',
+    ...StyleSheet.absoluteFillObject,
     resizeMode: 'cover',
   },
+  previewTopBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingTop: 50,
+    paddingHorizontal: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  previewTitle: {
+    flex: 1,
+    textAlign: 'center',
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  previewTopBarSpacer: {
+    width: 44,
+  },
   previewActions: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: 12,
     paddingHorizontal: 24,
     paddingVertical: 24,
+    backgroundColor: 'rgba(0,0,0,0.35)',
   },
   previewButton: {
     flex: 1,
