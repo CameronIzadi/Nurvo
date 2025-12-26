@@ -1,7 +1,9 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useUser } from '../context/UserContext';
-import { ActivityIndicator, View } from 'react-native';
+
+// Launch Screen
+import LaunchScreen from '../screens/LaunchScreen';
 
 // Auth Screens
 import LoginScreen from '../screens/Auth/LoginScreen';
@@ -26,11 +28,7 @@ export default function RootNavigator() {
   const { user, isLoading, isAuthenticated } = useUser();
 
   if (isLoading) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color="#4CAF50" />
-      </View>
-    );
+    return <LaunchScreen />;
   }
 
   return (

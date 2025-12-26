@@ -1,33 +1,36 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { Text, Button, Surface } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
 import { useUser, Goal } from '../../context/UserContext';
+import StepIndicator from '../../components/StepIndicator';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { IconButton } from 'react-native-paper';
 
 type GoalSelectionScreenProps = {
   navigation: NativeStackNavigationProp<OnboardingStackParamList, 'GoalSelection'>;
 };
 
-const goals: { id: Goal; title: string; description: string; emoji: string }[] = [
+const goals: { id: Goal; title: string; description: string; icon: string }[] = [
   {
     id: 'lose_weight',
     title: 'Lose Weight',
-    description: 'Burn fat and reduce body weight through calorie deficit',
-    emoji: '📉',
+    description: 'Burn fat and get lean with a caloric deficit.',
+    icon: 'run',
   },
   {
     id: 'gain_weight',
-    title: 'Gain Weight',
-    description: 'Build muscle and increase body mass with calorie surplus',
-    emoji: '📈',
+    title: 'Gain Muscle',
+    description: 'Build mass and strength with a protein-rich surplus.',
+    icon: 'dumbbell',
   },
   {
     id: 'maintain',
     title: 'Maintain Weight',
-    description: 'Keep your current weight while eating healthier',
-    emoji: '⚖️',
+    description: 'Optimize health and energy without changing size.',
+    icon: 'yoga',
   },
 ];
 
@@ -39,11 +42,10 @@ export default function GoalSelectionScreen({ navigation }: GoalSelectionScreenP
     if (!selectedGoal) return;
 
     if (selectedGoal === 'maintain') {
-      // Skip intensity selection for maintain - no weight change needed
       await updateProfile({
         goal: selectedGoal,
-        intensity: 'medium', // Default intensity for plan strictness
-        target_weight_change_per_week: 0, // No weight change for maintain
+        intensity: 'medium',
+        target_weight_change_per_week: 0,
       });
       navigation.navigate('PersonalInfo');
     } else {
@@ -54,14 +56,26 @@ export default function GoalSelectionScreen({ navigation }: GoalSelectionScreenP
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
+      <View style={styles.topBar}>
+        <IconButton
+          icon="arrow-left"
+          size={24}
+          onPress={() => navigation.goBack()}
+          iconColor="#212121"
+        />
+      </View>
+      <ScrollView contentContainerStyle={styles.content}>
+        <StepIndicator currentStep={1} totalSteps={6} />
+
         <View style={styles.header}>
-          <Text variant="bodyMedium" style={styles.stepIndicator}>Step 1 of 6</Text>
-          <Text variant="headlineMedium" style={styles.title}>
-            What's your goal?
+          <Text variant="bodyMedium" style={styles.stepText}>
+            Step 1 of 6
+          </Text>
+          <Text variant="headlineLarge" style={styles.title}>
+            What is your{'\n'}primary goal?
           </Text>
           <Text variant="bodyLarge" style={styles.subtitle}>
-            This helps us create the right program for you
+            We will calibrate your AI nutrition plan based on this choice.
           </Text>
         </View>
 
@@ -70,16 +84,15 @@ export default function GoalSelectionScreen({ navigation }: GoalSelectionScreenP
             <TouchableOpacity
               key={goal.id}
               onPress={() => setSelectedGoal(goal.id)}
-              activeOpacity={0.7}
+              activeOpacity={0.8}
             >
               <Surface
                 style={[
                   styles.optionCard,
                   selectedGoal === goal.id && styles.optionCardSelected,
                 ]}
-                elevation={selectedGoal === goal.id ? 3 : 1}
+                elevation={selectedGoal === goal.id ? 4 : 0}
               >
-                <Text style={styles.optionEmoji}>{goal.emoji}</Text>
                 <View style={styles.optionTextContainer}>
                   <Text
                     variant="titleLarge"
@@ -90,27 +103,40 @@ export default function GoalSelectionScreen({ navigation }: GoalSelectionScreenP
                   >
                     {goal.title}
                   </Text>
-                  <Text variant="bodyMedium" style={styles.optionDescription}>
+                  <Text
+                    variant="bodyMedium"
+                    style={[
+                      styles.optionDescription,
+                      selectedGoal === goal.id && styles.optionDescriptionSelected,
+                    ]}
+                  >
                     {goal.description}
                   </Text>
+                </View>
+                <View style={styles.iconContainer}>
+                  <MaterialCommunityIcons
+                    name={goal.icon as any}
+                    size={48}
+                    color={selectedGoal === goal.id ? '#212121' : '#FFFFFF'}
+                  />
                 </View>
               </Surface>
             </TouchableOpacity>
           ))}
         </View>
 
-        <View style={styles.buttonContainer}>
-          <Button
-            mode="contained"
-            onPress={handleContinue}
-            disabled={!selectedGoal}
-            style={styles.button}
-            contentStyle={styles.buttonContent}
-          >
-            Continue
-          </Button>
-        </View>
-      </View>
+        <Button
+          mode="contained"
+          onPress={handleContinue}
+          disabled={!selectedGoal}
+          style={styles.continueButton}
+          contentStyle={styles.buttonContent}
+          icon="arrow-right"
+          contentStyle={{ flexDirection: 'row-reverse' }}
+        >
+          Continue
+        </Button>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -120,14 +146,20 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FAFAFA',
   },
+  topBar: {
+    paddingHorizontal: 8,
+    paddingTop: 8,
+  },
   content: {
-    flex: 1,
+    flexGrow: 1,
     padding: 24,
+    paddingTop: 8,
   },
   header: {
     marginBottom: 32,
+    marginTop: 16,
   },
-  stepIndicator: {
+  stepText: {
     color: '#4CAF50',
     fontWeight: '600',
     marginBottom: 8,
@@ -135,54 +167,65 @@ const styles = StyleSheet.create({
   title: {
     color: '#212121',
     fontWeight: 'bold',
+    marginBottom: 12,
+    lineHeight: 36,
   },
   subtitle: {
     color: '#757575',
-    marginTop: 8,
+    lineHeight: 24,
   },
   optionsContainer: {
     flex: 1,
-    justifyContent: 'center',
     gap: 16,
+    marginBottom: 24,
   },
   optionCard: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     padding: 20,
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#37474F',
     borderWidth: 2,
     borderColor: 'transparent',
   },
   optionCardSelected: {
-    borderColor: '#4CAF50',
-    backgroundColor: '#E8F5E9',
-  },
-  optionEmoji: {
-    fontSize: 40,
-    marginRight: 16,
+    borderColor: '#FFFFFF',
+    backgroundColor: '#FFFFFF',
   },
   optionTextContainer: {
     flex: 1,
+    marginRight: 16,
   },
   optionTitle: {
-    color: '#212121',
+    color: '#FFFFFF',
     fontWeight: '600',
+    marginBottom: 4,
   },
   optionTitleSelected: {
-    color: '#4CAF50',
+    color: '#212121',
   },
   optionDescription: {
+    color: '#CFD8DC',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  optionDescriptionSelected: {
     color: '#757575',
-    marginTop: 4,
   },
-  buttonContainer: {
-    marginTop: 24,
-  },
-  button: {
+  iconContainer: {
+    width: 72,
+    height: 72,
     borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  continueButton: {
+    borderRadius: 12,
+    backgroundColor: '#13c8ec',
   },
   buttonContent: {
-    paddingVertical: 8,
+    paddingVertical: 12,
   },
 });

@@ -1,9 +1,11 @@
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
-import { Text, Button, Surface } from 'react-native-paper';
+import { Text, Button, Surface, IconButton } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
+import StepIndicator from '../../components/StepIndicator';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 type ProgramOptionScreenProps = {
   navigation: NativeStackNavigationProp<OnboardingStackParamList, 'ProgramOption'>;
@@ -12,7 +14,16 @@ type ProgramOptionScreenProps = {
 export default function ProgramOptionScreen({ navigation }: ProgramOptionScreenProps) {
   return (
     <SafeAreaView style={styles.container}>
+      <View style={styles.topBar}>
+        <IconButton
+          icon="arrow-left"
+          size={24}
+          onPress={() => navigation.goBack()}
+          iconColor="#212121"
+        />
+      </View>
       <View style={styles.content}>
+        <StepIndicator currentStep={6} totalSteps={6} />
         <View style={styles.header}>
           <Text variant="bodyMedium" style={styles.stepIndicator}>Step 6 of 6</Text>
           <Text variant="headlineMedium" style={styles.title}>
@@ -28,12 +39,12 @@ export default function ProgramOptionScreen({ navigation }: ProgramOptionScreenP
             onPress={() => navigation.navigate('ProgramGeneration')}
             activeOpacity={0.7}
           >
-            <Surface style={styles.optionCard} elevation={2}>
-              <Text style={styles.optionEmoji}>🤖</Text>
-              <Text variant="titleLarge" style={styles.optionTitle}>
+            <Surface style={[styles.optionCard, styles.optionCardPrimary]} elevation={2}>
+              <MaterialCommunityIcons name="brain" size={56} color="#4CAF50" />
+              <Text variant="titleLarge" style={[styles.optionTitle, styles.optionTitlePrimary]}>
                 Create My Program
               </Text>
-              <Text variant="bodyMedium" style={styles.optionDescription}>
+              <Text variant="bodyMedium" style={[styles.optionDescription, styles.optionDescriptionPrimary]}>
                 Let our AI create a personalized diet and exercise plan based on your goals
               </Text>
               <View style={styles.recommendedBadge}>
@@ -47,7 +58,7 @@ export default function ProgramOptionScreen({ navigation }: ProgramOptionScreenP
             activeOpacity={0.7}
           >
             <Surface style={styles.optionCard} elevation={2}>
-              <Text style={styles.optionEmoji}>📄</Text>
+              <MaterialCommunityIcons name="file-upload" size={56} color="#FFFFFF" />
               <Text variant="titleLarge" style={styles.optionTitle}>
                 Upload My Program
               </Text>
@@ -57,15 +68,6 @@ export default function ProgramOptionScreen({ navigation }: ProgramOptionScreenP
             </Surface>
           </TouchableOpacity>
         </View>
-
-        <Button
-          mode="outlined"
-          onPress={() => navigation.goBack()}
-          style={styles.backButton}
-          contentStyle={styles.buttonContent}
-        >
-          Back
-        </Button>
       </View>
     </SafeAreaView>
   );
@@ -76,9 +78,14 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FAFAFA',
   },
+  topBar: {
+    paddingHorizontal: 8,
+    paddingTop: 8,
+  },
   content: {
     flex: 1,
     padding: 24,
+    paddingTop: 8,
   },
   header: {
     marginBottom: 32,
@@ -104,22 +111,33 @@ const styles = StyleSheet.create({
   optionCard: {
     padding: 24,
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#37474F',
     alignItems: 'center',
+  },
+  optionCardPrimary: {
+    backgroundColor: '#E8F5E9',
+    borderWidth: 2,
+    borderColor: '#4CAF50',
   },
   optionEmoji: {
     fontSize: 48,
     marginBottom: 16,
   },
   optionTitle: {
-    color: '#212121',
+    color: '#FFFFFF',
     fontWeight: '600',
     textAlign: 'center',
   },
+  optionTitlePrimary: {
+    color: '#212121',
+  },
   optionDescription: {
-    color: '#757575',
+    color: '#E0E0E0',
     textAlign: 'center',
     marginTop: 8,
+  },
+  optionDescriptionPrimary: {
+    color: '#757575',
   },
   recommendedBadge: {
     backgroundColor: '#E8F5E9',
@@ -132,12 +150,5 @@ const styles = StyleSheet.create({
     color: '#4CAF50',
     fontWeight: '600',
     fontSize: 12,
-  },
-  backButton: {
-    borderRadius: 12,
-    marginTop: 24,
-  },
-  buttonContent: {
-    paddingVertical: 8,
   },
 });
