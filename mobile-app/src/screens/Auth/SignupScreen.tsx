@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
-import { Text, TextInput, Button, Surface, Checkbox } from 'react-native-paper';
+import { Text, TextInput, Button, Checkbox } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useUser } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
 import { RootStackParamList } from '../../navigation/RootNavigator';
 
 type SignupScreenProps = {
@@ -12,6 +15,7 @@ type SignupScreenProps = {
 
 export default function SignupScreen({ navigation }: SignupScreenProps) {
   const { signup, isLoading } = useUser();
+  const { theme, isDark } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -48,8 +52,11 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
     }
   };
 
+  const heroGradient = isDark ? ['#1f3a3f', '#101f22'] : ['#dff7fb', '#f6f8f8'];
+  const cardGradient = isDark ? ['#263238', '#1b2e33'] : ['#ffffff', '#f1f7f8'];
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -58,17 +65,32 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.headerContainer}>
-            <Text variant="displaySmall" style={styles.title}>
-              Ophem
+          <LinearGradient colors={heroGradient} style={styles.heroCard}>
+            <View style={styles.brandRow}>
+              <View style={[styles.brandBadge, { backgroundColor: theme.colors.primary }]}>
+                <MaterialCommunityIcons
+                  name="star-four-points"
+                  size={18}
+                  color={isDark ? '#101f22' : '#000000'}
+                />
+              </View>
+              <Text variant="titleLarge" style={[styles.brandText, { color: theme.colors.onBackground }]}>
+                Ophem
+              </Text>
+            </View>
+            <Text variant="headlineLarge" style={[styles.heroTitle, { color: theme.colors.onBackground }]}>
+              Start fresh
             </Text>
-            <Text variant="bodyLarge" style={styles.subtitle}>
-              Start your fitness journey today
+            <Text variant="bodyMedium" style={[styles.heroSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+              Build a plan that fits your life in minutes.
             </Text>
-          </View>
+          </LinearGradient>
 
-          <Surface style={styles.formContainer} elevation={2}>
-            <Text variant="headlineSmall" style={styles.formTitle}>
+          <LinearGradient
+            colors={cardGradient}
+            style={[styles.formContainer, { borderColor: theme.colors.outline }]}
+          >
+            <Text variant="titleLarge" style={[styles.formTitle, { color: theme.colors.onSurface }]}>
               Create Account
             </Text>
 
@@ -81,6 +103,10 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
               autoCapitalize="none"
               autoComplete="email"
               style={styles.input}
+              outlineColor={theme.colors.outline}
+              activeOutlineColor={theme.colors.primary}
+              textColor={theme.colors.onSurface}
+              theme={{ colors: { background: theme.colors.surface } }}
             />
 
             <TextInput
@@ -91,6 +117,10 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
               secureTextEntry={!showPassword}
               autoCapitalize="none"
               style={styles.input}
+              outlineColor={theme.colors.outline}
+              activeOutlineColor={theme.colors.primary}
+              textColor={theme.colors.onSurface}
+              theme={{ colors: { background: theme.colors.surface } }}
               right={
                 <TextInput.Icon
                   icon={showPassword ? 'eye-off' : 'eye'}
@@ -107,22 +137,32 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
               secureTextEntry={!showPassword}
               autoCapitalize="none"
               style={styles.input}
+              outlineColor={theme.colors.outline}
+              activeOutlineColor={theme.colors.primary}
+              textColor={theme.colors.onSurface}
+              theme={{ colors: { background: theme.colors.surface } }}
             />
 
             <View style={styles.termsContainer}>
-              <View style={[
-                styles.checkboxWrapper,
-                acceptedTerms && styles.checkboxWrapperChecked
-              ]}>
+              <View
+                style={[
+                  styles.checkboxWrapper,
+                  { borderColor: theme.colors.outline, backgroundColor: theme.colors.surfaceVariant },
+                  acceptedTerms && {
+                    borderColor: theme.colors.primary,
+                    backgroundColor: isDark ? theme.colors.surfaceVariant : '#E8F5E9',
+                  },
+                ]}
+              >
                 <Checkbox
                   status={acceptedTerms ? 'checked' : 'unchecked'}
                   onPress={() => setAcceptedTerms(!acceptedTerms)}
-                  color="#4CAF50"
+                  color={theme.colors.primary}
                 />
               </View>
               <Text
                 variant="bodySmall"
-                style={styles.termsText}
+                style={[styles.termsText, { color: theme.colors.onSurfaceVariant }]}
                 onPress={() => setAcceptedTerms(!acceptedTerms)}
               >
                 I agree to the Terms of Service and Privacy Policy
@@ -130,7 +170,7 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
             </View>
 
             {error ? (
-              <Text style={styles.errorText}>{error}</Text>
+              <Text style={[styles.errorText, { color: theme.colors.error }]}>{error}</Text>
             ) : null}
 
             <Button
@@ -140,21 +180,26 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
               disabled={isLoading}
               style={styles.signupButton}
               contentStyle={styles.buttonContent}
+              buttonColor={theme.colors.primary}
+              textColor={theme.colors.onPrimary}
             >
               Sign Up
             </Button>
 
-            <Text variant="bodySmall" style={styles.trialText}>
+            <Text variant="bodySmall" style={[styles.trialText, { color: theme.colors.onSurfaceVariant }]}>
               Start with a 7-day free trial. No credit card required.
             </Text>
-          </Surface>
+          </LinearGradient>
 
           <View style={styles.loginContainer}>
-            <Text variant="bodyMedium">Already have an account?</Text>
+            <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+              Already have an account?
+            </Text>
             <Button
               mode="text"
               onPress={() => navigation.navigate('Login')}
               compact
+              textColor={theme.colors.primary}
             >
               Log In
             </Button>
@@ -168,7 +213,6 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
   },
   keyboardView: {
     flex: 1,
@@ -178,27 +222,42 @@ const styles = StyleSheet.create({
     padding: 24,
     justifyContent: 'center',
   },
-  headerContainer: {
+  heroCard: {
+    borderRadius: 24,
+    padding: 24,
+    marginBottom: 20,
+  },
+  brandRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 32,
+    gap: 12,
   },
-  title: {
-    color: '#4CAF50',
-    fontWeight: 'bold',
+  brandBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  subtitle: {
-    color: '#757575',
+  brandText: {
+    fontWeight: '700',
+  },
+  heroTitle: {
+    marginTop: 20,
+    fontWeight: '700',
+  },
+  heroSubtitle: {
     marginTop: 8,
   },
   formContainer: {
     padding: 24,
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
   },
   formTitle: {
-    textAlign: 'center',
+    textAlign: 'left',
     marginBottom: 24,
-    color: '#212121',
+    fontWeight: '600',
   },
   input: {
     marginBottom: 16,
@@ -210,34 +269,25 @@ const styles = StyleSheet.create({
   },
   checkboxWrapper: {
     borderWidth: 2,
-    borderColor: '#BDBDBD',
     borderRadius: 4,
-    backgroundColor: '#FAFAFA',
-  },
-  checkboxWrapperChecked: {
-    borderColor: '#4CAF50',
-    backgroundColor: '#E8F5E9',
   },
   termsText: {
     flex: 1,
-    color: '#757575',
     marginLeft: 8,
   },
   errorText: {
-    color: '#F44336',
-    textAlign: 'center',
+    textAlign: 'left',
     marginBottom: 16,
   },
   signupButton: {
     marginTop: 8,
-    borderRadius: 8,
+    borderRadius: 12,
   },
   buttonContent: {
     paddingVertical: 8,
   },
   trialText: {
     textAlign: 'center',
-    color: '#757575',
     marginTop: 16,
   },
   loginContainer: {

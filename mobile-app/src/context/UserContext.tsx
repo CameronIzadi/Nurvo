@@ -40,6 +40,7 @@ export interface UsageStats {
   photos_today: number;
   chat_today: number;
   program_tweaks_used: number;
+  foody_finds_used: number;
 }
 
 interface UserContextType {
@@ -65,6 +66,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     photos_today: 0,
     chat_today: 0,
     program_tweaks_used: 0,
+    foody_finds_used: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
   const minLaunchDurationMs = 3000;
@@ -117,40 +119,6 @@ export function UserProvider({ children }: { children: ReactNode }) {
   const login = async (email: string, password: string) => {
     setIsLoading(true);
     try {
-      // DEV ONLY: Test accounts for development testing
-      // Remove these before production release
-      if (__DEV__ && (email === 'testpro' || email === 'testfree')) {
-        const isPro = email === 'testpro';
-        const devUser = {
-          id: `test-${isPro ? 'pro' : 'free'}-user`,
-          email: `${email}@test.com`,
-          tier: isPro ? 'pro' : 'free',
-          subscription_status: isPro ? 'active' : null,
-          trial_ends_at: null,
-          profile: {
-            height_cm: 175,
-            weight_kg: 75,
-            age: 30,
-            gender: 'male',
-            goal: 'lose_weight',
-            intensity: 'medium',
-            target_weight_change_per_week: 0.5,
-            allergies: [],
-            food_dislikes: [],
-            dietary_preference: 'none',
-            medical_conditions: [],
-            metabolic_adjustment_factor: 1.0,
-          },
-          has_completed_onboarding: true,
-        } as User;
-        setUser(devUser);
-        await SecureStore.setItemAsync('auth_token', 'dev-test-token');
-        loginRevenueCat(devUser.id).catch((error) => {
-          console.warn('RevenueCat login error:', error);
-        });
-        return;
-      }
-
       const response = await api.login(email, password);
 
       if (response.success && response.token && response.user) {
@@ -223,6 +191,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
         photos_today: 0,
         chat_today: 0,
         program_tweaks_used: 0,
+        foody_finds_used: 0,
       });
     } catch (error) {
       console.error('Logout error:', error);
@@ -269,7 +238,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     try {
       const response = await api.getUsage();
       if (response.success && response.usage) {
-        setUsage(response.usage);
+        setUsage((prev) => ({ ...prev, ...response.usage }));
       }
     } catch (error) {
       const status = (error as any)?.response?.status;

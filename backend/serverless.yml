@@ -16,6 +16,7 @@ provider:
     DB_USER: ${env:DB_USER}
     DB_PASSWORD: ${env:DB_PASSWORD}
     GEMINI_API_KEY: ${env:GEMINI_API_KEY}
+    GOOGLE_PLACES_API_KEY: ${env:GOOGLE_PLACES_API_KEY}
     JWT_SECRET: ${env:JWT_SECRET}
     S3_BUCKET: ophem-food-photos-${self:provider.stage}
     REVENUECAT_WEBHOOK_SECRET: ${env:REVENUECAT_WEBHOOK_SECRET}
@@ -210,6 +211,45 @@ functions:
           method: get
           cors: true
 
+  getNearbyRestaurants:
+    handler: functions/foodyFinds/getNearbyRestaurants.handler
+    # NO VPC - needs internet for Google Places API
+    events:
+      - http:
+          path: /foody-finds/nearby
+          method: get
+          cors: true
+
+  analyzeFoodyFinds:
+    handler: functions/foodyFinds/analyzeFoodyFinds.handler
+    timeout: 30
+    # NO VPC - needs internet for Gemini + Google Places API
+    events:
+      - http:
+          path: /foody-finds/analyze
+          method: post
+          cors: true
+
+  restaurantRecommendations:
+    handler: functions/foodyFinds/restaurantRecommendations.handler
+    timeout: 30
+    # NO VPC - needs internet for Gemini API
+    events:
+      - http:
+          path: /foody-finds/restaurant-recommendations
+          method: post
+          cors: true
+
+  foodyFindsPhoto:
+    handler: functions/foodyFinds/getPhoto.handler
+    timeout: 20
+    # NO VPC - needs internet for Google Places API
+    events:
+      - http:
+          path: /foody-finds/photo
+          method: get
+          cors: true
+
   # Dashboard
   getDashboard:
     handler: functions/dashboard/getDashboard.handler
@@ -317,6 +357,17 @@ functions:
   # Helper: Get user context (tier, profile, program, chat history)
   getUserContext:
     handler: functions/helpers/getUserContext.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    # No HTTP events - invoked by Lambda only
+
+  # Helper: Get Foody Finds context (profile + program + remaining macros)
+  getFoodyFindsContext:
+    handler: functions/helpers/getFoodyFindsContext.handler
     vpc:
       securityGroupIds:
         - sg-01d770c2ef637021d

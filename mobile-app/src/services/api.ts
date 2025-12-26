@@ -115,6 +115,63 @@ class ApiService {
     return response.data;
   }
 
+  // ============ FOODY FINDS ============
+
+  async getFoodyFindsNearby(latitude: number, longitude: number, radius = 5000) {
+    const response = await this.client.get('/foody-finds/nearby', {
+      params: { latitude, longitude, radius },
+    });
+    return response.data;
+  }
+
+  async analyzeFoodyFindsRestaurants(
+    latitude: number,
+    longitude: number,
+    options?: { mealWindow?: string; radiusMeters?: number; serviceStyle?: string }
+  ) {
+    const timezoneOffsetMinutes = new Date().getTimezoneOffset();
+    // Calls backend which uses Gemini Flash to:
+    // 1. Fetch nearby restaurants from Google Places
+    // 2. Get user's remaining macros, allergies, conditions
+    // 3. Use Gemini to analyze and score each restaurant
+    // 4. Return recommendations with match scores and suggested menu items
+    const response = await this.client.post('/foody-finds/analyze', {
+      latitude,
+      longitude,
+      radius: options?.radiusMeters,
+      meal_window: options?.mealWindow,
+      service_style: options?.serviceStyle,
+      timezone_offset_minutes: timezoneOffsetMinutes,
+    });
+    return response.data;
+  }
+
+  async getRestaurantRecommendations(
+    restaurantId: string,
+    restaurantName: string,
+    options?: { mealWindow?: string }
+  ) {
+    const timezoneOffsetMinutes = new Date().getTimezoneOffset();
+    // Calls backend which uses Gemini Flash to:
+    // 1. Analyze specific restaurant's menu
+    // 2. Consider user's remaining macros, allergies, conditions
+    // 3. Return personalized menu recommendations with nutritional info
+    const response = await this.client.post('/foody-finds/restaurant-recommendations', {
+      restaurant_id: restaurantId,
+      restaurant_name: restaurantName,
+      meal_window: options?.mealWindow,
+      timezone_offset_minutes: timezoneOffsetMinutes,
+    });
+    return response.data;
+  }
+
+  async getFoodyFindsPhoto(photoReference: string, maxWidth = 600) {
+    const response = await this.client.get('/foody-finds/photo', {
+      params: { photo_reference: photoReference, max_width: maxWidth },
+    });
+    return response.data;
+  }
+
   // ============ DASHBOARD ============
 
   async getDashboard() {

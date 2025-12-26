@@ -55,6 +55,7 @@ exports.handler = async (event) => {
     const photosUsed = stats[photosKey]?.used || 0;
     const chatUsed = stats.chat_per_day?.used || 0;
     const programTweaksUsed = stats.program_tweaks?.used || 0;
+    const foodyFindsUsed = stats.foody_finds_per_month?.used || 0;
 
     return {
       statusCode: 200,
@@ -66,6 +67,7 @@ exports.handler = async (event) => {
           photos_today: tier === 'pro' ? photosUsed : 0,
           chat_today: chatUsed,
           program_tweaks_used: programTweaksUsed,
+          foody_finds_used: foodyFindsUsed,
         },
       }),
     };

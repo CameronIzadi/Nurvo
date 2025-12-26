@@ -34,6 +34,7 @@ exports.handler = async (event) => {
       notes,
       image_url,
       image_uri,
+      meal_type,
       logged_at,
     } = body;
 
@@ -51,8 +52,8 @@ exports.handler = async (event) => {
       `INSERT INTO meals (
         user_id, food_name, calories, protein_g, carbs_g, fat_g,
         saturated_fat_g, fiber_g, sodium_mg, portion_size, confidence,
-        notes, image_url, logged_at, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
+        notes, image_url, meal_type, logged_at, created_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW())
       RETURNING id`,
       [
         userId,
@@ -68,6 +69,7 @@ exports.handler = async (event) => {
         confidence || null,
         notes || null,
         image_url || image_uri || null,
+        meal_type || null,
         logged_at ? new Date(logged_at) : new Date(),
       ]
     );

@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
-import { Text, TextInput, Button, Surface } from 'react-native-paper';
+import { Text, TextInput, Button } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useUser } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
 import { RootStackParamList } from '../../navigation/RootNavigator';
 
 type LoginScreenProps = {
@@ -12,6 +15,7 @@ type LoginScreenProps = {
 
 export default function LoginScreen({ navigation }: LoginScreenProps) {
   const { login, isLoading } = useUser();
+  const { theme, isDark } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -31,8 +35,11 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
     }
   };
 
+  const heroGradient = isDark ? ['#1f3a3f', '#101f22'] : ['#dff7fb', '#f6f8f8'];
+  const cardGradient = isDark ? ['#263238', '#1b2e33'] : ['#ffffff', '#f1f7f8'];
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -41,18 +48,33 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.headerContainer}>
-            <Text variant="displaySmall" style={styles.title}>
-              Ophem
+          <LinearGradient colors={heroGradient} style={styles.heroCard}>
+            <View style={styles.brandRow}>
+              <View style={[styles.brandBadge, { backgroundColor: theme.colors.primary }]}>
+                <MaterialCommunityIcons
+                  name="star-four-points"
+                  size={18}
+                  color={isDark ? '#101f22' : '#000000'}
+                />
+              </View>
+              <Text variant="titleLarge" style={[styles.brandText, { color: theme.colors.onBackground }]}>
+                Ophem
+              </Text>
+            </View>
+            <Text variant="headlineLarge" style={[styles.heroTitle, { color: theme.colors.onBackground }]}>
+              Welcome back
             </Text>
-            <Text variant="bodyLarge" style={styles.subtitle}>
-              Your AI-powered fitness companion
+            <Text variant="bodyMedium" style={[styles.heroSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+              Log in to keep your nutrition on track.
             </Text>
-          </View>
+          </LinearGradient>
 
-          <Surface style={styles.formContainer} elevation={2}>
-            <Text variant="headlineSmall" style={styles.formTitle}>
-              Welcome Back
+          <LinearGradient
+            colors={cardGradient}
+            style={[styles.formContainer, { borderColor: theme.colors.outline }]}
+          >
+            <Text variant="titleLarge" style={[styles.formTitle, { color: theme.colors.onSurface }]}>
+              Log In
             </Text>
 
             <TextInput
@@ -64,6 +86,10 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
               autoCapitalize="none"
               autoComplete="email"
               style={styles.input}
+              outlineColor={theme.colors.outline}
+              activeOutlineColor={theme.colors.primary}
+              textColor={theme.colors.onSurface}
+              theme={{ colors: { background: theme.colors.surface } }}
             />
 
             <TextInput
@@ -74,6 +100,10 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
               secureTextEntry={!showPassword}
               autoCapitalize="none"
               style={styles.input}
+              outlineColor={theme.colors.outline}
+              activeOutlineColor={theme.colors.primary}
+              textColor={theme.colors.onSurface}
+              theme={{ colors: { background: theme.colors.surface } }}
               right={
                 <TextInput.Icon
                   icon={showPassword ? 'eye-off' : 'eye'}
@@ -83,7 +113,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
             />
 
             {error ? (
-              <Text style={styles.errorText}>{error}</Text>
+              <Text style={[styles.errorText, { color: theme.colors.error }]}>{error}</Text>
             ) : null}
 
             <Button
@@ -93,6 +123,8 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
               disabled={isLoading}
               style={styles.loginButton}
               contentStyle={styles.buttonContent}
+              buttonColor={theme.colors.primary}
+              textColor={theme.colors.onPrimary}
             >
               Log In
             </Button>
@@ -101,17 +133,21 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
               mode="text"
               onPress={() => {/* TODO: Forgot password */}}
               style={styles.forgotButton}
+              textColor={theme.colors.primary}
             >
               Forgot Password?
             </Button>
-          </Surface>
+          </LinearGradient>
 
           <View style={styles.signupContainer}>
-            <Text variant="bodyMedium">Don't have an account?</Text>
+            <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+              Don't have an account?
+            </Text>
             <Button
               mode="text"
               onPress={() => navigation.navigate('Signup')}
               compact
+              textColor={theme.colors.primary}
             >
               Sign Up
             </Button>
@@ -125,7 +161,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
   },
   keyboardView: {
     flex: 1,
@@ -135,39 +170,53 @@ const styles = StyleSheet.create({
     padding: 24,
     justifyContent: 'center',
   },
-  headerContainer: {
+  heroCard: {
+    borderRadius: 24,
+    padding: 24,
+    marginBottom: 20,
+  },
+  brandRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 32,
+    gap: 12,
   },
-  title: {
-    color: '#4CAF50',
-    fontWeight: 'bold',
+  brandBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  subtitle: {
-    color: '#757575',
+  brandText: {
+    fontWeight: '700',
+  },
+  heroTitle: {
+    marginTop: 20,
+    fontWeight: '700',
+  },
+  heroSubtitle: {
     marginTop: 8,
   },
   formContainer: {
     padding: 24,
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
   },
   formTitle: {
-    textAlign: 'center',
+    textAlign: 'left',
     marginBottom: 24,
-    color: '#212121',
+    fontWeight: '600',
   },
   input: {
     marginBottom: 16,
   },
   errorText: {
-    color: '#F44336',
-    textAlign: 'center',
+    textAlign: 'left',
     marginBottom: 16,
   },
   loginButton: {
     marginTop: 8,
-    borderRadius: 8,
+    borderRadius: 12,
   },
   buttonContent: {
     paddingVertical: 8,

@@ -9,12 +9,14 @@ const RATE_LIMITS = {
     chat_per_day: 10,
     program_creates: 1,
     program_tweaks: 1,
+    foody_finds_per_month: 0,
   },
   pro: {
     photos_per_day: 5,
-    chat_per_day: 100,
+    chat_per_day: 50,
     program_creates: Infinity,
     program_tweaks: Infinity,
+    foody_finds_per_month: 15,
   },
 };
 
@@ -24,6 +26,7 @@ const PERIODS = {
   chat_per_day: 24 * 60 * 60 * 1000,         // 1 day
   program_creates: Infinity,                  // Never resets
   program_tweaks: Infinity,                   // Never resets (free tier)
+  foody_finds_per_month: 30 * 24 * 60 * 60 * 1000, // 30 days
 };
 
 /**
@@ -45,6 +48,8 @@ async function checkRateLimit(userId, feature, tier) {
     featureKey = 'photos_per_week';
   } else if (feature === 'chat') {
     featureKey = 'chat_per_day';
+  } else if (feature === 'foody_finds') {
+    featureKey = 'foody_finds_per_month';
   }
 
   const limit = RATE_LIMITS[tierKey][featureKey];
@@ -96,6 +101,8 @@ async function incrementUsage(userId, feature, tier) {
     featureKey = 'photos_per_week';
   } else if (feature === 'chat') {
     featureKey = 'chat_per_day';
+  } else if (feature === 'foody_finds') {
+    featureKey = 'foody_finds_per_month';
   }
 
   const period = PERIODS[featureKey];
