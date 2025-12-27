@@ -65,17 +65,17 @@ export default function GoalSelectionScreen({ navigation }: GoalSelectionScreenP
         />
       </View>
       <ScrollView contentContainerStyle={styles.content}>
-        <StepIndicator currentStep={1} totalSteps={6} />
+        <StepIndicator currentStep={1} totalSteps={5} />
 
         <View style={styles.header}>
           <Text variant="bodyMedium" style={styles.stepText}>
-            Step 1 of 6
+            Step 1 of 5
           </Text>
           <Text variant="headlineLarge" style={styles.title}>
             What is your{'\n'}primary goal?
           </Text>
           <Text variant="bodyLarge" style={styles.subtitle}>
-            We will calibrate your AI nutrition plan based on this choice.
+            We will calibrate your AI nutrition targets based on this choice.
           </Text>
         </View>
 

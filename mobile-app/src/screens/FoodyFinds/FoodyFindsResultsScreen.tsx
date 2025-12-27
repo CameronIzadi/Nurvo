@@ -18,7 +18,7 @@ type FoodyFindsStackParamList = {
   FoodyFindsResults: {
     latitude: number;
     longitude: number;
-    mealWindow?: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+  mealWindow?: 'breakfast' | 'lunch' | 'dinner';
     radiusMiles?: number;
     serviceStyle?: ServiceStyle;
   };
@@ -46,7 +46,7 @@ export default function FoodyFindsResultsScreen() {
   const navigation = useNavigation<NavigationProp>();
   const { theme, isDark } = useTheme();
   const tabBarHeight = useBottomTabBarHeight();
-  const { cachedSearch, setCachedSearch } = useFoodyFinds();
+  const { cachedSearch, setCachedSearch, getCachedPhoto, setCachedPhoto } = useFoodyFinds();
 
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,6 +75,7 @@ export default function FoodyFindsResultsScreen() {
         (cachedSearch.serviceStyle || null) === (serviceStyle || null);
 
       if (hasCache && cachedSearch) {
+        photoRequestedRef.current.clear();
         setRestaurants(cachedSearch.restaurants);
         setRemainingMacros(cachedSearch.remainingMacros);
         setMealLabel(cachedSearch.mealLabel || null);
@@ -143,13 +144,23 @@ export default function FoodyFindsResultsScreen() {
       const updates = await Promise.all(
         targets.map(async (restaurant) => {
           try {
+            // Check client cache first
+            const cachedUrl = getCachedPhoto(restaurant.photo_reference || '');
+            if (cachedUrl) {
+              return { id: restaurant.id, photo_url: cachedUrl };
+            }
+
             const response = await api.getFoodyFindsPhoto(restaurant.photo_reference || '');
             const dataUrl = response?.photo_data_url;
             if (!dataUrl) {
               return null;
             }
+
+            // Cache the photo for future use
+            setCachedPhoto(restaurant.photo_reference || '', dataUrl);
             return { id: restaurant.id, photo_url: dataUrl };
           } catch (error) {
+            photoRequestedRef.current.delete(restaurant.id);
             console.warn('Foody Finds photo load failed:', error);
             return null;
           }
@@ -198,6 +209,7 @@ export default function FoodyFindsResultsScreen() {
     };
   }, [
     cachedSearch,
+    getCachedPhoto,
     latitude,
     longitude,
     mealLabel,
@@ -207,6 +219,7 @@ export default function FoodyFindsResultsScreen() {
     remainingMacros,
     restaurants,
     serviceStyle,
+    setCachedPhoto,
     setCachedSearch,
   ]);
 
@@ -490,7 +503,13 @@ export default function FoodyFindsResultsScreen() {
                   />
                 ) : (
                   <View style={[styles.restaurantImage, { backgroundColor: theme.colors.surfaceVariant }]}>
-                    <View style={styles.imagePlaceholder} />
+                    <View style={styles.imagePlaceholder}>
+                      <MaterialCommunityIcons
+                        name="image-off-outline"
+                        size={26}
+                        color={theme.colors.onSurfaceVariant}
+                      />
+                    </View>
                   </View>
                 )}
                 <View style={styles.restaurantInfo}>
@@ -699,6 +718,8 @@ const styles = StyleSheet.create({
   imagePlaceholder: {
     flex: 1,
     borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   restaurantInfo: {
     flex: 1,

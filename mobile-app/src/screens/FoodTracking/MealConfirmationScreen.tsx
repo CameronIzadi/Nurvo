@@ -7,14 +7,16 @@ import {
   TouchableOpacity,
   TextInput,
   Dimensions,
+  Alert,
 } from 'react-native';
 import { Text, IconButton } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../context/ThemeContext';
+import { useUser } from '../../context/UserContext';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+type MealType = 'breakfast' | 'lunch' | 'dinner';
 
 interface Ingredient {
   name: string;
@@ -44,8 +46,13 @@ const MEAL_TYPE_OPTIONS: { value: MealType; label: string }[] = [
   { value: 'breakfast', label: 'Breakfast' },
   { value: 'lunch', label: 'Lunch' },
   { value: 'dinner', label: 'Dinner' },
-  { value: 'snack', label: 'Snack' },
 ];
+
+const getMealWindowForHour = (hour: number): MealType => {
+  if (hour >= 5 && hour < 11) return 'breakfast';
+  if (hour >= 11 && hour < 16) return 'lunch';
+  return 'dinner';
+};
 
 export default function MealConfirmationScreen({
   imageUri,
@@ -55,8 +62,11 @@ export default function MealConfirmationScreen({
 }: MealConfirmationScreenProps) {
   const insets = useSafeAreaInsets();
   const { theme, isDark } = useTheme();
+  const { user } = useUser();
   const [mealName, setMealName] = useState(analysisResult.food_name);
-  const [mealType, setMealType] = useState<MealType>('lunch');
+  const [mealType, setMealType] = useState<MealType>(
+    getMealWindowForHour(new Date().getHours())
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Generate mock ingredients if not provided
@@ -102,7 +112,35 @@ export default function MealConfirmationScreen({
     }
   };
 
+  const handleConfirmPress = () => {
+    if (isSubmitting) return;
+    Alert.alert(
+      'Log this meal?',
+      'This will save the meal to your log.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Log Meal', style: 'default', onPress: handleConfirm },
+      ]
+    );
+  };
+
   const confidencePercent = Math.round(analysisResult.confidence * 100);
+  const mealTargets = user?.profile?.meal_targets?.windows?.[mealType] || null;
+
+  const formatDelta = (value: number) => `${value > 0 ? '+' : ''}${value}`;
+  const buildDelta = (value: number, target: number) => {
+    const delta = Math.round(value - target);
+    return {
+      delta,
+      text: formatDelta(delta),
+      isOver: delta > 0,
+    };
+  };
+
+  const calorieDelta = mealTargets ? buildDelta(analysisResult.calories, mealTargets.calories) : null;
+  const proteinDelta = mealTargets ? buildDelta(analysisResult.protein_g, mealTargets.protein_g) : null;
+  const carbsDelta = mealTargets ? buildDelta(analysisResult.carbs_g, mealTargets.carbs_g) : null;
+  const fatDelta = mealTargets ? buildDelta(analysisResult.fat_g, mealTargets.fat_g) : null;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -203,6 +241,96 @@ export default function MealConfirmationScreen({
             </View>
           </View>
         </View>
+
+        {mealTargets ? (
+          <View style={[styles.targetCard, { backgroundColor: theme.colors.surface }]}>
+            <View style={styles.targetHeader}>
+              <View>
+                <Text style={[styles.targetTitle, { color: theme.colors.onSurface }]}>
+                  {mealType.charAt(0).toUpperCase() + mealType.slice(1)} Targets
+                </Text>
+                <Text style={[styles.targetSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+                  Compare this meal to your target
+                </Text>
+              </View>
+              <IconButton icon="target" size={18} iconColor={theme.colors.primary} />
+            </View>
+            <View style={styles.targetGrid}>
+              <View style={styles.targetItem}>
+                <Text style={[styles.targetLabel, { color: theme.colors.onSurfaceVariant }]}>
+                  Calories
+                </Text>
+                <Text style={[styles.targetValue, { color: theme.colors.onSurface }]}>
+                  {mealTargets.calories} kcal
+                </Text>
+                {calorieDelta && (
+                  <Text
+                    style={[
+                      styles.targetDelta,
+                      { color: calorieDelta.isOver ? '#FF6B6B' : '#4CAF50' },
+                    ]}
+                  >
+                    {calorieDelta.text} kcal
+                  </Text>
+                )}
+              </View>
+              <View style={styles.targetItem}>
+                <Text style={[styles.targetLabel, { color: theme.colors.onSurfaceVariant }]}>
+                  Protein
+                </Text>
+                <Text style={[styles.targetValue, { color: theme.colors.onSurface }]}>
+                  {mealTargets.protein_g}g
+                </Text>
+                {proteinDelta && (
+                  <Text
+                    style={[
+                      styles.targetDelta,
+                      { color: proteinDelta.isOver ? '#FF6B6B' : '#4CAF50' },
+                    ]}
+                  >
+                    {proteinDelta.text}g
+                  </Text>
+                )}
+              </View>
+              <View style={styles.targetItem}>
+                <Text style={[styles.targetLabel, { color: theme.colors.onSurfaceVariant }]}>
+                  Carbs
+                </Text>
+                <Text style={[styles.targetValue, { color: theme.colors.onSurface }]}>
+                  {mealTargets.carbs_g}g
+                </Text>
+                {carbsDelta && (
+                  <Text
+                    style={[
+                      styles.targetDelta,
+                      { color: carbsDelta.isOver ? '#FF6B6B' : '#4CAF50' },
+                    ]}
+                  >
+                    {carbsDelta.text}g
+                  </Text>
+                )}
+              </View>
+              <View style={styles.targetItem}>
+                <Text style={[styles.targetLabel, { color: theme.colors.onSurfaceVariant }]}>
+                  Fat
+                </Text>
+                <Text style={[styles.targetValue, { color: theme.colors.onSurface }]}>
+                  {mealTargets.fat_g}g
+                </Text>
+                {fatDelta && (
+                  <Text
+                    style={[
+                      styles.targetDelta,
+                      { color: fatDelta.isOver ? '#FF6B6B' : '#4CAF50' },
+                    ]}
+                  >
+                    {fatDelta.text}g
+                  </Text>
+                )}
+              </View>
+            </View>
+          </View>
+        ) : null}
 
         {/* Meal Name Input */}
         <View style={styles.formSection}>
@@ -357,7 +485,7 @@ export default function MealConfirmationScreen({
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.confirmButton, { backgroundColor: theme.colors.primary }]}
-            onPress={handleConfirm}
+            onPress={handleConfirmPress}
             activeOpacity={0.8}
             disabled={isSubmitting}
           >
@@ -511,6 +639,55 @@ const styles = StyleSheet.create({
   macroValue: {
     fontSize: 22,
     fontWeight: 'bold',
+  },
+  targetCard: {
+    marginHorizontal: 16,
+    marginTop: 16,
+    borderRadius: 16,
+    padding: 16,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+  },
+  targetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  targetTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  targetSubtitle: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  targetGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  targetItem: {
+    flexBasis: '48%',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderRadius: 12,
+    padding: 12,
+    gap: 4,
+  },
+  targetLabel: {
+    fontSize: 11,
+    letterSpacing: 0.4,
+  },
+  targetValue: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  targetDelta: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   formSection: {
     marginTop: 20,

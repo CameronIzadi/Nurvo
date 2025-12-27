@@ -233,7 +233,7 @@ exports.handler = async (event) => {
         userId,
         feature: 'foody_finds',
         tier,
-        action: 'check',
+        action: 'checkAndIncrement',
       }),
     }));
 
@@ -336,17 +336,6 @@ exports.handler = async (event) => {
         console.warn('Foody Finds top match cache failed:', error.message);
       }
     }
-
-    await lambda.send(new InvokeCommand({
-      FunctionName: `ophem-api-${STAGE}-updateUsage`,
-      InvocationType: 'Event',
-      Payload: JSON.stringify({
-        userId,
-        feature: 'foody_finds',
-        tier,
-        action: 'increment',
-      }),
-    }));
 
     return {
       statusCode: 200,

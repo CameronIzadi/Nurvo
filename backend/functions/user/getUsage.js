@@ -6,6 +6,10 @@ const lambda = new LambdaClient({ region: process.env.AWS_REGION || 'us-east-1' 
 const STAGE = process.env.STAGE || 'staging';
 
 const getUserTier = async (userId, fallbackTier) => {
+  if (fallbackTier) {
+    return fallbackTier;
+  }
+
   try {
     const result = await lambda.send(new InvokeCommand({
       FunctionName: `ophem-api-${STAGE}-getUserContext`,
@@ -21,7 +25,7 @@ const getUserTier = async (userId, fallbackTier) => {
     console.warn('getUsage tier lookup failed:', error.message);
   }
 
-  return fallbackTier || 'free';
+  return 'free';
 };
 
 /**
@@ -54,7 +58,6 @@ exports.handler = async (event) => {
     const photosKey = tier === 'pro' ? 'photos_per_day' : 'photos_per_week';
     const photosUsed = stats[photosKey]?.used || 0;
     const chatUsed = stats.chat_per_day?.used || 0;
-    const programTweaksUsed = stats.program_tweaks?.used || 0;
     const foodyFindsUsed = stats.foody_finds_per_month?.used || 0;
 
     return {
@@ -66,7 +69,6 @@ exports.handler = async (event) => {
           photos_this_week: tier === 'pro' ? 0 : photosUsed,
           photos_today: tier === 'pro' ? photosUsed : 0,
           chat_today: chatUsed,
-          program_tweaks_used: programTweaksUsed,
           foody_finds_used: foodyFindsUsed,
         },
       }),

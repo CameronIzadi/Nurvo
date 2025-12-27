@@ -1,80 +1,66 @@
 const db = require('../../shared/db/client');
 const { verifyToken, unauthorizedResponse } = require('../../shared/auth/verifyToken');
+const {
+  computeMacroTargets,
+  getMealRatios,
+  getMealWindowForHour,
+  MEAL_WINDOWS,
+} = require('../../shared/nutrition/targets');
 
 const toNumber = (value) => {
   const numberValue = Number(value);
   return Number.isFinite(numberValue) ? numberValue : 0;
 };
 
-const DEFAULT_MEAL_RATIOS = {
-  breakfast: 0.25,
-  lunch: 0.35,
-  dinner: 0.3,
-  snack: 0.1,
-};
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MEAL_TYPES = new Set(MEAL_WINDOWS);
 
-const MEAL_TYPES = new Set(['breakfast', 'lunch', 'dinner', 'snack']);
-
-const getMealWindowForHour = (hour) => {
-  if (hour >= 5 && hour < 11) return 'breakfast';
-  if (hour >= 11 && hour < 16) return 'lunch';
-  if (hour >= 16 && hour < 21) return 'dinner';
-  return 'snack';
-};
-
-const normalizeMealType = (mealType, loggedAt) => {
+const normalizeMealType = (mealType, loggedAt, offsetMinutes) => {
   if (mealType && MEAL_TYPES.has(mealType)) {
     return mealType;
   }
-  const hour = new Date(loggedAt).getHours();
+  const offsetMs = Number.isFinite(offsetMinutes) ? offsetMinutes * 60 * 1000 : 0;
+  const localTime = new Date(new Date(loggedAt).getTime() - offsetMs);
+  const hour = localTime.getUTCHours();
   return Number.isFinite(hour) ? getMealWindowForHour(hour) : null;
 };
 
-const getDateKey = (date) => {
-  const local = new Date(date);
-  const year = local.getFullYear();
-  const month = String(local.getMonth() + 1).padStart(2, '0');
-  const day = String(local.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+const getTimezoneOffsetMinutes = (event) => {
+  const raw = event.queryStringParameters?.timezone_offset_minutes;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
 };
 
-const getMealRatiosFromPlan = (mealPlan) => {
-  if (!Array.isArray(mealPlan)) return null;
-
-  const dayPlan = mealPlan.find((day) => Array.isArray(day?.meals) && day.meals.length);
-  if (!dayPlan) return null;
-
-  const totals = {
-    breakfast: 0,
-    lunch: 0,
-    dinner: 0,
-    snack: 0,
-  };
-
-  for (const meal of dayPlan.meals) {
-    const name = meal?.name?.toLowerCase?.() || '';
-    if (name.includes('breakfast')) totals.breakfast += toNumber(meal.calories);
-    else if (name.includes('lunch')) totals.lunch += toNumber(meal.calories);
-    else if (name.includes('dinner')) totals.dinner += toNumber(meal.calories);
-    else if (name.includes('snack')) totals.snack += toNumber(meal.calories);
-  }
-
-  const totalCalories = Object.values(totals).reduce((sum, value) => sum + value, 0);
-  if (!totalCalories) return null;
-
+const getLocalDateInfo = (date, offsetMinutes) => {
+  const offsetMs = Number.isFinite(offsetMinutes) ? offsetMinutes * 60 * 1000 : 0;
+  const local = new Date(date.getTime() - offsetMs);
   return {
-    breakfast: totals.breakfast / totalCalories,
-    lunch: totals.lunch / totalCalories,
-    dinner: totals.dinner / totalCalories,
-    snack: totals.snack / totalCalories,
+    year: local.getUTCFullYear(),
+    month: local.getUTCMonth(),
+    day: local.getUTCDate(),
+    dayOfWeek: local.getUTCDay(),
   };
+};
+
+const getUtcBoundaryForLocalDate = (year, month, day, offsetMinutes) => {
+  const offsetMs = Number.isFinite(offsetMinutes) ? offsetMinutes * 60 * 1000 : 0;
+  return new Date(Date.UTC(year, month, day) + offsetMs);
+};
+
+const getLocalDateKey = (date, offsetMinutes) => {
+  const offsetMs = Number.isFinite(offsetMinutes) ? offsetMinutes * 60 * 1000 : 0;
+  const local = new Date(date.getTime() - offsetMs);
+  const year = local.getUTCFullYear();
+  const month = String(local.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(local.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 };
 
 const sumMealRatios = (mealTypes, ratios) => {
   if (!mealTypes?.size) return 0;
   let ratioSum = 0;
   mealTypes.forEach((mealType) => {
-    ratioSum += toNumber(ratios?.[mealType] ?? DEFAULT_MEAL_RATIOS[mealType] ?? 0);
+    ratioSum += toNumber(ratios?.[mealType] ?? 0);
   });
   return Math.min(1, Math.max(0, ratioSum));
 };
@@ -108,7 +94,9 @@ exports.handler = async (event, context) => {
 
     // Get user profile
     const profileResult = await db.query(
-      `SELECT weight_kg, goal, intensity, target_weight_change_per_week, metabolic_adjustment_factor
+      `SELECT height_cm, weight_kg, age, gender, goal, intensity,
+              target_weight_change_per_week, metabolic_adjustment_factor,
+              daily_calories, daily_protein_g, daily_carbs_g, daily_fat_g, meal_targets
        FROM user_profiles WHERE user_id = $1`,
       [userId]
     );
@@ -122,39 +110,45 @@ exports.handler = async (event, context) => {
       };
     }
 
-    // Get current program
-    const programResult = await db.query(
-      `SELECT daily_calories, daily_protein_g, daily_carbs_g, daily_fat_g, meal_plan
-       FROM programs WHERE user_id = $1 AND is_active = true LIMIT 1`,
-      [userId]
-    );
-    const program = programResult.rows[0]
-      ? {
-          ...programResult.rows[0],
-          meal_plan:
-            typeof programResult.rows[0].meal_plan === 'string'
-              ? (() => {
-                  try {
-                    return JSON.parse(programResult.rows[0].meal_plan);
-                  } catch (error) {
-                    console.warn('Dashboard meal_plan parse error:', error.message);
-                    return null;
-                  }
-                })()
-              : programResult.rows[0].meal_plan,
-        }
-      : null;
+    let mealTargets = profile.meal_targets;
+    if (mealTargets && typeof mealTargets === 'string') {
+      try {
+        mealTargets = JSON.parse(mealTargets);
+      } catch (error) {
+        console.warn('Dashboard meal_targets parse error:', error.message);
+        mealTargets = null;
+      }
+    }
 
-    // Get today's meals
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const computedTargets = computeMacroTargets(profile);
+    const dailyTargets = {
+      daily_calories: toNumber(profile.daily_calories) || computedTargets?.daily_calories || 2000,
+      daily_protein_g: toNumber(profile.daily_protein_g) || computedTargets?.daily_protein_g || 150,
+      daily_carbs_g: toNumber(profile.daily_carbs_g) || computedTargets?.daily_carbs_g || 200,
+      daily_fat_g: toNumber(profile.daily_fat_g) || computedTargets?.daily_fat_g || 70,
+    };
+    const effectiveMealTargets = mealTargets || computedTargets?.meal_targets || null;
+
+    const timezoneOffsetMinutes = getTimezoneOffsetMinutes(event);
+    const now = new Date();
+    const offsetMs = Number.isFinite(timezoneOffsetMinutes) ? timezoneOffsetMinutes * 60 * 1000 : 0;
+    const localNow = new Date(now.getTime() - offsetMs);
+    const localInfo = getLocalDateInfo(now, timezoneOffsetMinutes);
+    const currentMealWindow = getMealWindowForHour(localNow.getUTCHours());
+
+    // Get today's meals (local midnight boundaries)
+    const startOfToday = getUtcBoundaryForLocalDate(
+      localInfo.year,
+      localInfo.month,
+      localInfo.day,
+      timezoneOffsetMinutes
+    );
+    const startOfTomorrow = new Date(startOfToday.getTime() + DAY_MS);
 
     const mealsResult = await db.query(
       `SELECT calories, protein_g, carbs_g, fat_g FROM meals
        WHERE user_id = $1 AND logged_at >= $2 AND logged_at < $3`,
-      [userId, today, tomorrow]
+      [userId, startOfToday, startOfTomorrow]
     );
 
     const todayTotals = mealsResult.rows.reduce(
@@ -167,11 +161,14 @@ exports.handler = async (event, context) => {
       { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }
     );
 
-    // Get this week's calorie data for projection
-    const startOfWeek = new Date(today);
-    startOfWeek.setDate(startOfWeek.getDate() - startOfWeek.getDay());
-    const endOfWeek = new Date(startOfWeek);
-    endOfWeek.setDate(endOfWeek.getDate() + 7);
+    // Get this week's calorie data for projection (local week boundaries)
+    const startOfWeek = getUtcBoundaryForLocalDate(
+      localInfo.year,
+      localInfo.month,
+      localInfo.day - localInfo.dayOfWeek,
+      timezoneOffsetMinutes
+    );
+    const endOfWeek = new Date(startOfWeek.getTime() + DAY_MS * 7);
 
     const weekMealsResult = await db.query(
       `SELECT calories, meal_type, logged_at
@@ -181,7 +178,10 @@ exports.handler = async (event, context) => {
 
     // Calculate weekly projection
     const goal = profile.goal || 'maintain';
-    const targetCalories = toNumber(program?.daily_calories) || 2000;
+    const targetCalories = toNumber(dailyTargets.daily_calories) || 2000;
+    const targetProtein = toNumber(dailyTargets.daily_protein_g) || 150;
+    const targetCarbs = toNumber(dailyTargets.daily_carbs_g) || 200;
+    const targetFat = toNumber(dailyTargets.daily_fat_g) || 70;
     const metabolicFactor = toNumber(profile.metabolic_adjustment_factor) || 1;
     const targetWeightChangeLbs = Math.abs(toNumber(profile.target_weight_change_per_week) || 0);
     const targetWeightChangeSigned =
@@ -191,24 +191,25 @@ exports.handler = async (event, context) => {
           ? targetWeightChangeLbs
           : 0;
 
-    const mealRatios = getMealRatiosFromPlan(program?.meal_plan) || DEFAULT_MEAL_RATIOS;
+    const mealRatios = effectiveMealTargets?.ratios || getMealRatios(profile.goal);
     const dayStats = new Map();
     let actualWeeklyCalories = 0;
 
     for (const meal of weekMealsResult.rows) {
       const calories = toNumber(meal.calories);
       actualWeeklyCalories += calories;
-      const dayKey = getDateKey(meal.logged_at);
-      const existing = dayStats.get(dayKey) || { totalCalories: 0, mealTypes: new Set() };
+      const dayKey = getLocalDateKey(meal.logged_at, timezoneOffsetMinutes);
+      const existing = dayStats.get(dayKey) || { totalCalories: 0, mealTypes: new Set(), mealsCount: 0 };
       existing.totalCalories += calories;
-      const mealType = normalizeMealType(meal.meal_type, meal.logged_at);
+      existing.mealsCount += 1;
+      const mealType = normalizeMealType(meal.meal_type, meal.logged_at, timezoneOffsetMinutes);
       if (mealType) {
         existing.mealTypes.add(mealType);
       }
       dayStats.set(dayKey, existing);
     }
 
-    const todayKey = getDateKey(today);
+    const todayKey = getLocalDateKey(startOfToday, timezoneOffsetMinutes);
     const daysLogged = dayStats.size;
     let totalDeviation = 0;
 
@@ -243,6 +244,50 @@ exports.handler = async (event, context) => {
     const projectedChangeLbs = Math.round(projectedWeightChangeSafe * 10) / 10;
     const projectedChangeKg = Math.round(projectedWeightChangeSafe * 0.453592 * 10) / 10;
 
+    const weekStartKey = getLocalDateKey(startOfWeek, timezoneOffsetMinutes);
+    const weekEndKey = getLocalDateKey(
+      new Date(startOfWeek.getTime() + DAY_MS * 6),
+      timezoneOffsetMinutes
+    );
+
+    const trendDays = [];
+    for (let i = 0; i < 7; i += 1) {
+      const dayUtc = new Date(startOfWeek.getTime() + DAY_MS * i);
+      const dayKey = getLocalDateKey(dayUtc, timezoneOffsetMinutes);
+      const stats = dayStats.get(dayKey) || { totalCalories: 0, mealTypes: new Set(), mealsCount: 0 };
+      let effectiveCalories = stats.totalCalories;
+      if (dayKey === todayKey && stats.mealTypes?.size) {
+        const ratioSum = sumMealRatios(stats.mealTypes, mealRatios);
+        if (ratioSum > 0) {
+          const expectedLoggedCalories = targetCalories * ratioSum;
+          effectiveCalories = targetCalories + (stats.totalCalories - expectedLoggedCalories);
+        }
+      }
+      const dailyDeviation = effectiveCalories - targetCalories;
+      const dailyProjected =
+        targetWeightChangeSigned + (dailyDeviation / 3500) * metabolicFactor;
+      trendDays.push({
+        date: dayKey,
+        calories: Math.round(stats.totalCalories),
+        projected_change_lbs: Math.round(dailyProjected * 10) / 10,
+        meals_logged: stats.mealsCount,
+      });
+    }
+
+    const prevWeekStart = new Date(startOfWeek.getTime() - DAY_MS * 7);
+    const prevWeekEnd = startOfWeek;
+    const prevWeekStartKey = getLocalDateKey(prevWeekStart, timezoneOffsetMinutes);
+    const prevWeekEndKey = getLocalDateKey(
+      new Date(prevWeekEnd.getTime() - DAY_MS),
+      timezoneOffsetMinutes
+    );
+
+    const prevWeekMealsCheck = await db.query(
+      `SELECT 1 FROM meals WHERE user_id = $1 AND logged_at >= $2 AND logged_at < $3 LIMIT 1`,
+      [userId, prevWeekStart, prevWeekEnd]
+    );
+    const weeklyRecapAvailable = prevWeekMealsCheck.rows.length > 0;
+
     const response = {
       statusCode: 200,
       headers,
@@ -255,6 +300,9 @@ exports.handler = async (event, context) => {
             carbs_g: todayTotals.carbs_g,
             fat_g: todayTotals.fat_g,
             target_calories: targetCalories,
+            target_protein_g: targetProtein,
+            target_carbs_g: targetCarbs,
+            target_fat_g: targetFat,
             calories_remaining: Math.max(0, targetCalories - todayTotals.calories),
           },
           weekly: {
@@ -270,7 +318,31 @@ exports.handler = async (event, context) => {
             target_change_per_week_lbs: targetWeightChangeLbs,
             on_track: daysLogged === 0 || Math.abs(projectedWeightChangeSafe) >= targetWeightChangeLbs * 0.8,
           },
-          program: program || null,
+          trends: {
+            week_start: weekStartKey,
+            week_end: weekEndKey,
+            today_index: localInfo.dayOfWeek,
+            today_meals_count: dayStats.get(todayKey)?.mealsCount || 0,
+            target_weekly_change_lbs: targetWeightChangeSigned,
+            target_daily_calories: targetCalories,
+            days: trendDays,
+          },
+          weekly_recap: {
+            available: weeklyRecapAvailable,
+            week_start: prevWeekStartKey,
+            week_end: prevWeekEndKey,
+          },
+          targets: {
+            daily: {
+              calories: targetCalories,
+              protein_g: targetProtein,
+              carbs_g: targetCarbs,
+              fat_g: targetFat,
+            },
+            meals: effectiveMealTargets?.windows || null,
+            ratios: mealRatios,
+          },
+          meal_window: currentMealWindow,
         },
       }),
     };

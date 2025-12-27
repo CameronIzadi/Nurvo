@@ -174,14 +174,14 @@ export default function PersonalInfoScreen({ navigation }: PersonalInfoScreenPro
         style={styles.keyboardView}
       >
         <ScrollView contentContainerStyle={styles.scrollContent}>
-          <StepIndicator currentStep={3} totalSteps={6} />
+          <StepIndicator currentStep={3} totalSteps={5} />
           <View style={styles.header}>
-            <Text variant="bodyMedium" style={styles.stepIndicator}>Step 3 of 6</Text>
+            <Text variant="bodyMedium" style={styles.stepIndicator}>Step 3 of 5</Text>
             <Text variant="headlineMedium" style={styles.title}>
               Your Info
             </Text>
             <Text variant="bodyLarge" style={styles.subtitle}>
-              To build your perfect plan, our AI needs accurate data to calculate your metabolic rate.
+              To build your targets, our AI needs accurate data to calculate your metabolic rate.
             </Text>
           </View>
 

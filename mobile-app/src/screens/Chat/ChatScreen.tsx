@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, TouchableOpacity, TextInput } from 'react-native';
 import { Text, IconButton, ActivityIndicator } from 'react-native-paper';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { RATE_LIMITS } from '../../config/constants';
@@ -17,11 +17,13 @@ interface Message {
 export default function ChatScreen() {
   const { user, usage } = useUser();
   const { theme, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+  const keyboardOffset = Platform.OS === 'ios' ? insets.bottom : 0;
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '1',
       role: 'assistant',
-      content: "Hi! I'm your AI fitness coach. Ask me anything about your diet, program, or fitness goals!",
+      content: "Hi! I'm your AI fitness coach. Ask me anything about your diet and goals!",
       timestamp: new Date(),
     },
   ]);
@@ -184,9 +186,17 @@ export default function ChatScreen() {
       {/* Input Area */}
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+        keyboardVerticalOffset={keyboardOffset}
       >
-        <View style={[styles.inputWrapper, { backgroundColor: theme.colors.background }]}>
+        <View
+          style={[
+            styles.inputWrapper,
+            {
+              backgroundColor: theme.colors.background,
+              paddingBottom: Platform.OS === 'ios' ? Math.max(8, insets.bottom - 12) : 12,
+            },
+          ]}
+        >
           <View style={styles.gradientOverlay} />
           <View
             style={[
@@ -197,7 +207,7 @@ export default function ChatScreen() {
             <TextInput
               placeholder={
                 messagesRemaining > 0
-                  ? "Ask about your diet, program..."
+                  ? "Ask about your diet or goals..."
                   : "Daily limit reached"
               }
               placeholderTextColor={theme.colors.onSurfaceVariant}

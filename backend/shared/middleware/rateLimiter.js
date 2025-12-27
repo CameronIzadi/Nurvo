@@ -7,15 +7,11 @@ const RATE_LIMITS = {
   free: {
     photos_per_week: 5,
     chat_per_day: 10,
-    program_creates: 1,
-    program_tweaks: 1,
     foody_finds_per_month: 0,
   },
   pro: {
     photos_per_day: 5,
     chat_per_day: 50,
-    program_creates: Infinity,
-    program_tweaks: Infinity,
     foody_finds_per_month: 15,
   },
 };
@@ -24,8 +20,6 @@ const PERIODS = {
   photos_per_week: 7 * 24 * 60 * 60 * 1000,  // 7 days
   photos_per_day: 24 * 60 * 60 * 1000,       // 1 day
   chat_per_day: 24 * 60 * 60 * 1000,         // 1 day
-  program_creates: Infinity,                  // Never resets
-  program_tweaks: Infinity,                   // Never resets (free tier)
   foody_finds_per_month: 30 * 24 * 60 * 60 * 1000, // 30 days
 };
 
@@ -173,9 +167,80 @@ async function getUsageStats(userId, tier) {
   return stats;
 }
 
+/**
+ * Check rate limit and increment in a single operation (reduces latency)
+ * @returns {Promise<{allowed: boolean, remaining: number, resetAt: number}>}
+ */
+async function checkAndIncrement(userId, feature, tier) {
+  const now = Date.now();
+  const tierKey = tier === 'pro' ? 'pro' : 'free';
+
+  let featureKey = feature;
+  if (feature === 'photos' && tierKey === 'pro') {
+    featureKey = 'photos_per_day';
+  } else if (feature === 'photos') {
+    featureKey = 'photos_per_week';
+  } else if (feature === 'chat') {
+    featureKey = 'chat_per_day';
+  } else if (feature === 'foody_finds') {
+    featureKey = 'foody_finds_per_month';
+  }
+
+  const limit = RATE_LIMITS[tierKey][featureKey];
+  const period = PERIODS[featureKey];
+
+  if (limit === Infinity) {
+    return { allowed: true, remaining: Infinity, resetAt: null };
+  }
+
+  if (limit === 0) {
+    return { allowed: false, remaining: 0, resetAt: null };
+  }
+
+  try {
+    const result = await dynamodb.get({
+      TableName: TABLE_NAME,
+      Key: { userId, feature: featureKey },
+    }).promise();
+
+    let usage = result.Item || { count: 0, resetAt: now + period };
+
+    // Reset if period expired
+    if (period !== Infinity && now > usage.resetAt) {
+      usage = { count: 0, resetAt: now + period };
+    }
+
+    if (usage.count >= limit) {
+      return {
+        allowed: false,
+        remaining: 0,
+        resetAt: usage.resetAt,
+      };
+    }
+
+    // Increment and save
+    usage.count += 1;
+    await dynamodb.put({
+      TableName: TABLE_NAME,
+      Item: { userId, feature: featureKey, ...usage },
+    }).promise();
+
+    return {
+      allowed: true,
+      remaining: Math.max(0, limit - usage.count),
+      resetAt: usage.resetAt,
+    };
+  } catch (error) {
+    console.error('Rate limit check+increment error:', error);
+    // Fail open
+    return { allowed: true, remaining: limit, resetAt: null };
+  }
+}
+
 module.exports = {
   checkRateLimit,
   incrementUsage,
+  checkAndIncrement,
   getUsageStats,
   RATE_LIMITS,
 };

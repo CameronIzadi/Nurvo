@@ -34,13 +34,12 @@ exports.handler = async (event) => {
       };
     }
 
-    // Get user context (tier, profile, program, chat history) from DB helper
+    // Get user context (tier, profile, chat history) from DB helper
     const contextResult = await lambda.send(new InvokeCommand({
       FunctionName: `ophem-api-${STAGE}-getUserContext`,
       InvocationType: 'RequestResponse',
       Payload: JSON.stringify({
         userId,
-        includeProgram: true,
         includeChatHistory: true,
       }),
     }));
@@ -48,10 +47,9 @@ exports.handler = async (event) => {
     const contextResponse = JSON.parse(Buffer.from(contextResult.Payload).toString());
     const tier = contextResponse.user?.tier || 'free';
     const profile = contextResponse.profile || {};
-    const program = contextResponse.program || null;
     const conversationHistory = contextResponse.chatHistory || [];
 
-    // Check rate limit via DB helper
+    // Check and increment rate limit via DB helper
     const rateCheckResult = await lambda.send(new InvokeCommand({
       FunctionName: `ophem-api-${STAGE}-updateUsage`,
       InvocationType: 'RequestResponse',
@@ -59,7 +57,7 @@ exports.handler = async (event) => {
         userId,
         feature: 'chat',
         tier,
-        action: 'check',
+        action: 'checkAndIncrement',
       }),
     }));
 
@@ -81,10 +79,14 @@ exports.handler = async (event) => {
     const userProfile = {
       goal: profile.goal,
       target_weight_change_per_week: profile.target_weight_change_per_week,
+      allergies: profile.allergies || [],
+      food_dislikes: profile.food_dislikes || [],
+      dietary_preference: profile.dietary_preference || 'none',
+      daily_calories: profile.daily_calories || null,
     };
 
     // Get AI response using Gemini
-    const aiResponse = await chat(message, conversationHistory, userProfile, program, tier);
+    const aiResponse = await chat(message, conversationHistory, userProfile, tier);
 
     // Save messages to DB via helper (fire and forget for speed)
     await lambda.send(new InvokeCommand({
@@ -97,18 +99,6 @@ exports.handler = async (event) => {
       }),
     }));
 
-    // Increment usage counter via DB helper (fire and forget)
-    await lambda.send(new InvokeCommand({
-      FunctionName: `ophem-api-${STAGE}-updateUsage`,
-      InvocationType: 'Event',
-      Payload: JSON.stringify({
-        userId,
-        feature: 'chat',
-        tier,
-        action: 'increment',
-      }),
-    }));
-
     return {
       statusCode: 200,
       headers,
@@ -116,7 +106,7 @@ exports.handler = async (event) => {
         success: true,
         response: aiResponse,
         usage: {
-          remaining: rateCheck.remaining - 1,
+          remaining: rateCheck.remaining,
         },
       }),
     };

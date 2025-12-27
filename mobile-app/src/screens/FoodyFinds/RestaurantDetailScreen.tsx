@@ -16,7 +16,7 @@ type FoodyFindsStackParamList = {
   FoodyFindsResults: {
     latitude: number;
     longitude: number;
-    mealWindow?: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+    mealWindow?: 'breakfast' | 'lunch' | 'dinner';
     radiusMiles?: number;
   };
   RestaurantDetail: {

@@ -39,12 +39,6 @@ export default function ProfileScreen() {
       used: usage.foody_finds_used || 0,
       limit: isPro ? RATE_LIMITS.pro.foody_finds_per_month : RATE_LIMITS.free.foody_finds_per_month,
     },
-    {
-      key: 'program',
-      label: 'Program Tweaks',
-      used: usage.program_tweaks_used,
-      limit: isPro ? RATE_LIMITS.pro.program_tweaks : RATE_LIMITS.free.program_tweaks,
-    },
   ];
 
   const renderUsageRow = (item: { key: string; label: string; used: number; limit: number }) => {
@@ -157,40 +151,6 @@ export default function ProfileScreen() {
         <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
           <View style={styles.sectionContent}>
             <List.Item
-              title="My Program"
-              description="View your diet plan"
-              titleStyle={{ color: theme.colors.onSurface }}
-              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="food-apple" color={theme.colors.primary} />}
-              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-              onPress={() => navigation.navigate('ViewProgram')}
-            />
-            <Divider style={{ backgroundColor: theme.colors.outline }} />
-            <List.Item
-              title="Weight History"
-              description="View your projected progress"
-              titleStyle={{ color: theme.colors.onSurface }}
-              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="chart-line" color={theme.colors.primary} />}
-              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-              onPress={() => navigation.navigate('WeightHistory')}
-            />
-            <Divider style={{ backgroundColor: theme.colors.outline }} />
-            <List.Item
-              title="Meal Log"
-              description="View past meals"
-              titleStyle={{ color: theme.colors.onSurface }}
-              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="history" color={theme.colors.primary} />}
-              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-              onPress={() => navigation.navigate('MealLog')}
-            />
-          </View>
-        </Surface>
-
-        <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
-          <View style={styles.sectionContent}>
-            <List.Item
               title="Personal Info"
               description="Height, weight, age, gender"
               titleStyle={{ color: theme.colors.onSurface }}
@@ -218,6 +178,50 @@ export default function ProfileScreen() {
               left={(props) => <List.Icon {...props} icon="medical-bag" color={theme.colors.primary} />}
               right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
               onPress={() => navigation.navigate('MedicalConditionsEdit')}
+            />
+          </View>
+        </Surface>
+
+        <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
+          <View style={styles.sectionContent}>
+            <List.Item
+              title="Weight History"
+              description="View your projected progress"
+              titleStyle={{ color: theme.colors.onSurface }}
+              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+              left={(props) => <List.Icon {...props} icon="chart-line" color={theme.colors.primary} />}
+              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+              onPress={() => navigation.navigate('WeightHistory')}
+            />
+            <Divider style={{ backgroundColor: theme.colors.outline }} />
+            <List.Item
+              title="Trends"
+              description="Daily pace and weekly recaps"
+              titleStyle={{ color: theme.colors.onSurface }}
+              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+              left={(props) => <List.Icon {...props} icon="chart-line-variant" color={theme.colors.primary} />}
+              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+              onPress={() => navigation.navigate('Trends')}
+            />
+            <Divider style={{ backgroundColor: theme.colors.outline }} />
+            <List.Item
+              title="Meal Log"
+              description="View past meals"
+              titleStyle={{ color: theme.colors.onSurface }}
+              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+              left={(props) => <List.Icon {...props} icon="history" color={theme.colors.primary} />}
+              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+              onPress={() => navigation.navigate('MealLog')}
+            />
+            <Divider style={{ backgroundColor: theme.colors.outline }} />
+            <List.Item
+              title="Meal Gallery"
+              description="7-day photo history"
+              titleStyle={{ color: theme.colors.onSurface }}
+              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+              left={(props) => <List.Icon {...props} icon="image-multiple" color={theme.colors.primary} />}
+              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
+              onPress={() => navigation.navigate('MealPhotoGallery')}
             />
           </View>
         </Surface>

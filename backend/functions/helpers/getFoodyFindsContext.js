@@ -5,87 +5,20 @@ const toNumber = (value) => {
   return Number.isFinite(numberValue) ? numberValue : 0;
 };
 
-const DEFAULT_MEAL_RATIOS = {
-  breakfast: 0.25,
-  lunch: 0.35,
-  dinner: 0.3,
-  snack: 0.1,
-};
+const { computeMacroTargets, MEAL_WINDOWS, getMealWindowForHour } = require('../../shared/nutrition/targets');
 
-const getMealWindowForHour = (hour) => {
-  if (hour >= 5 && hour < 11) return 'breakfast';
-  if (hour >= 11 && hour < 16) return 'lunch';
-  if (hour >= 16 && hour < 21) return 'dinner';
-  return 'snack';
-};
-
-const parseHourFromTime = (timeValue) => {
-  if (!timeValue || typeof timeValue !== 'string') {
-    return null;
+const normalizeMealType = (mealType, loggedAt, offsetMinutes) => {
+  if (mealType && MEAL_WINDOWS.includes(mealType)) {
+    return mealType;
   }
-
-  const match = timeValue.match(/(\\d{1,2})(?::\\d{2})?\\s*(AM|PM)?/i);
-  if (!match) return null;
-
-  let hour = Number(match[1]);
-  if (!Number.isFinite(hour)) return null;
-
-  const meridiem = match[2]?.toLowerCase();
-  if (meridiem === 'pm' && hour < 12) hour += 12;
-  if (meridiem === 'am' && hour === 12) hour = 0;
-
-  return hour;
-};
-
-const inferMealType = (meal) => {
-  const name = meal?.name?.toLowerCase?.() || '';
-
-  if (name.includes('breakfast')) return 'breakfast';
-  if (name.includes('lunch')) return 'lunch';
-  if (name.includes('dinner')) return 'dinner';
-  if (name.includes('snack')) return 'snack';
-
-  const hour = parseHourFromTime(meal?.time);
-  if (Number.isFinite(hour)) {
-    return getMealWindowForHour(hour);
-  }
-
-  return null;
-};
-
-const getMealRatiosFromPlan = (mealPlan) => {
-  if (!Array.isArray(mealPlan)) return null;
-
-  const dayPlan = mealPlan.find((day) => Array.isArray(day?.meals) && day.meals.length);
-  if (!dayPlan) return null;
-
-  const totals = {
-    breakfast: 0,
-    lunch: 0,
-    dinner: 0,
-    snack: 0,
-  };
-
-  for (const meal of dayPlan.meals) {
-    const mealType = inferMealType(meal);
-    if (!mealType) continue;
-    totals[mealType] += toNumber(meal.calories);
-  }
-
-  const totalCalories = Object.values(totals).reduce((sum, value) => sum + value, 0);
-  if (!totalCalories) return null;
-
-  return {
-    breakfast: totals.breakfast / totalCalories,
-    lunch: totals.lunch / totalCalories,
-    dinner: totals.dinner / totalCalories,
-    snack: totals.snack / totalCalories,
-  };
+  const offsetMs = Number.isFinite(offsetMinutes) ? offsetMinutes * 60 * 1000 : 0;
+  const localTime = new Date(new Date(loggedAt).getTime() - offsetMs);
+  return getMealWindowForHour(localTime.getUTCHours());
 };
 
 /**
  * DB Helper: Get Foody Finds context for AI scoring
- * Returns user tier, profile, active program, and remaining macros for today
+ * Returns user tier, profile, and remaining macros for today
  * Invoked by orchestrator Lambda (not directly by API Gateway)
  */
 exports.handler = async (event) => {
@@ -101,7 +34,9 @@ exports.handler = async (event) => {
               p.goal, p.intensity, p.target_weight_change_per_week,
               p.weight_kg, p.height_cm, p.age, p.gender,
               p.allergies, p.food_dislikes, p.dietary_preference,
-              p.medical_conditions, p.metabolic_adjustment_factor
+              p.medical_conditions, p.metabolic_adjustment_factor,
+              p.daily_calories, p.daily_protein_g, p.daily_carbs_g, p.daily_fat_g,
+              p.meal_targets
        FROM users u
        LEFT JOIN user_profiles p ON u.id = p.user_id
        WHERE u.id = $1`,
@@ -114,24 +49,17 @@ exports.handler = async (event) => {
 
     const user = userResult.rows[0];
 
-    const programResult = await db.query(
-      `SELECT daily_calories, daily_protein_g, daily_carbs_g, daily_fat_g, meal_plan
-       FROM programs
-       WHERE user_id = $1 AND is_active = true
-       ORDER BY created_at DESC
-       LIMIT 1`,
-      [userId]
-    );
+    let mealTargets = user.meal_targets;
+    if (mealTargets && typeof mealTargets === 'string') {
+      try {
+        mealTargets = JSON.parse(mealTargets);
+      } catch (error) {
+        console.warn('getFoodyFindsContext meal_targets parse error:', error.message);
+        mealTargets = null;
+      }
+    }
 
-    const program = programResult.rows[0]
-      ? {
-          ...programResult.rows[0],
-          meal_plan:
-            typeof programResult.rows[0].meal_plan === 'string'
-              ? JSON.parse(programResult.rows[0].meal_plan)
-              : programResult.rows[0].meal_plan,
-        }
-      : null;
+    const computedTargets = mealTargets || computeMacroTargets(user)?.meal_targets || null;
 
     const timezoneOffsetMinutes = toNumber(event.timezone_offset_minutes);
     const offsetMs = Number.isFinite(timezoneOffsetMinutes) ? timezoneOffsetMinutes * 60 * 1000 : 0;
@@ -139,7 +67,7 @@ exports.handler = async (event) => {
     const localNow = new Date(now.getTime() - offsetMs);
     const computedMealWindow = getMealWindowForHour(localNow.getHours());
     const mealWindow =
-      event.meal_window && ['breakfast', 'lunch', 'dinner', 'snack'].includes(event.meal_window)
+      event.meal_window && MEAL_WINDOWS.includes(event.meal_window)
         ? event.meal_window
         : computedMealWindow;
 
@@ -170,7 +98,7 @@ exports.handler = async (event) => {
 
     const mealTotals = mealsResult.rows.reduce((acc, meal) => {
       const inferredMealType =
-        meal.meal_type || getMealWindowForHour(new Date(new Date(meal.logged_at).getTime() - offsetMs).getHours());
+        normalizeMealType(meal.meal_type, meal.logged_at, timezoneOffsetMinutes);
 
       if (inferredMealType !== mealWindow) {
         return acc;
@@ -184,26 +112,19 @@ exports.handler = async (event) => {
       };
     }, { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 });
 
-    const mealRatios = getMealRatiosFromPlan(program?.meal_plan) || DEFAULT_MEAL_RATIOS;
-    const mealRatio = mealRatios[mealWindow] || DEFAULT_MEAL_RATIOS[mealWindow];
+    const windowTargets = computedTargets?.windows?.[mealWindow] || {
+      calories: 0,
+      protein_g: 0,
+      carbs_g: 0,
+      fat_g: 0,
+    };
 
-    const mealTargets = program
-      ? {
-          calories: Math.round(toNumber(program.daily_calories) * mealRatio),
-          protein_g: Math.round(toNumber(program.daily_protein_g) * mealRatio),
-          carbs_g: Math.round(toNumber(program.daily_carbs_g) * mealRatio),
-          fat_g: Math.round(toNumber(program.daily_fat_g) * mealRatio),
-        }
-      : { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 };
-
-    const remainingMacros = program
-      ? {
-          calories: Math.max(0, mealTargets.calories - mealTotals.calories),
-          protein_g: Math.max(0, mealTargets.protein_g - mealTotals.protein_g),
-          carbs_g: Math.max(0, mealTargets.carbs_g - mealTotals.carbs_g),
-          fat_g: Math.max(0, mealTargets.fat_g - mealTotals.fat_g),
-        }
-      : { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 };
+    const remainingMacros = {
+      calories: Math.max(0, toNumber(windowTargets.calories) - mealTotals.calories),
+      protein_g: Math.max(0, toNumber(windowTargets.protein_g) - mealTotals.protein_g),
+      carbs_g: Math.max(0, toNumber(windowTargets.carbs_g) - mealTotals.carbs_g),
+      fat_g: Math.max(0, toNumber(windowTargets.fat_g) - mealTotals.fat_g),
+    };
 
     return {
       success: true,
@@ -226,13 +147,17 @@ exports.handler = async (event) => {
             dietary_preference: user.dietary_preference || 'none',
             medical_conditions: user.medical_conditions || [],
             metabolic_adjustment_factor: user.metabolic_adjustment_factor || 1,
+            daily_calories: user.daily_calories,
+            daily_protein_g: user.daily_protein_g,
+            daily_carbs_g: user.daily_carbs_g,
+            daily_fat_g: user.daily_fat_g,
+            meal_targets: computedTargets || null,
           }
         : null,
-      program,
       totals,
       mealWindow,
       mealTotals,
-      mealTargets,
+      mealTargets: windowTargets,
       remainingMacros,
     };
   } catch (error) {

@@ -1,8 +1,13 @@
-const { checkRateLimit, incrementUsage } = require('../../shared/middleware/rateLimiter');
+const { checkRateLimit, incrementUsage, checkAndIncrement } = require('../../shared/middleware/rateLimiter');
 
 /**
  * DB Helper: Check and update usage for rate limiting
  * Invoked by orchestrator Lambda (not directly by API Gateway)
+ *
+ * Actions:
+ * - check: Check rate limit without incrementing
+ * - increment: Increment usage without checking
+ * - checkAndIncrement: Check and increment in single operation (preferred)
  */
 exports.handler = async (event) => {
   try {
@@ -15,8 +20,10 @@ exports.handler = async (event) => {
       };
     }
 
+    const userTier = tier || 'free';
+
     if (action === 'check') {
-      const rateCheck = await checkRateLimit(userId, feature, tier || 'free');
+      const rateCheck = await checkRateLimit(userId, feature, userTier);
       return {
         success: true,
         allowed: rateCheck.allowed,
@@ -24,14 +31,20 @@ exports.handler = async (event) => {
         resetAt: rateCheck.resetAt,
       };
     } else if (action === 'increment') {
-      await incrementUsage(userId, feature, tier || 'free');
+      await incrementUsage(userId, feature, userTier);
+      return { success: true };
+    } else if (action === 'checkAndIncrement') {
+      const result = await checkAndIncrement(userId, feature, userTier);
       return {
         success: true,
+        allowed: result.allowed,
+        remaining: result.remaining,
+        resetAt: result.resetAt,
       };
     } else {
       return {
         success: false,
-        error: 'Invalid action. Use "check" or "increment"',
+        error: 'Invalid action. Use "check", "increment", or "checkAndIncrement"',
       };
     }
   } catch (error) {

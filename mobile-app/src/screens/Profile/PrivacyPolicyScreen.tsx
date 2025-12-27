@@ -7,14 +7,16 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 
 export default function PrivacyPolicyScreen() {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
+  const cardGradient = isDark ? ['#263238', '#2C3942'] : ['#ffffff', '#f1f7f8'];
+  const infoGradient = isDark ? ['#1E3A5F', '#2A4A6F'] : ['#e3f2fd', '#f1f8ff'];
 
   const Section = ({ title, content }: { title: string; content: string }) => (
     <View style={styles.section}>
-      <Text variant="titleMedium" style={styles.sectionTitle}>
+      <Text variant="titleMedium" style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>
         {title}
       </Text>
-      <Text variant="bodyMedium" style={styles.sectionContent}>
+      <Text variant="bodyMedium" style={[styles.sectionContent, { color: theme.colors.onSurfaceVariant }]}>
         {content}
       </Text>
     </View>
@@ -25,73 +27,73 @@ export default function PrivacyPolicyScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Header Card */}
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.headerCard}
         >
           <MaterialCommunityIcons name="shield-account" size={48} color="#13c8ec" />
-          <Text variant="headlineMedium" style={styles.headerTitle}>
+          <Text variant="headlineMedium" style={[styles.headerTitle, { color: theme.colors.onSurface }]}>
             Privacy Policy
           </Text>
-          <Text variant="bodyMedium" style={styles.headerSubtitle}>
-            Last updated: December 2024
+          <Text variant="bodyMedium" style={[styles.headerSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+            Last updated: March 2025
           </Text>
         </LinearGradient>
 
         {/* Content Card */}
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.contentCard}
         >
           <Section
             title="Information We Collect"
-            content="We collect information you provide directly to us, including your email, profile information (age, gender, height, weight), dietary preferences, allergies, medical conditions, and food tracking data. We also collect usage information to improve our services."
+            content="We collect information you provide directly, such as your email, username, profile details (age, height, weight, goals), dietary preferences, allergies, and meal logs. If you use photo logging, we process meal images to estimate nutrition. We also collect basic usage and device data to keep the app secure and reliable."
           />
 
           <Section
             title="How We Use Your Information"
-            content="We use your information to provide personalized nutrition recommendations, calculate your metabolic rate, generate meal plans, and track your progress. Your data helps us improve our AI models and app functionality."
+            content="We use your information to personalize your targets, estimate nutrition from photos, provide Foody Finds recommendations, and track your progress over time. We also use aggregated usage data to improve performance, safety, and product decisions."
           />
 
           <Section
-            title="Data Security"
-            content="We implement industry-standard security measures to protect your personal information. Your data is encrypted both in transit and at rest. We never sell your personal information to third parties."
+            title="AI & Third-Party Services"
+            content="We use third-party services to deliver key features, such as AI analysis, restaurant discovery, and subscriptions. These providers process data on our behalf under their own terms. We do not sell your personal information."
           />
 
           <Section
-            title="Third-Party Services"
-            content="We use third-party services like RevenueCat for subscription management and analytics providers to improve our app. These services have their own privacy policies and data practices."
+            title="Data Retention"
+            content="We retain your data while your account is active to provide the service. You can request deletion of your account and associated data at any time."
           />
 
           <Section
             title="Your Rights"
-            content="You have the right to access, update, or delete your personal information at any time. You can also request a copy of your data or opt out of certain data collection practices by contacting our support team."
+            content="You can access and update your information in the app. You may also request a copy of your data or account deletion by contacting support."
           />
 
           <Section
             title="Contact Us"
-            content="If you have questions about this Privacy Policy or how we handle your data, please contact us at privacy@ophem.com"
+            content="If you have questions about this Privacy Policy, please contact us at privacy@ophem.com"
           />
         </LinearGradient>
 
         {/* Info Card */}
         <LinearGradient
-          colors={['#1E3A5F', '#2A4A6F']}
+          colors={infoGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.infoCard}
         >
           <View style={styles.infoCardHeader}>
             <MaterialCommunityIcons name="information-outline" size={20} color="#64B5F6" />
-            <Text variant="labelMedium" style={styles.infoCardBadge}>
+            <Text variant="labelMedium" style={[styles.infoCardBadge, { color: theme.colors.primary }]}>
               YOUR PRIVACY MATTERS
             </Text>
           </View>
-          <Text variant="bodyMedium" style={styles.infoCardText}>
-            We are committed to protecting your privacy and being transparent about how we use your data.
+          <Text variant="bodyMedium" style={[styles.infoCardText, { color: theme.colors.onSurfaceVariant }]}>
+            We are committed to transparent data practices and giving you control over your information.
           </Text>
         </LinearGradient>
       </ScrollView>

@@ -128,41 +128,6 @@ functions:
           method: get
           cors: true
 
-  # Programs - Orchestrators (NO VPC - need Gemini access)
-  createProgram:
-    handler: functions/programs/createProgramOrchestrator.handler
-    timeout: 60
-    # NO VPC - needs internet for Gemini API
-    events:
-      - http:
-          path: /programs/create
-          method: post
-          cors: true
-
-  uploadProgram:
-    handler: functions/programs/uploadProgramOrchestrator.handler
-    timeout: 60
-    # NO VPC - needs internet for Gemini API
-    events:
-      - http:
-          path: /programs/upload
-          method: post
-          cors: true
-
-  getProgram:
-    handler: functions/programs/getProgram.handler
-    vpc:
-      securityGroupIds:
-        - sg-01d770c2ef637021d
-      subnetIds:
-        - subnet-0c8d1ade699c9f486
-        - subnet-0e17a4687b890fb1e
-    events:
-      - http:
-          path: /programs/current
-          method: get
-          cors: true
-
   # Food - analyzeFood is Orchestrator (NO VPC - needs Gemini access)
   analyzeFood:
     handler: functions/food/analyzeFoodOrchestrator.handler
@@ -265,6 +230,45 @@ functions:
           method: get
           cors: true
 
+  getWeeklyRecap:
+    handler: functions/dashboard/getWeeklyRecap.handler
+    timeout: 30
+    # NO VPC - needs internet for Gemini API
+    events:
+      - http:
+          path: /dashboard/weekly-recap
+          method: get
+          cors: true
+
+  getNextStep:
+    handler: functions/dashboard/getNextStep.handler
+    timeout: 30
+    # NO VPC - needs internet for Gemini API
+    events:
+      - http:
+          path: /dashboard/next-step
+          method: get
+          cors: true
+
+  getWeeklyRecapData:
+    handler: functions/helpers/getWeeklyRecapData.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+
+  getNextStepData:
+    handler: functions/helpers/getNextStepData.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    # No HTTP events - invoked by Lambda only
+
   reportWeight:
     handler: functions/dashboard/reportWeight.handler
     vpc:
@@ -343,18 +347,7 @@ functions:
 
   # ============ DB HELPER FUNCTIONS (VPC - invoked by orchestrators) ============
 
-  # Helper: Save program to database
-  saveProgram:
-    handler: functions/helpers/saveProgram.handler
-    vpc:
-      securityGroupIds:
-        - sg-01d770c2ef637021d
-      subnetIds:
-        - subnet-0c8d1ade699c9f486
-        - subnet-0e17a4687b890fb1e
-    # No HTTP events - invoked by Lambda only
-
-  # Helper: Get user context (tier, profile, program, chat history)
+  # Helper: Get user context (tier, profile, chat history)
   getUserContext:
     handler: functions/helpers/getUserContext.handler
     vpc:
@@ -365,7 +358,7 @@ functions:
         - subnet-0e17a4687b890fb1e
     # No HTTP events - invoked by Lambda only
 
-  # Helper: Get Foody Finds context (profile + program + remaining macros)
+  # Helper: Get Foody Finds context (profile + remaining macros)
   getFoodyFindsContext:
     handler: functions/helpers/getFoodyFindsContext.handler
     vpc:
@@ -390,6 +383,17 @@ functions:
   # Helper: Check and update usage for rate limiting
   updateUsage:
     handler: functions/helpers/updateUsage.handler
+    # No HTTP events - invoked by Lambda only
+
+  # Helper: Update daily summary when meals are logged
+  updateDailySummary:
+    handler: functions/helpers/updateDailySummary.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
     # No HTTP events - invoked by Lambda only
 
 resources:

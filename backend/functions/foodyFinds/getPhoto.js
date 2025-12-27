@@ -1,4 +1,5 @@
 const { verifyToken, unauthorizedResponse } = require('../../shared/auth/verifyToken');
+const { getCachedPhoto, setCachedPhoto } = require('../../shared/middleware/foodyFindsCache');
 
 const PLACES_PHOTO_BASE = 'https://maps.googleapis.com/maps/api/place/photo';
 const DEFAULT_MAX_WIDTH = 600;
@@ -36,6 +37,16 @@ exports.handler = async (event) => {
       };
     }
 
+    // Check cache first
+    const cached = await getCachedPhoto(photoReference);
+    if (cached) {
+      return {
+        statusCode: 200,
+        headers,
+        body: JSON.stringify({ success: true, photo_data_url: cached, source: 'cache' }),
+      };
+    }
+
     const apiKey = process.env.GOOGLE_PLACES_API_KEY;
     if (!apiKey) {
       return {
@@ -66,6 +77,9 @@ exports.handler = async (event) => {
     const buffer = Buffer.from(await response.arrayBuffer());
     const base64 = buffer.toString('base64');
     const dataUrl = `data:${contentType};base64,${base64}`;
+
+    // Cache the photo
+    await setCachedPhoto(photoReference, dataUrl);
 
     return {
       statusCode: 200,

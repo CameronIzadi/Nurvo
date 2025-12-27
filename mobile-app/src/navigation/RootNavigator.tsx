@@ -8,6 +8,8 @@ import LaunchScreen from '../screens/LaunchScreen';
 // Auth Screens
 import LoginScreen from '../screens/Auth/LoginScreen';
 import SignupScreen from '../screens/Auth/SignupScreen';
+import TermsOfServiceScreen from '../screens/Profile/TermsOfServiceScreen';
+import PrivacyPolicyScreen from '../screens/Profile/PrivacyPolicyScreen';
 
 // Onboarding Screens
 import OnboardingNavigator from './OnboardingNavigator';
@@ -18,6 +20,8 @@ import MainTabNavigator from './MainTabNavigator';
 export type RootStackParamList = {
   Login: undefined;
   Signup: undefined;
+  TermsOfService: undefined;
+  PrivacyPolicy: undefined;
   Onboarding: undefined;
   Main: undefined;
 };
@@ -38,6 +42,16 @@ export default function RootNavigator() {
         <>
           <Stack.Screen name="Login" component={LoginScreen} />
           <Stack.Screen name="Signup" component={SignupScreen} />
+          <Stack.Screen
+            name="TermsOfService"
+            component={TermsOfServiceScreen}
+            options={{ headerShown: true, title: 'Terms of Service' }}
+          />
+          <Stack.Screen
+            name="PrivacyPolicy"
+            component={PrivacyPolicyScreen}
+            options={{ headerShown: true, title: 'Privacy Policy' }}
+          />
         </>
       ) : !user?.has_completed_onboarding ? (
         // Onboarding Flow

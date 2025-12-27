@@ -4,6 +4,8 @@ import { API_URL } from '../config/constants';
 
 class ApiService {
   private client: AxiosInstance;
+  private dashboardCache?: { data: any; timestamp: number };
+  private dashboardTtlMs = 45 * 1000;
 
   constructor() {
     this.client = axios.create({
@@ -38,13 +40,13 @@ class ApiService {
 
   // ============ AUTH ============
 
-  async login(email: string, password: string) {
-    const response = await this.client.post('/auth/login', { email, password });
+  async login(identifier: string, password: string) {
+    const response = await this.client.post('/auth/login', { identifier, password });
     return response.data;
   }
 
-  async signup(email: string, password: string) {
-    const response = await this.client.post('/auth/signup', { email, password });
+  async signup(email: string, password: string, username: string) {
+    const response = await this.client.post('/auth/signup', { email, password, username });
     return response.data;
   }
 
@@ -70,21 +72,6 @@ class ApiService {
   }
 
   // ============ PROGRAMS ============
-
-  async createProgram(profileData: any) {
-    const response = await this.client.post('/programs/create', profileData);
-    return response.data;
-  }
-
-  async uploadProgram(data: { image?: string; text?: string }) {
-    const response = await this.client.post('/programs/upload', data);
-    return response.data;
-  }
-
-  async getProgram() {
-    const response = await this.client.get('/programs/current');
-    return response.data;
-  }
 
   // ============ FOOD ============
 
@@ -174,8 +161,39 @@ class ApiService {
 
   // ============ DASHBOARD ============
 
-  async getDashboard() {
-    const response = await this.client.get('/dashboard');
+  async getDashboard(force = false) {
+    if (!force && this.dashboardCache) {
+      const age = Date.now() - this.dashboardCache.timestamp;
+      if (age < this.dashboardTtlMs) {
+        return this.dashboardCache.data;
+      }
+    }
+    const timezoneOffsetMinutes = new Date().getTimezoneOffset();
+    const response = await this.client.get('/dashboard', {
+      params: { timezone_offset_minutes: timezoneOffsetMinutes },
+    });
+    if (response.data?.success) {
+      this.dashboardCache = { data: response.data, timestamp: Date.now() };
+    }
+    return response.data;
+  }
+
+  async getWeeklyRecap(weekStart?: string) {
+    const timezoneOffsetMinutes = new Date().getTimezoneOffset();
+    const response = await this.client.get('/dashboard/weekly-recap', {
+      params: {
+        week_start: weekStart,
+        timezone_offset_minutes: timezoneOffsetMinutes,
+      },
+    });
+    return response.data;
+  }
+
+  async getNextStep() {
+    const timezoneOffsetMinutes = new Date().getTimezoneOffset();
+    const response = await this.client.get('/dashboard/next-step', {
+      params: { timezone_offset_minutes: timezoneOffsetMinutes },
+    });
     return response.data;
   }
 

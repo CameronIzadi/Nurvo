@@ -81,11 +81,11 @@ export default function IntensitySelectionScreen({ navigation }: IntensitySelect
         />
       </View>
       <ScrollView contentContainerStyle={styles.content}>
-        <StepIndicator currentStep={2} totalSteps={6} />
+        <StepIndicator currentStep={2} totalSteps={5} />
 
         <View style={styles.header}>
           <Text variant="bodyMedium" style={styles.stepText}>
-            Step 2 of 6
+            Step 2 of 5
           </Text>
           <Text variant="headlineLarge" style={styles.title}>
             Choose your pace.

@@ -24,7 +24,7 @@ const features = [
   {
     icon: 'brain',
     title: 'Adaptive AI',
-    description: 'Evolving plans',
+    description: 'Evolving targets',
   },
   {
     icon: 'account',
@@ -79,7 +79,7 @@ export default function WelcomeScreen({ navigation }: WelcomeScreenProps) {
           icon="arrow-right"
           contentStyle={{ flexDirection: 'row-reverse' }}
         >
-          Build My Plan
+          Set My Targets
         </Button>
 
         {/* Time Estimate Badge */}

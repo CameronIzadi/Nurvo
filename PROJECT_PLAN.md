@@ -2,17 +2,17 @@
 
 **Project Name:** Ophem
 **Platform:** iOS
-**Last Updated:** 2025-12-26
+**Last Updated:** 2025-12-27
 
 ---
 
 ## Executive Summary
 
-Ophem is an AI-powered iOS fitness app that builds personalized nutrition programs from onboarding data and adapts them as you log meals. Users track food by photo, chat with an AI coach, and see weekly weight projections without daily weigh-ins. The system learns individual metabolism over time to improve accuracy. Pro also unlocks Foody Finds—ranked nearby restaurant recommendations with menu/portion guidance tailored to the user’s plan.
+Ophem is an AI-powered iOS nutrition app that turns onboarding data into hidden daily + meal targets. Users log meals by photo, compare against targets, and see projected weekly change and trends without daily weigh-ins. Pro unlocks Foody Finds—ranked nearby restaurant recommendations with menu guidance—and an AI weekly recap that summarizes the week.
 
-**Core Value Proposition:** The most accurate weekly weight projection system that eliminates the need for daily weigh-ins. Track your food, and the AI tells you exactly how much you'll lose/gain each week.
+**Core Value Proposition:** A weekly weight projection system that doesn’t require daily weigh-ins. Log meals, and Ophem projects the week and shows how to stay on pace.
 
-**Key Differentiator:** Self-learning algorithm that adapts to each user's unique metabolism over time, becoming more accurate with every meal logged.
+**Key Differentiator:** Time-aware projection logic that uses meal timing + targets to keep projections stable, even on partial-log days.
 
 ---
 
@@ -49,11 +49,10 @@ Ophem is an AI-powered iOS fitness app that builds personalized nutrition progra
 | Feature | Free Tier | Pro Tier |
 |---------|-----------|----------|
 | **Trial Duration** | 7 days | N/A (monthly sub) |
-| **Program Creation** | 1 program | Unlimited |
 | **Food Photos** | 5 per week | 5 per day (150/month) |
 | **AI Chat** | 10 per day | 50 per day |
-| **Program Tweaks** | 1 major tweak | Unlimited |
 | **Foody Finds** | Disabled | 15 per month |
+| **Weekly Recap (AI)** | Disabled | 1 per week |
 
 ---
 
@@ -68,29 +67,29 @@ Ophem is an AI-powered iOS fitness app that builds personalized nutrition progra
 ## Current Implementation (In App)
 
 1. Launch screen brand gate with animated loader and minimum display time during auth check
-2. Email/password auth with JWT, SecureStore session storage, login/signup/logout
-3. Onboarding flow (6 steps) with step indicator, goal + intensity (lbs/week), personal info with unit toggles, medical conditions, allergies/dislikes, dietary preference, and program option
-4. Maintain goal skips intensity and sets default intensity/target change
-5. Program creation flow (Gemini) with generation status and program review
-6. Program upload flow UI (camera/gallery/text) with processing state (analysis backend TBD)
-7. Food logging: live camera, preview with retake/analyze, AI analysis, confirmation, S3 upload + meal save, usage tracking
-8. Dashboard: projected weekly change hero, daily targets, consistency strip, AI tip (locked until day 1), upgrade card, gear shortcut to Profile
-9. Profile hub: My Program, Weight History, Meal Log, Personal Info, Allergies/Preferences, Medical Conditions, Appearance toggle, legal/support screens
+2. Email/username auth with JWT, SecureStore session storage, login/signup/logout
+3. Onboarding flow (5 steps) with step indicator, goal + intensity (lbs/week), personal info with unit toggles, medical conditions, allergies/dislikes, dietary preference
+4. Hidden daily + meal targets computed from onboarding and stored on profile
+5. Food logging: live camera, preview with retake/analyze, AI analysis, confirmation, S3 upload + meal save, usage tracking
+6. Dashboard: projected weekly change hero, daily targets, consistency strip, trends card, weekly recap card, Up Next meal targets (expandable)
+7. Trends tab: weekly pace, daily breakdown, Pro “next step” message
+8. Weekly recap screen (Pro): AI summary with best/worst meal highlights
+9. Profile hub: Meal Log (last 5), Personal Info, Allergies/Preferences, Medical Conditions, Appearance toggle, legal/support screens
 10. AI chat with history + usage tracking
 11. RevenueCat subscription status + webhook handler
-12. Foody Finds placeholder screen (Pro feature entry point)
+12. Foody Finds map + results + top-match menu recommendations (Pro)
 
 ---
 
 ## Full Implementation (Planned)
 
-1. Foody Finds map entry screen (live map + search CTA) and results screen with macro snapshot + filters
-2. Google Places/Maps integration for nearby restaurant discovery (Pro-only)
-3. Ranked menu recommendations with portion guidance (LLM-assisted)
-4. Program upload OCR/analysis pipeline (Gemini)
-5. Enforce rate limits in orchestrators and align usage with DynamoDB counters
-6. Secure RevenueCat webhooks (Authorization header) and minimal-scope keys
-7. Harden legacy/test-user routes and date validation for meals endpoints
+1. Add daily AI “next step” for Pro with once-per-day caching (optional upgrade from the current rule-based text)
+2. Meal photo gallery grouped by day with 7-day retention + best/worst meal links in weekly recap
+3. Add usage view in Profile (rate limits + usage counters)
+4. Cache Foody Finds photos + menu recommendations (server-side TTL + client cache)
+5. Combine rate-limit check + increment in a single helper to reduce latency
+6. Add a daily summary table for meals to speed dashboard/trends reads
+7. Secure RevenueCat webhooks (Authorization header) and minimal-scope keys
 8. Make API base URL configurable for non-staging builds
 9. Push notifications, Apple Health integration, and progress photos
 10. Expanded analytics and error tracking (Sentry)
@@ -99,13 +98,17 @@ Ophem is an AI-powered iOS fitness app that builds personalized nutrition progra
 
 ## TODO (Later)
 
-- Add Foody Finds map screen (location permissions + search CTA) and results pipeline.
 - Add `/chat/message` smoke test (Gemini usage).
 - Configure `REVENUECAT_WEBHOOK_SECRET` in backend env and redeploy.
 - Secure RevenueCat webhooks with an Authorization header check.
 - Set up an EAS development build for RevenueCat (Expo Go uses mocks only).
 - If using RevenueCat REST API, create a v2 key with minimal scopes (backend-only).
-- Enforce program create/tweak limits in orchestrator handlers.
+- Add profile usage view (limits + usage counters).
+- Add daily AI “next step” for Pro with once-per-day caching (optional).
+- Add meal photo gallery grouped by day with 7-day retention.
+- Cache Foody Finds photos + menu recommendations (server-side TTL + client cache).
+- Combine rate-limit check + increment into a single helper call.
+- Add a daily summary table for meals to speed dashboard/trends reads.
 - Align `/user/usage` with the rate-limiter counters (Dynamo) instead of DB counts.
 - Validate `startDate`/`endDate` in `/food/meals` to avoid invalid date errors.
 - Remove or lock down legacy handlers that accept `test-user` to avoid accidental exposure.

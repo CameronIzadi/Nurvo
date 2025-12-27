@@ -19,12 +19,14 @@ exports.handler = async (event) => {
     }
 
     const result = await db.query(
-      `SELECT u.id, u.email, u.tier, u.trial_ends_at,
+      `SELECT u.id, u.email, u.username, u.tier, u.trial_ends_at,
               s.status as subscription_status,
               p.height_cm, p.weight_kg, p.age, p.gender, p.goal, p.intensity,
               p.target_weight_change_per_week, p.allergies, p.food_dislikes,
               p.dietary_preference, p.medical_conditions,
-              p.metabolic_adjustment_factor, p.user_id as profile_id
+              p.metabolic_adjustment_factor,
+              p.daily_calories, p.daily_protein_g, p.daily_carbs_g, p.daily_fat_g,
+              p.meal_targets, p.user_id as profile_id
        FROM users u
        LEFT JOIN subscriptions s ON u.id = s.user_id AND s.status = 'active'
        LEFT JOIN user_profiles p ON u.id = p.user_id
@@ -42,6 +44,16 @@ exports.handler = async (event) => {
 
     const user = result.rows[0];
 
+    let mealTargets = user.meal_targets;
+    if (mealTargets && typeof mealTargets === 'string') {
+      try {
+        mealTargets = JSON.parse(mealTargets);
+      } catch (error) {
+        console.warn('getProfile meal_targets parse error:', error.message);
+        mealTargets = null;
+      }
+    }
+
     const profile = user.profile_id
       ? {
           height_cm: user.height_cm,
@@ -56,6 +68,11 @@ exports.handler = async (event) => {
           dietary_preference: user.dietary_preference || 'none',
           medical_conditions: user.medical_conditions || [],
           metabolic_adjustment_factor: user.metabolic_adjustment_factor || 1,
+          daily_calories: user.daily_calories,
+          daily_protein_g: user.daily_protein_g,
+          daily_carbs_g: user.daily_carbs_g,
+          daily_fat_g: user.daily_fat_g,
+          meal_targets: mealTargets || null,
         }
       : null;
 
@@ -67,6 +84,7 @@ exports.handler = async (event) => {
         user: {
           id: user.id,
           email: user.email,
+          username: user.username,
           tier: user.tier,
           subscription_status: user.subscription_status,
           trial_ends_at: user.trial_ends_at,

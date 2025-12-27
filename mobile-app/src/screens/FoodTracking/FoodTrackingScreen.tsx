@@ -142,6 +142,7 @@ export default function FoodTrackingScreen() {
         ...mealData,
         image_url: imageUrl,
         logged_at: new Date().toISOString(),
+        timezone_offset_minutes: new Date().getTimezoneOffset(),
       });
       await refreshUsage();
       Alert.alert('Success', 'Meal logged successfully!');

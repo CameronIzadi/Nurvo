@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode, useRef } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { api } from '../services/api';
 import { configureRevenueCat, loginRevenueCat, logoutRevenueCat } from '../services/revenuecat';
@@ -23,11 +23,28 @@ export interface UserProfile {
   dietary_preference: DietaryPreference;
   medical_conditions: string[];
   metabolic_adjustment_factor: number;
+  daily_calories?: number | null;
+  daily_protein_g?: number | null;
+  daily_carbs_g?: number | null;
+  daily_fat_g?: number | null;
+  meal_targets?: {
+    ratios?: {
+      breakfast: number;
+      lunch: number;
+      dinner: number;
+    };
+    windows?: {
+      breakfast: { calories: number; protein_g: number; carbs_g: number; fat_g: number };
+      lunch: { calories: number; protein_g: number; carbs_g: number; fat_g: number };
+      dinner: { calories: number; protein_g: number; carbs_g: number; fat_g: number };
+    };
+  } | null;
 }
 
 export interface User {
   id: string;
   email: string;
+  username?: string | null;
   tier: UserTier;
   subscription_status: 'active' | 'canceled' | 'expired' | null;
   trial_ends_at: string | null;
@@ -39,7 +56,6 @@ export interface UsageStats {
   photos_this_week: number;
   photos_today: number;
   chat_today: number;
-  program_tweaks_used: number;
   foody_finds_used: number;
 }
 
@@ -48,12 +64,12 @@ interface UserContextType {
   usage: UsageStats;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  signup: (email: string, password: string) => Promise<void>;
+  login: (identifier: string, password: string) => Promise<void>;
+  signup: (email: string, password: string, username: string) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (profile: Partial<UserProfile>) => Promise<void>;
   completeOnboarding: () => void;
-  refreshUsage: () => Promise<void>;
+  refreshUsage: (force?: boolean) => Promise<void>;
   refreshUser: () => Promise<void>;
 }
 
@@ -65,11 +81,12 @@ export function UserProvider({ children }: { children: ReactNode }) {
     photos_this_week: 0,
     photos_today: 0,
     chat_today: 0,
-    program_tweaks_used: 0,
     foody_finds_used: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
   const minLaunchDurationMs = 3000;
+  const lastUsageFetchRef = useRef(0);
+  const usageTtlMs = 45 * 1000;
 
   // Check for existing session on mount
   useEffect(() => {
@@ -116,10 +133,10 @@ export function UserProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const login = async (email: string, password: string) => {
+  const login = async (identifier: string, password: string) => {
     setIsLoading(true);
     try {
-      const response = await api.login(email, password);
+      const response = await api.login(identifier, password);
 
       if (response.success && response.token && response.user) {
         // Store the JWT token
@@ -148,10 +165,10 @@ export function UserProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const signup = async (email: string, password: string) => {
+  const signup = async (email: string, password: string, username: string) => {
     setIsLoading(true);
     try {
-      const response = await api.signup(email, password);
+      const response = await api.signup(email, password, username);
 
       if (response.success && response.token && response.user) {
         // Store the JWT token
@@ -190,7 +207,6 @@ export function UserProvider({ children }: { children: ReactNode }) {
         photos_this_week: 0,
         photos_today: 0,
         chat_today: 0,
-        program_tweaks_used: 0,
         foody_finds_used: 0,
       });
     } catch (error) {
@@ -206,13 +222,14 @@ export function UserProvider({ children }: { children: ReactNode }) {
       const response = await api.updateProfile(profileData);
 
       if (response.success) {
+        const nextProfile = response.profile || {
+          ...(user.profile || {}),
+          ...profileData,
+        };
         // Update local user state
         setUser({
           ...user,
-          profile: {
-            ...(user.profile || {}),
-            ...profileData,
-          } as UserProfile,
+          profile: nextProfile as UserProfile,
         });
       } else {
         throw new Error(response.error || 'Failed to update profile');
@@ -232,8 +249,14 @@ export function UserProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const refreshUsage = useCallback(async () => {
+  const refreshUsage = useCallback(async (force = false) => {
     if (!user) return;
+
+    const now = Date.now();
+    if (!force && now - lastUsageFetchRef.current < usageTtlMs) {
+      return;
+    }
+    lastUsageFetchRef.current = now;
 
     try {
       const response = await api.getUsage();
