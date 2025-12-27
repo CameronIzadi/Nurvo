@@ -2,12 +2,12 @@ const db = require('../../shared/db/client');
 
 /**
  * DB Helper: Get user context for AI operations
- * Returns user tier, profile, and optionally current program
+ * Returns user tier, profile, and optionally chat history
  * Invoked by orchestrator Lambda (not directly by API Gateway)
  */
 exports.handler = async (event) => {
   try {
-    const { userId, includeProgram = false, includeChatHistory = false } = event;
+    const { userId, includeChatHistory = false } = event;
 
     if (!userId) {
       return {
@@ -18,11 +18,13 @@ exports.handler = async (event) => {
 
     // Get user info and profile
     const userResult = await db.query(
-      `SELECT u.id, u.tier, u.email,
+      `SELECT u.id, u.tier, u.email, u.username,
               p.goal, p.intensity, p.target_weight_change_per_week,
               p.weight_kg, p.height_cm, p.age, p.gender,
               p.allergies, p.food_dislikes, p.dietary_preference,
-              p.medical_conditions, p.metabolic_adjustment_factor
+              p.medical_conditions, p.metabolic_adjustment_factor,
+              p.daily_calories, p.daily_protein_g, p.daily_carbs_g, p.daily_fat_g,
+              p.meal_targets
        FROM users u
        LEFT JOIN user_profiles p ON u.id = p.user_id
        WHERE u.id = $1`,
@@ -37,12 +39,23 @@ exports.handler = async (event) => {
     }
 
     const user = userResult.rows[0];
+    let mealTargets = user.meal_targets;
+    if (mealTargets && typeof mealTargets === 'string') {
+      try {
+        mealTargets = JSON.parse(mealTargets);
+      } catch (error) {
+        console.warn('getUserContext meal_targets parse error:', error.message);
+        mealTargets = null;
+      }
+    }
+
     const result = {
       success: true,
       user: {
         id: user.id,
         tier: user.tier || 'free',
         email: user.email,
+        username: user.username,
       },
       profile: user.goal ? {
         goal: user.goal,
@@ -57,21 +70,13 @@ exports.handler = async (event) => {
         dietary_preference: user.dietary_preference || 'none',
         medical_conditions: user.medical_conditions || [],
         metabolic_adjustment_factor: user.metabolic_adjustment_factor || 1,
+        daily_calories: user.daily_calories,
+        daily_protein_g: user.daily_protein_g,
+        daily_carbs_g: user.daily_carbs_g,
+        daily_fat_g: user.daily_fat_g,
+        meal_targets: mealTargets || null,
       } : null,
     };
-
-    // Optionally include current program
-    if (includeProgram) {
-      const programResult = await db.query(
-        `SELECT daily_calories, daily_protein_g, daily_carbs_g, daily_fat_g
-         FROM programs
-         WHERE user_id = $1 AND is_active = true
-         ORDER BY created_at DESC
-         LIMIT 1`,
-        [userId]
-      );
-      result.program = programResult.rows[0] || null;
-    }
 
     // Optionally include chat history
     if (includeChatHistory) {

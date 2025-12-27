@@ -1,7 +1,7 @@
 const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
 const { recommendRestaurantMenu } = require('../../shared/ai/geminiClient');
 const { verifyToken, unauthorizedResponse } = require('../../shared/auth/verifyToken');
-const { getTopRestaurant } = require('../../shared/middleware/foodyFindsCache');
+const { getTopRestaurant, getCachedMenu, setCachedMenu } = require('../../shared/middleware/foodyFindsCache');
 
 const lambda = new LambdaClient({ region: process.env.AWS_REGION || 'us-east-1' });
 const STAGE = process.env.STAGE || 'staging';
@@ -78,30 +78,12 @@ const fallbackMenuByMeal = {
       tags: ['Dinner pick', 'Balanced'],
     },
   ],
-  snack: [
-    {
-      name: 'Protein smoothie',
-      description: 'Protein smoothie with fruit',
-      tags: ['Snack pick', 'Quick'],
-    },
-    {
-      name: 'Cottage cheese + berries',
-      description: 'Cottage cheese with fresh berries',
-      tags: ['Snack pick', 'High protein'],
-    },
-    {
-      name: 'Nut butter toast',
-      description: 'Whole-grain toast with nut butter',
-      tags: ['Snack pick', 'Healthy fats'],
-    },
-  ],
 };
 
 const defaultMacroTargets = {
   breakfast: { calories: 400, protein_g: 25, carbs_g: 40, fat_g: 14 },
   lunch: { calories: 550, protein_g: 35, carbs_g: 50, fat_g: 18 },
   dinner: { calories: 600, protein_g: 40, carbs_g: 55, fat_g: 20 },
-  snack: { calories: 250, protein_g: 15, carbs_g: 25, fat_g: 8 },
 };
 
 const getFallbackMenuItems = (mealWindow, remainingMacros, restaurantId) => {
@@ -206,6 +188,20 @@ exports.handler = async (event, context) => {
       };
     }
 
+    // Check menu cache first
+    const cachedMenu = await getCachedMenu(userId, restaurant_id);
+    if (cachedMenu && cachedMenu.length > 0) {
+      return {
+        statusCode: 200,
+        headers,
+        body: JSON.stringify({
+          success: true,
+          menu_items: cachedMenu,
+          source: 'cache',
+        }),
+      };
+    }
+
     const effectiveMealWindow = meal_window || contextResponse.mealWindow;
     const fallbackMenuItems = getFallbackMenuItems(
       effectiveMealWindow,
@@ -239,6 +235,9 @@ exports.handler = async (event, context) => {
       match_score: Math.max(0, Math.min(100, toNumber(item.match_score) || 0)),
       tags: Array.isArray(item.tags) ? item.tags.slice(0, 4) : [],
     })).slice(0, 3);
+
+    // Cache the menu recommendations
+    await setCachedMenu(userId, restaurant_id, normalizedItems);
 
     return {
       statusCode: 200,

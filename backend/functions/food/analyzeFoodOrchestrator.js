@@ -50,7 +50,7 @@ exports.handler = async (event) => {
 
     const tier = contextResponse.user?.tier || 'free';
 
-    // Check rate limit via DB helper
+    // Check and increment rate limit via DB helper
     const rateCheckResult = await lambda.send(new InvokeCommand({
       FunctionName: `ophem-api-${STAGE}-updateUsage`,
       InvocationType: 'RequestResponse',
@@ -58,7 +58,7 @@ exports.handler = async (event) => {
         userId,
         feature: 'photos',
         tier,
-        action: 'check',
+        action: 'checkAndIncrement',
       }),
     }));
 
@@ -79,18 +79,6 @@ exports.handler = async (event) => {
     // Analyze the food image using Gemini AI
     const analysis = await analyzeFood(image, tier);
 
-    // Increment usage counter via DB helper
-    await lambda.send(new InvokeCommand({
-      FunctionName: `ophem-api-${STAGE}-updateUsage`,
-      InvocationType: 'Event', // Fire and forget
-      Payload: JSON.stringify({
-        userId,
-        feature: 'photos',
-        tier,
-        action: 'increment',
-      }),
-    }));
-
     return {
       statusCode: 200,
       headers,
@@ -98,7 +86,7 @@ exports.handler = async (event) => {
         success: true,
         data: analysis,
         usage: {
-          remaining: rateCheck.remaining - 1,
+          remaining: rateCheck.remaining,
         },
       }),
     };

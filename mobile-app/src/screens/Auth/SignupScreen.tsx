@@ -16,6 +16,7 @@ type SignupScreenProps = {
 export default function SignupScreen({ navigation }: SignupScreenProps) {
   const { signup, isLoading } = useUser();
   const { theme, isDark } = useTheme();
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -24,8 +25,17 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
   const [error, setError] = useState('');
 
   const handleSignup = async () => {
-    if (!email || !password || !confirmPassword) {
+    const trimmedUsername = username.trim();
+    const trimmedEmail = email.trim();
+
+    if (!trimmedUsername || !trimmedEmail || !password || !confirmPassword) {
       setError('Please fill in all fields');
+      return;
+    }
+
+    const usernamePattern = /^[a-zA-Z0-9_]{3,20}$/;
+    if (!usernamePattern.test(trimmedUsername)) {
+      setError('Username must be 3-20 characters and use letters, numbers, or underscores');
       return;
     }
 
@@ -46,7 +56,7 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
 
     try {
       setError('');
-      await signup(email, password);
+      await signup(trimmedEmail, password, trimmedUsername);
     } catch (err) {
       setError('Could not create account. Please try again.');
     }
@@ -93,6 +103,20 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
             <Text variant="titleLarge" style={[styles.formTitle, { color: theme.colors.onSurface }]}>
               Create Account
             </Text>
+
+            <TextInput
+              label="Username"
+              value={username}
+              onChangeText={setUsername}
+              mode="outlined"
+              autoCapitalize="none"
+              autoComplete="username"
+              style={styles.input}
+              outlineColor={theme.colors.outline}
+              activeOutlineColor={theme.colors.primary}
+              textColor={theme.colors.onSurface}
+              theme={{ colors: { background: theme.colors.surface } }}
+            />
 
             <TextInput
               label="Email"
@@ -160,12 +184,23 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
                   color={theme.colors.primary}
                 />
               </View>
-              <Text
-                variant="bodySmall"
-                style={[styles.termsText, { color: theme.colors.onSurfaceVariant }]}
-                onPress={() => setAcceptedTerms(!acceptedTerms)}
-              >
-                I agree to the Terms of Service and Privacy Policy
+              <Text variant="bodySmall" style={[styles.termsText, { color: theme.colors.onSurfaceVariant }]}>
+                I agree to the{' '}
+                <Text
+                  variant="bodySmall"
+                  style={[styles.linkText, { color: theme.colors.primary }]}
+                  onPress={() => navigation.navigate('TermsOfService')}
+                >
+                  Terms of Service
+                </Text>
+                {' '}and{' '}
+                <Text
+                  variant="bodySmall"
+                  style={[styles.linkText, { color: theme.colors.primary }]}
+                  onPress={() => navigation.navigate('PrivacyPolicy')}
+                >
+                  Privacy Policy
+                </Text>
               </Text>
             </View>
 
@@ -274,6 +309,10 @@ const styles = StyleSheet.create({
   termsText: {
     flex: 1,
     marginLeft: 8,
+  },
+  linkText: {
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
   errorText: {
     textAlign: 'left',

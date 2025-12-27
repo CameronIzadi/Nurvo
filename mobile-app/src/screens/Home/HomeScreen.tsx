@@ -1,6 +1,6 @@
-import React, { useCallback, useRef, useState } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { Text, Surface, Button, ActivityIndicator } from 'react-native-paper';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { View, StyleSheet, ScrollView, TouchableOpacity, LayoutAnimation, Platform, UIManager, Dimensions } from 'react-native';
+import { Text, Button, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
@@ -10,6 +10,15 @@ import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { api } from '../../services/api';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
+import InteractiveLineGraph from '../../components/InteractiveLineGraph';
+
+const SCREEN_WIDTH = Dimensions.get('window').width;
+
+type MealTargets = {
+  breakfast: { calories: number; protein_g: number; carbs_g: number; fat_g: number };
+  lunch: { calories: number; protein_g: number; carbs_g: number; fat_g: number };
+  dinner: { calories: number; protein_g: number; carbs_g: number; fat_g: number };
+};
 
 type DashboardData = {
   projected_weight_change: number;
@@ -21,41 +30,134 @@ type DashboardData = {
   target_calories: number;
   target_protein: number;
   target_fat: number;
+  targets?: {
+    daily?: { calories: number; protein_g: number; carbs_g: number; fat_g: number };
+    meals?: MealTargets | null;
+  } | null;
+  meal_window?: MealWindow | null;
+  trends?: TrendsData | null;
+  weekly_recap?: WeeklyRecapInfo | null;
 };
+
+type TrendDay = {
+  date: string;
+  calories: number;
+  projected_change_lbs: number;
+  meals_logged: number;
+};
+
+type TrendsData = {
+  week_start: string;
+  week_end: string;
+  today_index: number;
+  today_meals_count: number;
+  target_weekly_change_lbs: number;
+  target_daily_calories: number;
+  days: TrendDay[];
+};
+
+type WeeklyRecapInfo = {
+  available: boolean;
+  week_start: string;
+  week_end: string;
+};
+
+type MealWindow = 'breakfast' | 'lunch' | 'dinner';
+
+const MEAL_WINDOW_LABELS: Record<MealWindow, string> = {
+  breakfast: 'Breakfast',
+  lunch: 'Lunch',
+  dinner: 'Dinner',
+};
+
+const MACRO_META = {
+  calories: {
+    label: 'Calories',
+    icon: 'fire',
+    color: '#FF6B35',
+    track: 'rgba(255, 107, 53, 0.2)',
+    gradient: ['#FF6B35', '#FF9A54'],
+  },
+  protein: {
+    label: 'Protein',
+    icon: 'egg',
+    color: '#13c8ec',
+    track: 'rgba(19, 200, 236, 0.2)',
+    gradient: ['#13c8ec', '#6FE3FF'],
+  },
+  carbs: {
+    label: 'Carbs',
+    icon: 'bread-slice',
+    color: '#8BC34A',
+    track: 'rgba(139, 195, 74, 0.2)',
+    gradient: ['#8BC34A', '#C5E1A5'],
+  },
+  fat: {
+    label: 'Fat',
+    icon: 'cheese',
+    color: '#FFC107',
+    track: 'rgba(255, 193, 7, 0.2)',
+    gradient: ['#FFC107', '#FFE082'],
+  },
+} as const;
+
+const getMealWindowForHour = (hour: number): MealWindow => {
+  if (hour >= 5 && hour < 11) return 'breakfast';
+  if (hour >= 11 && hour < 16) return 'lunch';
+  return 'dinner';
+};
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 export default function HomeScreen() {
   const { user, refreshUsage } = useUser();
   const { theme, isDark } = useTheme();
   const isFree = user?.tier === 'free';
+  const isPro = user?.tier === 'pro';
   const navigation = useNavigation();
   const tabBarHeight = useBottomTabBarHeight();
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showMealTargets, setShowMealTargets] = useState(false);
   const hasFetchedRef = useRef(false);
+  const lastDashboardFetchRef = useRef(0);
+  const dashboardTtlMs = 45 * 1000;
+  const cardGradient = isDark ? ['#334852', '#3E5862'] : ['#415660', '#4C646E'];
+  const upgradeGradient = isDark ? ['#2C353A', '#364046'] : ['#3A4348', '#4B545A'];
 
   const fetchDashboard = useCallback(async () => {
     const showLoading = !hasFetchedRef.current;
     if (showLoading) setLoading(true);
 
     try {
+      const now = Date.now();
+      if (!showLoading && dashboardData && now - lastDashboardFetchRef.current < dashboardTtlMs) {
+        return;
+      }
+
       const response = await api.getDashboard();
       if (response.success && response.dashboard) {
         const d = response.dashboard;
         setDashboardData({
           projected_weight_change: d.projection?.projected_change_lbs || 0,
-          avg_daily_calories: d.weekly?.days_logged
-            ? Math.round(d.weekly.calories_logged / d.weekly.days_logged)
-            : 0,
+          avg_daily_calories: d.today?.calories || 0,
           avg_daily_protein: d.today?.protein_g || 0,
           avg_daily_fat: d.today?.fat_g || 0,
           days_tracked: d.weekly?.days_logged || 0,
           current_weight: d.projection?.current_weight_kg
             ? Math.round(d.projection.current_weight_kg * 2.205)
             : 0,
-          target_calories: d.program?.daily_calories || d.today?.target_calories || 2000,
-          target_protein: d.program?.daily_protein_g || 150,
-          target_fat: 70,
+          target_calories: d.targets?.daily?.calories || d.today?.target_calories || 2000,
+          target_protein: d.targets?.daily?.protein_g || d.today?.target_protein_g || 150,
+          target_fat: d.targets?.daily?.fat_g || d.today?.target_fat_g || 70,
+          targets: d.targets || null,
+          meal_window: d.meal_window || null,
+          trends: d.trends || null,
+          weekly_recap: d.weekly_recap || null,
         });
+        lastDashboardFetchRef.current = now;
       }
       await refreshUsage();
     } catch (err) {
@@ -66,7 +168,7 @@ export default function HomeScreen() {
         hasFetchedRef.current = true;
       }
     }
-  }, [refreshUsage]);
+  }, [dashboardData, refreshUsage]);
 
   useFocusEffect(
     useCallback(() => {
@@ -87,6 +189,76 @@ export default function HomeScreen() {
     return `${formatDate(start)}-${formatDate(end).split(' ')[1]}`;
   };
 
+  const formatDateRange = (startKey?: string, endKey?: string) => {
+    if (!startKey || !endKey) return '';
+    const startDate = new Date(`${startKey}T00:00:00`);
+    const endDate = new Date(`${endKey}T00:00:00`);
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return '';
+    const formatDate = (d: Date) =>
+      d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return `${formatDate(startDate)}-${formatDate(endDate).split(' ')[1]}`;
+  };
+
+  const data = dashboardData || {
+    projected_weight_change: 0,
+    avg_daily_calories: 0,
+    avg_daily_protein: 0,
+    avg_daily_fat: 0,
+    days_tracked: 0,
+    current_weight: user?.profile?.weight_kg ? Math.round(user.profile.weight_kg * 2.205) : 0,
+    target_calories: 2000,
+    target_protein: 150,
+    target_fat: 70,
+    targets: null,
+    meal_window: null,
+    trends: null,
+    weekly_recap: null,
+  };
+
+  const isOnTrack =
+    isLosingWeight
+      ? data.projected_weight_change < 0
+      : data.projected_weight_change > 0;
+
+  const handleUpgrade = async () => {
+    try {
+      await showRevenueCatPaywall();
+    } catch (error) {
+      console.error('RevenueCat paywall error:', error);
+    }
+  };
+
+  const handleToggleMealTargets = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setShowMealTargets((prev) => !prev);
+  };
+
+  const trackColor = isOnTrack ? '#4CAF50' : '#FF6B6B';
+  const mealWindow = data.meal_window || getMealWindowForHour(new Date().getHours());
+  const mealWindowLabel = MEAL_WINDOW_LABELS[mealWindow];
+  const currentMealTargets = data.targets?.meals?.[mealWindow] || null;
+
+  const trendDays = data.trends?.days || [];
+  const trendRange = formatDateRange(data.trends?.week_start, data.trends?.week_end);
+  const weeklyRecap = data.weekly_recap;
+  const weeklyRecapRange = formatDateRange(weeklyRecap?.week_start, weeklyRecap?.week_end);
+  const dayLabels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const targetWeeklyChange = data.trends?.target_weekly_change_lbs ?? 0;
+  const todayProjection =
+    data.trends?.days?.[data.trends?.today_index ?? 0]?.projected_change_lbs ?? null;
+
+  const graphData = useMemo(() => {
+    return trendDays.map((day, index) => {
+      const dateObj = new Date(`${day.date}T00:00:00`);
+      const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
+      return {
+        date: day.date,
+        label: dayLabels[index] || dayName.charAt(0),
+        value: day.projected_change_lbs,
+      };
+    });
+  }, [trendDays]);
+
   if (loading) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -103,54 +275,68 @@ export default function HomeScreen() {
     );
   }
 
-  const data = dashboardData || {
-    projected_weight_change: 0,
-    avg_daily_calories: 0,
-    avg_daily_protein: 0,
-    avg_daily_fat: 0,
-    days_tracked: 0,
-    current_weight: user?.profile?.weight_kg ? Math.round(user.profile.weight_kg * 2.205) : 0,
-    target_calories: 2000,
-    target_protein: 150,
-    target_fat: 70,
-  };
-
-  const isOnTrack =
-    isLosingWeight
-      ? data.projected_weight_change < 0
-      : data.projected_weight_change > 0;
-
-  const handleUpgrade = async () => {
-    try {
-      await showRevenueCatPaywall();
-    } catch (error) {
-      console.error('RevenueCat paywall error:', error);
-    }
-  };
-
-  const trackColor = isOnTrack ? '#4CAF50' : '#FF6B6B';
-
   const renderMacroBar = (
-    label: string,
+    macro: { label: string; icon: string; color: string; track: string; gradient: string[] },
     current: number,
-    target: number,
-    color: string
+    target: number
   ) => {
     const progress = target > 0 ? Math.min(current / target, 1) : 0;
     return (
       <View style={styles.macroRow}>
         <View style={styles.macroLabelRow}>
-          <Text variant="bodyMedium" style={styles.macroLabel}>
-            {label}
-          </Text>
+          <View style={styles.macroLabelGroup}>
+            <View style={[styles.macroIconWrap, { backgroundColor: `${macro.color}22` }]}>
+              <MaterialCommunityIcons name={macro.icon} size={14} color={macro.color} />
+            </View>
+            <Text variant="bodyMedium" style={styles.macroLabel}>
+              {macro.label}
+            </Text>
+          </View>
           <Text variant="bodySmall" style={styles.macroValue}>
             {current}/{target}
           </Text>
         </View>
-        <View style={styles.macroTrack}>
-          <View style={[styles.macroBar, { width: `${progress * 100}%`, backgroundColor: color }]} />
+        <View style={[styles.macroTrack, { backgroundColor: macro.track }]}>
+          <LinearGradient
+            colors={macro.gradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={[styles.macroBar, { width: `${progress * 100}%` }]}
+          />
         </View>
       </View>
+    );
+  };
+
+  const renderUpNextItem = (macro: { label: string; icon: string; color: string }, value: string) => (
+    <View style={styles.upNextItem}>
+      <View style={styles.upNextLabelRow}>
+        <View style={[styles.upNextIconWrap, { backgroundColor: `${macro.color}22` }]}>
+          <MaterialCommunityIcons name={macro.icon} size={16} color={macro.color} />
+        </View>
+        <Text variant="labelSmall" style={[styles.upNextLabel, { color: macro.color }]}>
+          {macro.label}
+        </Text>
+      </View>
+      <Text variant="titleMedium" style={styles.upNextValue}>
+        {value}
+      </Text>
+    </View>
+  );
+
+  const handleOpenTrends = () => {
+    navigation.navigate('Profile' as never, {
+      state: {
+        index: 1,
+        routes: [{ name: 'ProfileMain' }, { name: 'Trends' }],
+      },
+    } as never);
+  };
+
+  const handleOpenWeeklyRecap = () => {
+    navigation.navigate(
+      'Profile' as never,
+      { screen: 'WeeklyRecap', params: { weekStart: weeklyRecap?.week_start } } as never
     );
   };
 
@@ -175,7 +361,7 @@ export default function HomeScreen() {
 
         {/* Hero Metric - Focal Point */}
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.heroCard}
@@ -223,21 +409,21 @@ export default function HomeScreen() {
         </View>
 
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.macroCard}
         >
-          {renderMacroBar('Calories', data.avg_daily_calories, data.target_calories, '#FF6B35')}
-          {renderMacroBar('Protein', data.avg_daily_protein, data.target_protein, '#13c8ec')}
-          {renderMacroBar('Fat', data.avg_daily_fat, data.target_fat, '#FFC107')}
+          {renderMacroBar(MACRO_META.calories, data.avg_daily_calories, data.target_calories)}
+          {renderMacroBar(MACRO_META.protein, data.avg_daily_protein, data.target_protein)}
+          {renderMacroBar(MACRO_META.fat, data.avg_daily_fat, data.target_fat)}
         </LinearGradient>
 
         {/* Secondary Cards */}
         <View style={styles.secondaryGrid}>
           {/* Consistency Card - Minimal 7-day strip */}
           <LinearGradient
-            colors={['#263238', '#2C3942']}
+            colors={cardGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.consistencyCard}
@@ -267,7 +453,7 @@ export default function HomeScreen() {
 
           {/* AI Tip Card - with accent border */}
           <LinearGradient
-            colors={['#263238', '#2C3942']}
+            colors={cardGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.tipCard}
@@ -294,7 +480,7 @@ export default function HomeScreen() {
         {/* Upgrade Card (Free Tier) */}
         {isFree && (
           <LinearGradient
-            colors={['#1A1A1A', '#212121']}
+            colors={upgradeGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.upgradeCard}
@@ -319,6 +505,161 @@ export default function HomeScreen() {
             </Button>
           </LinearGradient>
         )}
+
+        {/* Up Next */}
+        <View style={styles.sectionHeader}>
+          <Text variant="titleLarge" style={[styles.sectionTitle, { color: theme.colors.onBackground }]}>
+            Up Next
+          </Text>
+        </View>
+
+        <TouchableOpacity activeOpacity={0.9} onPress={handleToggleMealTargets}>
+          <LinearGradient
+            colors={cardGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.upNextCard}
+          >
+            <View style={styles.upNextHeader}>
+              <View>
+                <Text variant="titleMedium" style={styles.upNextTitle}>
+                  {mealWindowLabel}
+                </Text>
+                <Text variant="labelSmall" style={styles.upNextSubtitle}>
+                  Targets for this meal
+                </Text>
+              </View>
+              <View style={styles.upNextChevron}>
+                <MaterialCommunityIcons
+                  name={showMealTargets ? 'chevron-up' : 'chevron-down'}
+                  size={22}
+                  color="#B0BEC5"
+                />
+                <MaterialCommunityIcons name="clock-outline" size={18} color="#B0BEC5" />
+              </View>
+            </View>
+
+            {currentMealTargets ? (
+              <View style={styles.upNextGrid}>
+                {renderUpNextItem(MACRO_META.calories, `${currentMealTargets.calories}`)}
+                {renderUpNextItem(MACRO_META.protein, `${currentMealTargets.protein_g}g`)}
+                {renderUpNextItem(MACRO_META.carbs, `${currentMealTargets.carbs_g}g`)}
+                {renderUpNextItem(MACRO_META.fat, `${currentMealTargets.fat_g}g`)}
+              </View>
+            ) : (
+              <Text variant="bodySmall" style={styles.upNextEmptyText}>
+                Log a meal to calibrate your targets for this time of day.
+              </Text>
+            )}
+
+            {showMealTargets && data.targets?.meals ? (
+              <>
+                <View style={styles.upNextDivider} />
+                <View style={styles.upNextFullGrid}>
+                  {(Object.keys(MEAL_WINDOW_LABELS) as MealWindow[]).map((windowKey) => {
+                    const targets = data.targets?.meals?.[windowKey];
+                    if (!targets) return null;
+                    return (
+                      <View key={windowKey} style={styles.upNextFullItem}>
+                        <Text variant="labelSmall" style={styles.upNextFullTitle}>
+                          {MEAL_WINDOW_LABELS[windowKey]}
+                        </Text>
+                        <Text variant="bodySmall" style={styles.upNextFullValue}>
+                          {targets.calories} cal · {targets.protein_g}g P · {targets.carbs_g}g C · {targets.fat_g}g F
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              </>
+            ) : null}
+          </LinearGradient>
+        </TouchableOpacity>
+
+        {weeklyRecap?.available && (
+          <TouchableOpacity activeOpacity={0.9} onPress={isPro ? handleOpenWeeklyRecap : handleUpgrade}>
+            <LinearGradient
+              colors={cardGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.recapCard}
+            >
+              <View style={styles.recapHeaderRow}>
+                <View>
+                  <Text variant="titleMedium" style={styles.recapTitle}>
+                    Weekly Recap
+                  </Text>
+                  <Text variant="labelSmall" style={styles.recapSubtitle}>
+                    {weeklyRecapRange ? `Week of ${weeklyRecapRange}` : 'Last week'}
+                  </Text>
+                </View>
+                <MaterialCommunityIcons
+                  name={isPro ? 'chevron-right' : 'lock'}
+                  size={22}
+                  color="#B0BEC5"
+                />
+              </View>
+              <Text variant="bodySmall" style={styles.recapHint}>
+                {isPro
+                  ? 'Tap to view your AI recap and weekly highlights.'
+                  : 'Upgrade to Pro to unlock your weekly AI recap.'}
+              </Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        )}
+
+        <TouchableOpacity activeOpacity={0.9} onPress={handleOpenTrends}>
+          <LinearGradient
+            colors={cardGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.trendCard}
+          >
+            <View style={styles.trendHeaderRow}>
+              <View>
+                <Text variant="titleMedium" style={styles.trendTitle}>
+                  Trends
+                </Text>
+                <Text variant="labelSmall" style={styles.trendSubtitle}>
+                  {trendRange ? `Week of ${trendRange}` : 'This week'}
+                </Text>
+              </View>
+              <MaterialCommunityIcons name="chevron-right" size={22} color="#B0BEC5" />
+            </View>
+
+            {graphData.length > 0 ? (
+              <>
+                <View style={styles.trendSummaryRow}>
+                  <Text variant="bodySmall" style={styles.trendSummaryLabel}>
+                    Goal {targetWeeklyChange > 0 ? '+' : ''}
+                    {targetWeeklyChange.toFixed(1)} lbs/wk
+                  </Text>
+                  {todayProjection != null && (
+                    <Text variant="bodySmall" style={styles.trendSummaryValue}>
+                      Today {todayProjection > 0 ? '+' : ''}
+                      {todayProjection.toFixed(1)} lbs
+                    </Text>
+                  )}
+                </View>
+                <View style={styles.graphContainer}>
+                  <InteractiveLineGraph
+                    data={graphData}
+                    width={SCREEN_WIDTH - 80}
+                    height={190}
+                    todayIndex={data.trends?.today_index}
+                  />
+                </View>
+                <Text variant="labelSmall" style={styles.graphHint}>
+                  Hold to see daily details
+                </Text>
+              </>
+            ) : (
+              <Text variant="bodySmall" style={styles.trendEmptyText}>
+                Log meals to start tracking your daily pace.
+              </Text>
+            )}
+          </LinearGradient>
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
@@ -432,6 +773,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  macroLabelGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  macroIconWrap: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   macroLabel: {
     color: '#E8EEF2',
     fontWeight: '500',
@@ -534,5 +887,152 @@ const styles = StyleSheet.create({
   upgradeButtonLabel: {
     color: '#212121',
     fontWeight: '700',
+  },
+
+  // Up Next
+  upNextCard: {
+    borderRadius: 20,
+    padding: 20,
+    gap: 16,
+    marginBottom: 24,
+  },
+  upNextHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  upNextChevron: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  upNextTitle: {
+    color: '#E8EEF2',
+    fontWeight: '700',
+  },
+  upNextSubtitle: {
+    color: '#90A4AE',
+    marginTop: 2,
+  },
+  upNextGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  upNextItem: {
+    flexBasis: '48%',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderRadius: 12,
+    padding: 12,
+    gap: 4,
+  },
+  upNextLabel: {
+    color: '#90A4AE',
+    letterSpacing: 0.4,
+  },
+  upNextLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  upNextIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  upNextValue: {
+    color: '#E8EEF2',
+    fontWeight: '600',
+  },
+  upNextEmptyText: {
+    color: '#B0BEC5',
+  },
+  upNextDivider: {
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  upNextFullGrid: {
+    gap: 10,
+  },
+  upNextFullItem: {
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: 12,
+    padding: 12,
+  },
+  upNextFullTitle: {
+    color: '#B0BEC5',
+    letterSpacing: 0.4,
+    marginBottom: 4,
+  },
+  upNextFullValue: {
+    color: '#E8EEF2',
+  },
+
+  recapCard: {
+    borderRadius: 20,
+    padding: 20,
+    gap: 10,
+    marginBottom: 24,
+  },
+  recapHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  recapTitle: {
+    color: '#E8EEF2',
+    fontWeight: '700',
+  },
+  recapSubtitle: {
+    color: '#90A4AE',
+    marginTop: 2,
+  },
+  recapHint: {
+    color: '#B0BEC5',
+  },
+
+  trendCard: {
+    borderRadius: 20,
+    padding: 20,
+    gap: 12,
+    marginBottom: 16,
+  },
+  trendHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  trendTitle: {
+    color: '#E8EEF2',
+    fontWeight: '700',
+  },
+  trendSubtitle: {
+    color: '#90A4AE',
+    marginTop: 2,
+  },
+  trendSummaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  trendSummaryLabel: {
+    color: '#B0BEC5',
+  },
+  trendSummaryValue: {
+    color: '#B0BEC5',
+  },
+  graphContainer: {
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  graphHint: {
+    color: '#78909C',
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  trendEmptyText: {
+    color: '#B0BEC5',
   },
 });

@@ -9,7 +9,7 @@ import { api } from '../../services/api';
 
 type Meal = {
   id: string;
-  date: string;
+  logged_at: string;
   image_url?: string;
   food_name: string;
   calories: number;
@@ -19,18 +19,31 @@ type Meal = {
 };
 
 export default function MealLogScreen() {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
+  const cardGradient = isDark ? ['#263238', '#2C3942'] : ['#ffffff', '#f1f7f8'];
+  const infoGradient = isDark ? ['#1E3A5F', '#2A4A6F'] : ['#e3f2fd', '#f1f8ff'];
   const [meals, setMeals] = useState<Meal[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchMeals = async () => {
       try {
-        // Mock data for now - replace with actual API call
-        // const response = await api.getMealHistory();
-        setMeals([]);
+        const end = new Date();
+        const start = new Date();
+        start.setDate(end.getDate() - 30);
+
+        const response = await api.getMeals(start.toISOString(), end.toISOString());
+        if (response.success && Array.isArray(response.meals)) {
+          const sorted = [...response.meals].sort(
+            (a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime()
+          );
+          setMeals(sorted.slice(0, 5));
+        } else {
+          setMeals([]);
+        }
       } catch (err) {
         console.error('Failed to fetch meals:', err);
+        setMeals([]);
       } finally {
         setLoading(false);
       }
@@ -65,16 +78,16 @@ export default function MealLogScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Header Card */}
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.headerCard}
         >
           <MaterialCommunityIcons name="history" size={48} color="#13c8ec" />
-          <Text variant="headlineMedium" style={styles.headerTitle}>
+          <Text variant="headlineMedium" style={[styles.headerTitle, { color: theme.colors.onSurface }]}>
             Meal Log
           </Text>
-          <Text variant="bodyMedium" style={styles.headerSubtitle}>
+          <Text variant="bodyMedium" style={[styles.headerSubtitle, { color: theme.colors.onSurfaceVariant }]}>
             Your nutrition history
           </Text>
         </LinearGradient>
@@ -83,7 +96,7 @@ export default function MealLogScreen() {
           meals.map((meal) => (
             <LinearGradient
               key={meal.id}
-              colors={['#263238', '#2C3942']}
+              colors={cardGradient}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.mealCard}
@@ -91,12 +104,12 @@ export default function MealLogScreen() {
               <View style={styles.mealHeader}>
                 <View style={styles.mealTitleRow}>
                   <MaterialCommunityIcons name="food" size={20} color="#13c8ec" />
-                  <Text variant="titleMedium" style={styles.mealName}>
+                  <Text variant="titleMedium" style={[styles.mealName, { color: theme.colors.onSurface }]}>
                     {meal.food_name}
                   </Text>
                 </View>
-                <Text variant="bodySmall" style={styles.mealDate}>
-                  {formatDate(meal.date)}
+                <Text variant="bodySmall" style={[styles.mealDate, { color: theme.colors.onSurfaceVariant }]}>
+                  {formatDate(meal.logged_at)}
                 </Text>
               </View>
 
@@ -107,25 +120,25 @@ export default function MealLogScreen() {
               <View style={styles.macrosRow}>
                 <View style={styles.macroItem}>
                   <MaterialCommunityIcons name="fire" size={16} color="#FF6B35" />
-                  <Text variant="labelMedium" style={styles.macroValue}>
+                  <Text variant="labelMedium" style={[styles.macroValue, { color: theme.colors.onSurfaceVariant }]}>
                     {meal.calories} cal
                   </Text>
                 </View>
                 <View style={styles.macroItem}>
                   <MaterialCommunityIcons name="food-drumstick" size={16} color="#13c8ec" />
-                  <Text variant="labelMedium" style={styles.macroValue}>
+                  <Text variant="labelMedium" style={[styles.macroValue, { color: theme.colors.onSurfaceVariant }]}>
                     {meal.protein_g}g protein
                   </Text>
                 </View>
                 <View style={styles.macroItem}>
                   <MaterialCommunityIcons name="bread-slice" size={16} color="#FFC107" />
-                  <Text variant="labelMedium" style={styles.macroValue}>
+                  <Text variant="labelMedium" style={[styles.macroValue, { color: theme.colors.onSurfaceVariant }]}>
                     {meal.carbs_g}g carbs
                   </Text>
                 </View>
                 <View style={styles.macroItem}>
                   <MaterialCommunityIcons name="water" size={16} color="#FF9800" />
-                  <Text variant="labelMedium" style={styles.macroValue}>
+                  <Text variant="labelMedium" style={[styles.macroValue, { color: theme.colors.onSurfaceVariant }]}>
                     {meal.fat_g}g fat
                   </Text>
                 </View>
@@ -134,16 +147,16 @@ export default function MealLogScreen() {
           ))
         ) : (
           <LinearGradient
-            colors={['#263238', '#2C3942']}
+            colors={cardGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.emptyCard}
           >
             <MaterialCommunityIcons name="food-off" size={64} color="#546E7A" />
-            <Text variant="titleMedium" style={styles.emptyTitle}>
+            <Text variant="titleMedium" style={[styles.emptyTitle, { color: theme.colors.onSurface }]}>
               No Meals Yet
             </Text>
-            <Text variant="bodyMedium" style={styles.emptyText}>
+            <Text variant="bodyMedium" style={[styles.emptyText, { color: theme.colors.onSurfaceVariant }]}>
               Start logging meals by taking photos with the camera button!
             </Text>
           </LinearGradient>
@@ -151,18 +164,18 @@ export default function MealLogScreen() {
 
         {/* Info Card */}
         <LinearGradient
-          colors={['#1E3A5F', '#2A4A6F']}
+          colors={infoGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.infoCard}
         >
           <View style={styles.infoCardHeader}>
             <MaterialCommunityIcons name="information-outline" size={20} color="#64B5F6" />
-            <Text variant="labelMedium" style={styles.infoCardBadge}>
+            <Text variant="labelMedium" style={[styles.infoCardBadge, { color: theme.colors.primary }]}>
               TIP
             </Text>
           </View>
-          <Text variant="bodyMedium" style={styles.infoCardText}>
+          <Text variant="bodyMedium" style={[styles.infoCardText, { color: theme.colors.onSurfaceVariant }]}>
             Your meal history helps us provide better recommendations and track your progress over time.
           </Text>
         </LinearGradient>

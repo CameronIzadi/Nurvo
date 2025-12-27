@@ -1,5 +1,5 @@
 const { verifyToken, unauthorizedResponse } = require('../../shared/auth/verifyToken');
-const { checkRateLimit, incrementUsage } = require('../../shared/middleware/rateLimiter');
+const { checkAndIncrement } = require('../../shared/middleware/rateLimiter');
 
 const DEFAULT_RADIUS_METERS = 5000;
 const PLACES_API_BASE = 'https://maps.googleapis.com/maps/api/place/nearbysearch/json';
@@ -38,19 +38,6 @@ exports.handler = async (event) => {
       };
     }
 
-    const rateCheck = await checkRateLimit(userId, 'foody_finds', userTier);
-    if (!rateCheck.allowed) {
-      return {
-        statusCode: 429,
-        headers,
-        body: JSON.stringify({
-          error: 'Foody Finds rate limit exceeded',
-          remaining: rateCheck.remaining,
-          resetAt: rateCheck.resetAt,
-        }),
-      };
-    }
-
     const { latitude, longitude, radius } = event.queryStringParameters || {};
     const lat = Number(latitude);
     const lng = Number(longitude);
@@ -61,6 +48,20 @@ exports.handler = async (event) => {
         statusCode: 400,
         headers,
         body: JSON.stringify({ error: 'latitude and longitude are required' }),
+      };
+    }
+
+    // Check and increment rate limit in single operation
+    const rateResult = await checkAndIncrement(userId, 'foody_finds', userTier);
+    if (!rateResult.allowed) {
+      return {
+        statusCode: 429,
+        headers,
+        body: JSON.stringify({
+          error: 'Foody Finds rate limit exceeded',
+          remaining: rateResult.remaining,
+          resetAt: rateResult.resetAt,
+        }),
       };
     }
 
@@ -95,22 +96,15 @@ exports.handler = async (event) => {
       types: place.types,
     }));
 
-    const responseBody = {
-      success: true,
-      status: data.status,
-      places,
-    };
-
-    try {
-      await incrementUsage(userId, 'foody_finds', userTier);
-    } catch (error) {
-      console.warn('Foody Finds usage increment failed:', error.message);
-    }
-
     return {
       statusCode: 200,
       headers,
-      body: JSON.stringify(responseBody),
+      body: JSON.stringify({
+        success: true,
+        status: data.status,
+        places,
+        remaining: rateResult.remaining,
+      }),
     };
   } catch (error) {
     console.error('Foody Finds nearby error:', error);

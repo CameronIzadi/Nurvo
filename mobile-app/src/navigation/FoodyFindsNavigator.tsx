@@ -12,7 +12,7 @@ export type FoodyFindsStackParamList = {
   FoodyFindsResults: {
     latitude: number;
     longitude: number;
-    mealWindow?: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+    mealWindow?: 'breakfast' | 'lunch' | 'dinner';
     radiusMiles?: number;
     serviceStyle?: 'quick_bite' | 'sit_down';
   };

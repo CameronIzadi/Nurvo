@@ -3,24 +3,28 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useTheme } from '../context/ThemeContext';
 
 import ProfileScreen from '../screens/Profile/ProfileScreen';
-import ViewProgramScreen from '../screens/Profile/ViewProgramScreen';
 import PersonalInfoScreen from '../screens/Profile/PersonalInfoScreen';
 import AllergiesPreferencesScreen from '../screens/Profile/AllergiesPreferencesScreen';
 import MedicalConditionsEditScreen from '../screens/Profile/MedicalConditionsEditScreen';
 import WeightHistoryScreen from '../screens/Profile/WeightHistoryScreen';
 import MealLogScreen from '../screens/Profile/MealLogScreen';
+import MealPhotoGalleryScreen from '../screens/Profile/MealPhotoGalleryScreen';
 import PrivacyPolicyScreen from '../screens/Profile/PrivacyPolicyScreen';
 import TermsOfServiceScreen from '../screens/Profile/TermsOfServiceScreen';
 import HelpSupportScreen from '../screens/Profile/HelpSupportScreen';
+import TrendsScreen from '../screens/Profile/TrendsScreen';
+import WeeklyRecapScreen from '../screens/Profile/WeeklyRecapScreen';
 
 export type ProfileStackParamList = {
   ProfileMain: undefined;
-  ViewProgram: undefined;
   PersonalInfo: undefined;
   AllergiesPreferences: undefined;
   MedicalConditionsEdit: undefined;
   WeightHistory: undefined;
+  Trends: undefined;
   MealLog: undefined;
+  MealPhotoGallery: undefined;
+  WeeklyRecap: { weekStart?: string } | undefined;
   PrivacyPolicy: undefined;
   TermsOfService: undefined;
   HelpSupport: undefined;
@@ -51,11 +55,6 @@ export default function ProfileNavigator() {
         options={{ headerShown: false }}
       />
       <Stack.Screen
-        name="ViewProgram"
-        component={ViewProgramScreen}
-        options={{ title: 'My Program' }}
-      />
-      <Stack.Screen
         name="PersonalInfo"
         component={PersonalInfoScreen}
         options={{ title: 'Personal Info' }}
@@ -76,9 +75,24 @@ export default function ProfileNavigator() {
         options={{ title: 'Weight History' }}
       />
       <Stack.Screen
+        name="Trends"
+        component={TrendsScreen}
+        options={{ title: 'Trends' }}
+      />
+      <Stack.Screen
         name="MealLog"
         component={MealLogScreen}
         options={{ title: 'Meal Log' }}
+      />
+      <Stack.Screen
+        name="MealPhotoGallery"
+        component={MealPhotoGalleryScreen}
+        options={{ title: 'Meal Gallery' }}
+      />
+      <Stack.Screen
+        name="WeeklyRecap"
+        component={WeeklyRecapScreen}
+        options={{ title: 'Weekly Recap' }}
       />
       <Stack.Screen
         name="PrivacyPolicy"

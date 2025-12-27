@@ -19,7 +19,7 @@ type FoodyFindsStackParamList = {
   FoodyFindsResults: {
     latitude: number;
     longitude: number;
-    mealWindow?: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+    mealWindow?: 'breakfast' | 'lunch' | 'dinner';
     radiusMiles?: number;
     serviceStyle?: ServiceStyle;
   };
@@ -37,7 +37,7 @@ export default function FoodyFindsMapScreen() {
   const [loading, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
-  const [selectedMeal, setSelectedMeal] = useState<'breakfast' | 'lunch' | 'dinner' | 'snack'>('lunch');
+  const [selectedMeal, setSelectedMeal] = useState<'breakfast' | 'lunch' | 'dinner'>('lunch');
   const [selectedRadius, setSelectedRadius] = useState(5);
   const [selectedServiceStyle, setSelectedServiceStyle] = useState<ServiceStyle>('quick_bite');
 
@@ -45,7 +45,6 @@ export default function FoodyFindsMapScreen() {
     { value: 'breakfast', label: 'Breakfast' },
     { value: 'lunch', label: 'Lunch' },
     { value: 'dinner', label: 'Dinner' },
-    { value: 'snack', label: 'Snack' },
   ] as const;
   const radiusOptions = [1, 2, 5, 10];
   const serviceStyleOptions = [

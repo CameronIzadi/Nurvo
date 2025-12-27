@@ -7,14 +7,16 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 
 export default function TermsOfServiceScreen() {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
+  const cardGradient = isDark ? ['#263238', '#2C3942'] : ['#ffffff', '#f1f7f8'];
+  const warningGradient = isDark ? ['#3E2723', '#4E342E'] : ['#fff1e6', '#ffe8d6'];
 
   const Section = ({ title, content }: { title: string; content: string }) => (
     <View style={styles.section}>
-      <Text variant="titleMedium" style={styles.sectionTitle}>
+      <Text variant="titleMedium" style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>
         {title}
       </Text>
-      <Text variant="bodyMedium" style={styles.sectionContent}>
+      <Text variant="bodyMedium" style={[styles.sectionContent, { color: theme.colors.onSurfaceVariant }]}>
         {content}
       </Text>
     </View>
@@ -25,83 +27,83 @@ export default function TermsOfServiceScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Header Card */}
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.headerCard}
         >
           <MaterialCommunityIcons name="file-document" size={48} color="#13c8ec" />
-          <Text variant="headlineMedium" style={styles.headerTitle}>
+          <Text variant="headlineMedium" style={[styles.headerTitle, { color: theme.colors.onSurface }]}>
             Terms of Service
           </Text>
-          <Text variant="bodyMedium" style={styles.headerSubtitle}>
-            Last updated: December 2024
+          <Text variant="bodyMedium" style={[styles.headerSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+            Last updated: March 2025
           </Text>
         </LinearGradient>
 
         {/* Content Card */}
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.contentCard}
         >
           <Section
             title="Acceptance of Terms"
-            content="By accessing and using Ophem, you accept and agree to be bound by these Terms of Service. If you do not agree to these terms, please do not use our service."
+            content="By creating an account or using Ophem, you agree to these Terms. If you do not agree, do not use the service."
           />
 
           <Section
             title="Service Description"
-            content="Ophem provides AI-powered nutrition tracking and meal planning services. Our recommendations are based on general nutritional guidelines and should not replace professional medical advice."
+            content="Ophem provides AI-powered nutrition tracking, meal insights, photo analysis, and restaurant recommendations. Information provided by Ophem is for general wellness and does not replace professional medical advice."
           />
 
           <Section
             title="User Responsibilities"
-            content="You are responsible for maintaining the confidentiality of your account, providing accurate information, and using the service in compliance with all applicable laws. You agree not to misuse the service or interfere with its operation."
+            content="You are responsible for your account, keeping your credentials secure, and providing accurate information. You agree not to misuse the service, attempt to access it improperly, or disrupt other users."
           />
 
           <Section
             title="Subscription & Billing"
-            content="Subscriptions are billed through your app store account. You can cancel at any time through your app store settings. Refunds are handled according to app store policies."
+            content="Subscriptions are billed through your app store account. You can cancel at any time in your app store settings. Refunds follow the app store's policies."
           />
 
           <Section
             title="Medical Disclaimer"
-            content="Ophem is not a medical service and does not provide medical advice. Always consult with qualified healthcare professionals before making changes to your diet, especially if you have medical conditions or are taking medications."
+            content="Ophem is not a medical service. Consult a qualified healthcare professional before making changes to diet or exercise, especially if you have medical conditions or take medications."
           />
 
           <Section
             title="Limitation of Liability"
-            content="We provide the service 'as is' without warranties of any kind. We are not liable for any damages resulting from your use of the service, including but not limited to health outcomes or data loss."
+            content="The service is provided 'as is' without warranties. To the fullest extent permitted by law, Ophem is not liable for damages arising from your use of the service."
           />
 
           <Section
             title="Changes to Terms"
-            content="We reserve the right to modify these terms at any time. We will notify you of significant changes. Continued use of the service after changes constitutes acceptance of the new terms."
+            content="We may update these Terms over time. Continued use of the service after changes means you accept the updated Terms."
           />
 
           <Section
             title="Contact"
-            content="For questions about these Terms of Service, contact us at legal@ophem.com"
+            content="For questions about these Terms, contact us at legal@ophem.com"
           />
         </LinearGradient>
 
         {/* Warning Card */}
         <LinearGradient
-          colors={['#3E2723', '#4E342E']}
+          colors={warningGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.warningCard}
         >
           <View style={styles.warningCardHeader}>
             <MaterialCommunityIcons name="alert-outline" size={20} color="#FFAB91" />
-            <Text variant="labelMedium" style={styles.warningCardBadge}>
+            <Text variant="labelMedium" style={[styles.warningCardBadge, { color: theme.colors.primary }]}>
               IMPORTANT
             </Text>
           </View>
-          <Text variant="bodyMedium" style={styles.warningCardText}>
-            Please read these terms carefully. Using Ophem means you agree to these terms and our Privacy Policy.
+          <Text variant="bodyMedium" style={[styles.warningCardText, { color: theme.colors.onSurfaceVariant }]}>
+            Please read these terms carefully. Using Ophem means you agree to these Terms and our Privacy Policy.
           </Text>
         </LinearGradient>
       </ScrollView>

@@ -1,5 +1,9 @@
+const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
 const db = require('../../shared/db/client');
 const { verifyToken, unauthorizedResponse } = require('../../shared/auth/verifyToken');
+
+const lambda = new LambdaClient({ region: process.env.AWS_REGION || 'us-east-1' });
+const STAGE = process.env.STAGE || 'staging';
 
 /**
  * Log a meal
@@ -36,6 +40,7 @@ exports.handler = async (event) => {
       image_uri,
       meal_type,
       logged_at,
+      timezone_offset_minutes,
     } = body;
 
     // Validate required fields
@@ -46,6 +51,8 @@ exports.handler = async (event) => {
         body: JSON.stringify({ error: 'Food name and calories are required' }),
       };
     }
+
+    const mealDate = logged_at ? new Date(logged_at) : new Date();
 
     // Insert meal
     const result = await db.query(
@@ -70,9 +77,28 @@ exports.handler = async (event) => {
         notes || null,
         image_url || image_uri || null,
         meal_type || null,
-        logged_at ? new Date(logged_at) : new Date(),
+        mealDate,
       ]
     );
+
+    // Update daily summary (fire and forget)
+    const offsetMinutesRaw = Number(timezone_offset_minutes);
+    const offsetMinutes = Number.isFinite(offsetMinutesRaw) ? offsetMinutesRaw : 0;
+    const offsetMs = offsetMinutes * 60 * 1000;
+    const localDate = new Date(mealDate.getTime() - offsetMs);
+    const dateKey = localDate.toISOString().split('T')[0];
+    lambda.send(new InvokeCommand({
+      FunctionName: `ophem-api-${STAGE}-updateDailySummary`,
+      InvocationType: 'Event',
+      Payload: JSON.stringify({
+        userId,
+        date: dateKey,
+        logged_at: mealDate.toISOString(),
+        timezone_offset_minutes: offsetMinutes,
+        action: 'add',
+        meal: { calories, protein_g, carbs_g, fat_g },
+      }),
+    })).catch((err) => console.warn('updateDailySummary invoke failed:', err.message));
 
     return {
       statusCode: 201,

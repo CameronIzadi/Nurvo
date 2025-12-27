@@ -16,22 +16,23 @@ type LoginScreenProps = {
 export default function LoginScreen({ navigation }: LoginScreenProps) {
   const { login, isLoading } = useUser();
   const { theme, isDark } = useTheme();
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
 
   const handleLogin = async () => {
-    if (!email || !password) {
+    const trimmedIdentifier = identifier.trim();
+    if (!trimmedIdentifier || !password) {
       setError('Please fill in all fields');
       return;
     }
 
     try {
       setError('');
-      await login(email, password);
+      await login(trimmedIdentifier, password);
     } catch (err) {
-      setError('Invalid email or password');
+      setError('Invalid email/username or password');
     }
   };
 
@@ -78,13 +79,13 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
             </Text>
 
             <TextInput
-              label="Email"
-              value={email}
-              onChangeText={setEmail}
+              label="Email or Username"
+              value={identifier}
+              onChangeText={setIdentifier}
               mode="outlined"
-              keyboardType="email-address"
+              keyboardType="default"
               autoCapitalize="none"
-              autoComplete="email"
+              autoComplete="username"
               style={styles.input}
               outlineColor={theme.colors.outline}
               activeOutlineColor={theme.colors.primary}

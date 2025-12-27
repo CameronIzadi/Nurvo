@@ -19,7 +19,7 @@ const DIETARY_OPTIONS: { id: DietaryPreference; label: string; emoji: string; de
 ];
 
 export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
-  const { updateProfile } = useUser();
+  const { updateProfile, completeOnboarding } = useUser();
   const [dietaryPreference, setDietaryPreference] = useState<DietaryPreference>('none');
   const [selectedAllergens, setSelectedAllergens] = useState<string[]>([]);
   const [foodDislikes, setFoodDislikes] = useState<string[]>([]);
@@ -51,7 +51,7 @@ export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
       allergies: selectedAllergens,
       food_dislikes: foodDislikes,
     });
-    navigation.navigate('ProgramOption');
+    completeOnboarding();
   };
 
   return (
@@ -74,14 +74,14 @@ export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <StepIndicator currentStep={5} totalSteps={6} />
+          <StepIndicator currentStep={5} totalSteps={5} />
           <View style={styles.header}>
-          <Text variant="bodyMedium" style={styles.stepIndicator}>Step 5 of 6</Text>
+          <Text variant="bodyMedium" style={styles.stepIndicator}>Step 5 of 5</Text>
           <Text variant="headlineMedium" style={styles.title}>
             Refine Your Nutrition
           </Text>
           <Text variant="bodyLarge" style={styles.subtitle}>
-            We'll make sure your meal plan avoids these foods
+            We'll make sure your targets avoid these foods
           </Text>
         </View>
 

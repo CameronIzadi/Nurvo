@@ -48,9 +48,9 @@ export default function MedicalConditionsScreen({ navigation }: MedicalCondition
         />
       </View>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <StepIndicator currentStep={4} totalSteps={6} />
+        <StepIndicator currentStep={4} totalSteps={5} />
         <View style={styles.header}>
-          <Text variant="bodyMedium" style={styles.stepIndicator}>Step 4 of 6</Text>
+          <Text variant="bodyMedium" style={styles.stepIndicator}>Step 4 of 5</Text>
           <Text variant="headlineMedium" style={styles.title}>
             Any medical conditions?
           </Text>
