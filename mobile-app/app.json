@@ -9,7 +9,7 @@
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#0f0f12"
     },
     "assetBundlePatterns": [
       "**/*"
@@ -20,7 +20,8 @@
       "buildNumber": "1",
       "infoPlist": {
         "NSCameraUsageDescription": "Ophem needs camera access to take photos of your meals for nutritional analysis.",
-        "NSPhotoLibraryUsageDescription": "Ophem needs photo library access to upload existing photos of your meals."
+        "NSPhotoLibraryUsageDescription": "Ophem needs photo library access to upload existing photos of your meals.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "plugins": [
@@ -39,8 +40,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "your-project-id"
+        "projectId": "adb49a9d-1e9f-42be-a227-eb0ff024fad0"
       }
-    }
+    },
+    "owner": "cameronizadi"
   }
 }

@@ -280,14 +280,14 @@ exports.handler = async (event) => {
     const places = placesData.results || [];
     const filteredPlaces = filterPlacesForSearch(places, mealWindow, serviceStyle);
 
-    const restaurants = filteredPlaces.map((place) => {
+    const restaurants = filteredPlaces.map((place, index) => {
       const distance = calculateDistance(
         latitude,
         longitude,
         place.geometry?.location?.lat,
         place.geometry?.location?.lng
       );
-      const photoReference = place.photos?.[0]?.photo_reference;
+      const photoReference = index < 6 ? place.photos?.[0]?.photo_reference : null;
 
       return {
         id: place.place_id,

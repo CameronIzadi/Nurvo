@@ -80,11 +80,7 @@ export default function WelcomeScreen({ navigation }: WelcomeScreenProps) {
         {/* Header with App Name */}
         <View style={styles.header}>
           <View style={[styles.logoContainer, { backgroundColor: onboardingColors.surface }]}>
-            <MaterialCommunityIcons
-              name="star-four-points"
-              size={28}
-              color={onboardingColors.text}
-            />
+            <Image source={require('../../../assets/icon.png')} style={styles.logoImage} />
           </View>
           <Text variant="headlineLarge" style={[styles.appName, { color: onboardingColors.text }]}>
             Ophem
@@ -156,12 +152,17 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   logoContainer: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
+    width: 72,
+    height: 72,
+    borderRadius: 18,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 12,
+  },
+  logoImage: {
+    width: 56,
+    height: 56,
+    borderRadius: 14,
   },
   appName: {
     fontWeight: '700',
