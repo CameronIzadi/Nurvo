@@ -1,5 +1,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
+import { useTheme } from '../context/ThemeContext';
+import { getOnboardingColors } from '../config/onboardingTheme';
 
 interface StepIndicatorProps {
   currentStep: number;
@@ -7,36 +9,35 @@ interface StepIndicatorProps {
 }
 
 export default function StepIndicator({ currentStep, totalSteps }: StepIndicatorProps) {
+  const { theme } = useTheme();
+  const onboardingColors = getOnboardingColors(theme);
+  const progress = currentStep / totalSteps;
+
   return (
     <View style={styles.container}>
-      {Array.from({ length: totalSteps }, (_, index) => (
+      <View style={[styles.track, { backgroundColor: onboardingColors.border }]}>
         <View
-          key={index}
           style={[
-            styles.pill,
-            index < currentStep && styles.pillActive,
+            styles.fill,
+            { width: `${progress * 100}%`, backgroundColor: onboardingColors.buttonEnabled },
           ]}
         />
-      ))}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 16,
+    marginBottom: 24,
   },
-  pill: {
-    width: 32,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#E0E0E0',
+  track: {
+    height: 4,
+    borderRadius: 2,
+    overflow: 'hidden',
   },
-  pillActive: {
-    backgroundColor: '#13c8ec',
+  fill: {
+    height: '100%',
+    borderRadius: 2,
   },
 });

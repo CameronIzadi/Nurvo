@@ -10,6 +10,7 @@ import { RATE_LIMITS } from '../../config/constants';
 import { useTheme } from '../../context/ThemeContext';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
 import { ProfileStackParamList } from '../../navigation/ProfileNavigator';
+import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
 
 type ProfileScreenNavigationProp = NativeStackNavigationProp<ProfileStackParamList, 'ProfileMain'>;
 
@@ -19,6 +20,7 @@ export default function ProfileScreen() {
   const { theme, themeMode, setThemeMode, isDark } = useTheme();
   const tabBarHeight = useBottomTabBarHeight();
   const isPro = user?.tier === 'pro';
+  const openUpgrade = useUpgradeNavigation();
 
   const usageItems = [
     {
@@ -28,18 +30,19 @@ export default function ProfileScreen() {
       limit: isPro ? RATE_LIMITS.pro.photos_per_day : RATE_LIMITS.free.photos_per_week,
     },
     {
-      key: 'chat',
-      label: 'AI Chat (per day)',
-      used: usage.chat_today,
-      limit: isPro ? RATE_LIMITS.pro.chat_per_day : RATE_LIMITS.free.chat_per_day,
-    },
-    {
       key: 'foody',
       label: 'Foody Finds (per month)',
       used: usage.foody_finds_used || 0,
       limit: isPro ? RATE_LIMITS.pro.foody_finds_per_month : RATE_LIMITS.free.foody_finds_per_month,
     },
   ];
+
+  const iconColors = {
+    neutral: theme.colors.onSurface,
+    warning: '#FFC107',
+    danger: theme.colors.error,
+    accent: theme.colors.secondary,
+  };
 
   const renderUsageRow = (item: { key: string; label: string; used: number; limit: number }) => {
     const isUnlimited = item.limit === Infinity;
@@ -81,6 +84,8 @@ export default function ProfileScreen() {
   };
 
   const handleUpgrade = async () => {
+    const didNavigate = openUpgrade();
+    if (didNavigate) return;
     try {
       await showRevenueCatPaywall();
     } catch (error: any) {
@@ -118,7 +123,7 @@ export default function ProfileScreen() {
               Upgrade to Pro
             </Text>
             <Text variant="bodyMedium" style={styles.upgradeDescription}>
-              Get unlimited photo uploads, AI chat messages, and unlock all features.
+              Get unlimited photo uploads and unlock all features.
             </Text>
             <Button
               mode="contained"
@@ -155,7 +160,7 @@ export default function ProfileScreen() {
               description="Height, weight, age, gender"
               titleStyle={{ color: theme.colors.onSurface }}
               descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="account" color={theme.colors.primary} />}
+              left={(props) => <List.Icon {...props} icon="account" color={iconColors.neutral} />}
               right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
               onPress={() => navigation.navigate('PersonalInfo')}
             />
@@ -165,7 +170,7 @@ export default function ProfileScreen() {
               description="View food restrictions"
               titleStyle={{ color: theme.colors.onSurface }}
               descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="food-off" color={theme.colors.primary} />}
+              left={(props) => <List.Icon {...props} icon="food-off" color={iconColors.warning} />}
               right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
               onPress={() => navigation.navigate('AllergiesPreferences')}
             />
@@ -175,7 +180,7 @@ export default function ProfileScreen() {
               description="Conditions affecting metabolism"
               titleStyle={{ color: theme.colors.onSurface }}
               descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="medical-bag" color={theme.colors.primary} />}
+              left={(props) => <List.Icon {...props} icon="medical-bag" color={iconColors.danger} />}
               right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
               onPress={() => navigation.navigate('MedicalConditionsEdit')}
             />
@@ -192,16 +197,6 @@ export default function ProfileScreen() {
               left={(props) => <List.Icon {...props} icon="chart-line" color={theme.colors.primary} />}
               right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
               onPress={() => navigation.navigate('WeightHistory')}
-            />
-            <Divider style={{ backgroundColor: theme.colors.outline }} />
-            <List.Item
-              title="Trends"
-              description="Daily pace and weekly recaps"
-              titleStyle={{ color: theme.colors.onSurface }}
-              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="chart-line-variant" color={theme.colors.primary} />}
-              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-              onPress={() => navigation.navigate('Trends')}
             />
             <Divider style={{ backgroundColor: theme.colors.outline }} />
             <List.Item
@@ -233,7 +228,7 @@ export default function ProfileScreen() {
               description="Choose your theme"
               titleStyle={{ color: theme.colors.onSurface }}
               descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="brightness-6" color={theme.colors.primary} />}
+              left={(props) => <List.Icon {...props} icon="brightness-6" color={iconColors.warning} />}
             />
             <View style={styles.themeSelector}>
               <SegmentedButtons
@@ -265,7 +260,7 @@ export default function ProfileScreen() {
             <List.Item
               title="Privacy Policy"
               titleStyle={{ color: theme.colors.onSurface }}
-              left={(props) => <List.Icon {...props} icon="shield-account" color={theme.colors.primary} />}
+              left={(props) => <List.Icon {...props} icon="shield-account" color={iconColors.neutral} />}
               right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
               onPress={() => navigation.navigate('PrivacyPolicy')}
             />
@@ -273,7 +268,7 @@ export default function ProfileScreen() {
             <List.Item
               title="Terms of Service"
               titleStyle={{ color: theme.colors.onSurface }}
-              left={(props) => <List.Icon {...props} icon="file-document" color={theme.colors.primary} />}
+              left={(props) => <List.Icon {...props} icon="file-document" color={iconColors.neutral} />}
               right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
               onPress={() => navigation.navigate('TermsOfService')}
             />
@@ -281,7 +276,7 @@ export default function ProfileScreen() {
             <List.Item
               title="Help & Support"
               titleStyle={{ color: theme.colors.onSurface }}
-              left={(props) => <List.Icon {...props} icon="help-circle" color={theme.colors.primary} />}
+              left={(props) => <List.Icon {...props} icon="help-circle" color={iconColors.neutral} />}
               right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
               onPress={() => navigation.navigate('HelpSupport')}
             />

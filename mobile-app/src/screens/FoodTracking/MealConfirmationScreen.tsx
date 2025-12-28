@@ -61,7 +61,7 @@ export default function MealConfirmationScreen({
   onConfirm,
 }: MealConfirmationScreenProps) {
   const insets = useSafeAreaInsets();
-  const { theme, isDark } = useTheme();
+  const { theme, isDark, appColors } = useTheme();
   const { user } = useUser();
   const [mealName, setMealName] = useState(analysisResult.food_name);
   const [mealType, setMealType] = useState<MealType>(
@@ -337,7 +337,7 @@ export default function MealConfirmationScreen({
           <Text style={[styles.formLabel, { color: theme.colors.onSurfaceVariant }]}>
             Meal Name
           </Text>
-          <View style={[styles.inputContainer, { backgroundColor: isDark ? theme.colors.surfaceVariant : '#FFFFFF' }]}>
+          <View style={[styles.inputContainer, { backgroundColor: isDark ? theme.colors.surfaceVariant : appColors.surface }]}>
             <TextInput
               style={[styles.textInput, { color: theme.colors.onSurface }]}
               value={mealName}
@@ -371,7 +371,7 @@ export default function MealConfirmationScreen({
                   styles.mealTypeChip,
                   mealType === option.value
                     ? { backgroundColor: theme.colors.primary }
-                    : { backgroundColor: isDark ? theme.colors.surfaceVariant : '#FFFFFF' },
+                    : { backgroundColor: isDark ? theme.colors.surfaceVariant : appColors.surface },
                 ]}
                 onPress={() => setMealType(option.value)}
                 activeOpacity={0.7}
@@ -380,7 +380,7 @@ export default function MealConfirmationScreen({
                   style={[
                     styles.mealTypeText,
                     mealType === option.value
-                      ? { color: isDark ? '#101f22' : '#000000', fontWeight: 'bold' }
+                      ? { color: isDark ? theme.colors.background : appColors.text, fontWeight: 'bold' }
                       : { color: theme.colors.onSurfaceVariant },
                   ]}
                 >
@@ -477,7 +477,7 @@ export default function MealConfirmationScreen({
           ]}
         >
           <TouchableOpacity
-            style={[styles.retakeButton, { backgroundColor: isDark ? theme.colors.surfaceVariant : '#f3f4f6' }]}
+            style={[styles.retakeButton, { backgroundColor: isDark ? theme.colors.surfaceVariant : appColors.surfaceAlt }]}
             onPress={onRetake}
             activeOpacity={0.7}
           >
@@ -489,8 +489,8 @@ export default function MealConfirmationScreen({
             activeOpacity={0.8}
             disabled={isSubmitting}
           >
-            <IconButton icon="check" iconColor={isDark ? '#101f22' : '#000000'} size={24} />
-            <Text style={[styles.confirmText, { color: isDark ? '#101f22' : '#000000' }]}>
+            <IconButton icon="check" iconColor={isDark ? theme.colors.background : appColors.text} size={24} />
+            <Text style={[styles.confirmText, { color: isDark ? theme.colors.background : appColors.text }]}>
               {isSubmitting ? 'Saving...' : 'Confirm & Log Meal'}
             </Text>
           </TouchableOpacity>

@@ -9,8 +9,9 @@ import { useTheme } from '../../context/ThemeContext';
 import { useUser } from '../../context/UserContext';
 import { api } from '../../services/api';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
-import { ProfileStackParamList } from '../../navigation/ProfileNavigator';
+import { TrendsStackParamList } from '../../navigation/TrendsNavigator';
 import { RouteProp } from '@react-navigation/native';
+import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -44,11 +45,12 @@ const formatDateRange = (startKey?: string, endKey?: string) => {
   return `${formatDate(startDate)}-${formatDate(endDate).split(' ')[1]}`;
 };
 
-type WeeklyRecapRouteProp = RouteProp<ProfileStackParamList, 'WeeklyRecap'>;
+type WeeklyRecapRouteProp = RouteProp<TrendsStackParamList, 'WeeklyRecap'>;
 
 export default function WeeklyRecapScreen() {
-  const { theme } = useTheme();
+  const { theme, appColors } = useTheme();
   const { user } = useUser();
+  const openUpgrade = useUpgradeNavigation();
   const route = useRoute<WeeklyRecapRouteProp>();
   const isPro = user?.tier === 'pro';
   const [recap, setRecap] = useState<Recap | null>(null);
@@ -92,6 +94,8 @@ export default function WeeklyRecapScreen() {
   );
 
   const handleUpgrade = async () => {
+    const didNavigate = openUpgrade();
+    if (didNavigate) return;
     try {
       await showRevenueCatPaywall();
     } catch (error) {
@@ -99,9 +103,11 @@ export default function WeeklyRecapScreen() {
     }
   };
 
+  const cardGradient = appColors.cardGradient;
+
   if (loading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
+      <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['bottom']}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
           <Text variant="bodyLarge" style={[styles.loadingText, { color: theme.colors.onSurfaceVariant }]}>
@@ -114,27 +120,27 @@ export default function WeeklyRecapScreen() {
 
   if (!isPro) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
+      <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <LinearGradient
-            colors={['#2A3034', '#323B40']}
+            colors={cardGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.lockedCard}
           >
-            <MaterialCommunityIcons name="lock" size={36} color="#B0BEC5" />
-            <Text variant="titleLarge" style={styles.lockedTitle}>
+            <MaterialCommunityIcons name="lock" size={36} color={appColors.textMuted} />
+            <Text variant="titleLarge" style={[styles.lockedTitle, { color: appColors.cardText }]}>
               Weekly Recap is Pro
             </Text>
-            <Text variant="bodyMedium" style={styles.lockedText}>
+            <Text variant="bodyMedium" style={[styles.lockedText, { color: appColors.textMuted }]}>
               Upgrade to unlock your AI weekly recap with best meals, trends, and a performance rating.
             </Text>
             <Button
               mode="contained"
               onPress={handleUpgrade}
               style={styles.lockedButton}
-              buttonColor="#FFFFFF"
-              textColor="#1F2A30"
+              buttonColor={appColors.surface}
+              textColor={appColors.text}
             >
               Upgrade
             </Button>
@@ -147,67 +153,67 @@ export default function WeeklyRecapScreen() {
   const recapWeekRange = formatDateRange(recap?.week_start || weekStart, recap?.week_end);
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
+    <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.headerCard}
         >
           <MaterialCommunityIcons name="star-outline" size={44} color="#13c8ec" />
-          <Text variant="headlineSmall" style={styles.headerTitle}>
+          <Text variant="headlineSmall" style={[styles.headerTitle, { color: appColors.cardText }]}>
             Weekly Recap
           </Text>
-          <Text variant="bodySmall" style={styles.headerSubtitle}>
+          <Text variant="bodySmall" style={[styles.headerSubtitle, { color: appColors.textSoft }]}>
             {recapWeekRange ? `Week of ${recapWeekRange}` : 'Last week'}
           </Text>
         </LinearGradient>
 
         {error ? (
           <LinearGradient
-            colors={['#2A3034', '#323B40']}
+            colors={cardGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.errorCard}
           >
             <MaterialCommunityIcons name="alert-circle" size={28} color="#FF6B6B" />
-            <Text variant="bodyMedium" style={styles.errorText}>
+            <Text variant="bodyMedium" style={[styles.errorText, { color: appColors.textMuted }]}>
               {error}
             </Text>
           </LinearGradient>
         ) : !available ? (
           <LinearGradient
-            colors={['#263238', '#2C3942']}
+            colors={cardGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.emptyCard}
           >
             <MaterialCommunityIcons name="calendar-remove" size={40} color="#546E7A" />
-            <Text variant="titleMedium" style={styles.emptyTitle}>
+            <Text variant="titleMedium" style={[styles.emptyTitle, { color: appColors.cardText }]}>
               No Recap Yet
             </Text>
-            <Text variant="bodyMedium" style={styles.emptyText}>
+            <Text variant="bodyMedium" style={[styles.emptyText, { color: appColors.textSoft }]}>
               Log meals this week to unlock your recap next week.
             </Text>
           </LinearGradient>
         ) : (
           <>
             <LinearGradient
-              colors={['#263238', '#2C3942']}
+              colors={cardGradient}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.ratingCard}
             >
-              <Text variant="labelSmall" style={styles.ratingLabel}>
+              <Text variant="labelSmall" style={[styles.ratingLabel, { color: appColors.textSoft }]}>
                 WEEKLY RATING
               </Text>
-              <Text variant="displaySmall" style={styles.ratingValue}>
+              <Text variant="displaySmall" style={[styles.ratingValue, { color: appColors.cardText }]}>
                 {recap?.rating ?? '--'}
-                <Text variant="titleLarge" style={styles.ratingUnit}>/10</Text>
+                <Text variant="titleLarge" style={[styles.ratingUnit, { color: appColors.textMuted }]}>/10</Text>
               </Text>
               {recap?.summary ? (
-                <Text variant="bodyMedium" style={styles.ratingSummary}>
+                <Text variant="bodyMedium" style={[styles.ratingSummary, { color: appColors.textMuted }]}>
                   {recap.summary}
                 </Text>
               ) : null}
@@ -218,28 +224,33 @@ export default function WeeklyRecapScreen() {
               onPress={() => recap?.best_meal?.image_url && setSelectedMeal(recap.best_meal)}
             >
               <LinearGradient
-                colors={['#263238', '#2C3942']}
+                colors={cardGradient}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.mealCard}
               >
                 <View style={styles.mealHeader}>
                   <MaterialCommunityIcons name="star" size={18} color="#FFC107" />
-                  <Text variant="titleMedium" style={styles.mealTitle}>
+                  <Text variant="titleMedium" style={[styles.mealTitle, { color: appColors.cardText }]}>
                     Best Meal
                   </Text>
                   {recap?.best_meal?.image_url && (
-                    <MaterialCommunityIcons name="image" size={16} color="#90A4AE" style={{ marginLeft: 'auto' }} />
+                    <MaterialCommunityIcons
+                      name="image"
+                      size={16}
+                      color={appColors.textSoft}
+                      style={{ marginLeft: 'auto' }}
+                    />
                   )}
                 </View>
                 {recap?.best_meal?.image_url && (
                   <Image source={{ uri: recap.best_meal.image_url }} style={styles.mealThumbnail} />
                 )}
-                <Text variant="titleSmall" style={styles.mealName}>
+                <Text variant="titleSmall" style={[styles.mealName, { color: appColors.cardText }]}>
                   {recap?.best_meal?.name || 'Not enough data'}
                 </Text>
                 {recap?.best_meal?.reason ? (
-                  <Text variant="bodySmall" style={styles.mealReason}>
+                  <Text variant="bodySmall" style={[styles.mealReason, { color: appColors.textSoft }]}>
                     {recap.best_meal.reason}
                   </Text>
                 ) : null}
@@ -251,28 +262,33 @@ export default function WeeklyRecapScreen() {
               onPress={() => recap?.worst_meal?.image_url && setSelectedMeal(recap.worst_meal)}
             >
               <LinearGradient
-                colors={['#263238', '#2C3942']}
+                colors={cardGradient}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.mealCard}
               >
                 <View style={styles.mealHeader}>
                   <MaterialCommunityIcons name="alert-circle" size={18} color="#FF6B6B" />
-                  <Text variant="titleMedium" style={styles.mealTitle}>
+                  <Text variant="titleMedium" style={[styles.mealTitle, { color: appColors.cardText }]}>
                     Toughest Meal
                   </Text>
                   {recap?.worst_meal?.image_url && (
-                    <MaterialCommunityIcons name="image" size={16} color="#90A4AE" style={{ marginLeft: 'auto' }} />
+                    <MaterialCommunityIcons
+                      name="image"
+                      size={16}
+                      color={appColors.textSoft}
+                      style={{ marginLeft: 'auto' }}
+                    />
                   )}
                 </View>
                 {recap?.worst_meal?.image_url && (
                   <Image source={{ uri: recap.worst_meal.image_url }} style={styles.mealThumbnail} />
                 )}
-                <Text variant="titleSmall" style={styles.mealName}>
+                <Text variant="titleSmall" style={[styles.mealName, { color: appColors.cardText }]}>
                   {recap?.worst_meal?.name || 'Not enough data'}
                 </Text>
                 {recap?.worst_meal?.reason ? (
-                  <Text variant="bodySmall" style={styles.mealReason}>
+                  <Text variant="bodySmall" style={[styles.mealReason, { color: appColors.textSoft }]}>
                     {recap.worst_meal.reason}
                   </Text>
                 ) : null}
@@ -288,12 +304,12 @@ export default function WeeklyRecapScreen() {
               >
                 <View style={styles.notesHeader}>
                   <MaterialCommunityIcons name="clipboard-text-outline" size={18} color="#64B5F6" />
-                  <Text variant="labelMedium" style={styles.notesBadge}>
+                  <Text variant="labelMedium" style={[styles.notesBadge, { color: theme.colors.primary }]}>
                     NOTES
                   </Text>
                 </View>
                 {recap.notes.map((note, index) => (
-                  <Text key={`${note}-${index}`} variant="bodySmall" style={styles.noteText}>
+                  <Text key={`${note}-${index}`} variant="bodySmall" style={[styles.noteText, { color: appColors.cardText }]}>
                     • {note}
                   </Text>
                 ))}

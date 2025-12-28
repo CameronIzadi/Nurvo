@@ -14,36 +14,40 @@ exports.handler = async (event) => {
 
   try {
     const body = JSON.parse(event.body);
-    const { email, username, identifier, password } = body;
-    const loginId = identifier || email || username;
+    const { email, identifier, password } = body;
+    const loginEmail = String(email || identifier || '').trim().toLowerCase();
 
     // Validate input
-    if (!loginId || !password) {
+    if (!loginEmail || !password) {
       return {
         statusCode: 400,
         headers,
-        body: JSON.stringify({ error: 'Email or username and password are required' }),
+        body: JSON.stringify({ error: 'Email and password are required' }),
+      };
+    }
+    if (!loginEmail.includes('@')) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({ error: 'Email and password are required' }),
       };
     }
 
-    const normalizedLogin = String(loginId).trim().toLowerCase();
-    const isEmail = normalizedLogin.includes('@');
-
     // Find user
     const result = await db.query(
-      `SELECT u.id, u.email, u.password_hash, u.tier, u.trial_ends_at,
-              u.username,
+      `SELECT u.id, u.email, u.password_hash, u.tier, u.trial_ends_at, u.created_at,
+              u.name,
               s.status as subscription_status,
               p.height_cm, p.weight_kg, p.age, p.gender, p.goal, p.intensity,
               p.target_weight_change_per_week, p.allergies, p.food_dislikes,
               p.medical_conditions, p.metabolic_adjustment_factor,
               p.daily_calories, p.daily_protein_g, p.daily_carbs_g, p.daily_fat_g,
-              p.meal_targets, p.user_id as profile_id
+              p.meal_targets, p.has_completed_onboarding, p.user_id as profile_id
        FROM users u
        LEFT JOIN subscriptions s ON u.id = s.user_id AND s.status = 'active'
        LEFT JOIN user_profiles p ON u.id = p.user_id
-       WHERE ${isEmail ? 'u.email' : 'u.username'} = $1`,
-      [normalizedLogin]
+       WHERE u.email = $1`,
+      [loginEmail]
     );
 
     if (result.rows.length === 0) {
@@ -124,12 +128,13 @@ exports.handler = async (event) => {
         user: {
           id: user.id,
           email: user.email,
-          username: user.username,
+          name: user.name,
           tier: user.tier,
           subscription_status: user.subscription_status,
           trial_ends_at: user.trial_ends_at,
+          created_at: user.created_at,
           profile,
-          has_completed_onboarding: !!profile,
+          has_completed_onboarding: user.has_completed_onboarding ?? false,
         },
       }),
     };

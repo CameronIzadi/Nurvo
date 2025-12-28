@@ -8,14 +8,14 @@ import { useTheme } from '../context/ThemeContext';
 // Screens
 import HomeScreen from '../screens/Home/HomeScreen';
 import FoodTrackingScreen from '../screens/FoodTracking/FoodTrackingScreen';
-import ChatScreen from '../screens/Chat/ChatScreen';
+import TrendsNavigator from './TrendsNavigator';
 import FoodyFindsNavigator from './FoodyFindsNavigator';
 import ProfileNavigator from './ProfileNavigator';
 
 export type MainTabParamList = {
   Home: undefined;
   FoodTracking: undefined;
-  Chat: undefined;
+  Trends: undefined;
   FoodyFinds: undefined;
   Profile: undefined;
 };
@@ -23,21 +23,31 @@ export type MainTabParamList = {
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
 // Custom elevated Snap button component
-function SnapButton({ onPress, theme }: { onPress: () => void; theme: any }) {
+function SnapButton({
+  onPress,
+  theme,
+  accentColor,
+  iconColor,
+}: {
+  onPress: () => void;
+  theme: any;
+  accentColor: string;
+  iconColor: string;
+}) {
   return (
     <TouchableOpacity
       style={[
         styles.snapButton,
         {
-          backgroundColor: theme.colors.primary,
+          backgroundColor: accentColor,
           borderColor: theme.colors.surface,
-          shadowColor: theme.colors.primary,
+          shadowColor: accentColor,
         },
       ]}
       onPress={onPress}
       activeOpacity={0.8}
     >
-      <MaterialCommunityIcons name="camera" size={28} color={theme.dark ? '#101f22' : '#000000'} />
+      <MaterialCommunityIcons name="camera" size={28} color={iconColor} />
     </TouchableOpacity>
   );
 }
@@ -45,6 +55,11 @@ function SnapButton({ onPress, theme }: { onPress: () => void; theme: any }) {
 export default function MainTabNavigator() {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
+  const tabBarActiveTintColor = theme.dark ? '#FFFFFF' : '#000000';
+  const tabBarInactiveTintColor = theme.dark ? '#8A8A8A' : '#969696';
+  const tabBarBackgroundColor = theme.dark ? theme.colors.background : '#F0F0F0';
+  const snapButtonColor = tabBarActiveTintColor;
+  const snapIconColor = theme.dark ? '#000000' : '#FFFFFF';
 
   // Calculate proper tab bar height accounting for safe area
   const tabBarHeight = 70 + (Platform.OS === 'ios' ? insets.bottom : 0);
@@ -52,13 +67,13 @@ export default function MainTabNavigator() {
   return (
     <Tab.Navigator
       screenOptions={{
-        tabBarActiveTintColor: theme.colors.primary,
-        tabBarInactiveTintColor: theme.colors.onSurfaceVariant,
+        tabBarActiveTintColor: tabBarActiveTintColor,
+        tabBarInactiveTintColor: tabBarInactiveTintColor,
         tabBarStyle: {
           paddingBottom: Platform.OS === 'ios' ? insets.bottom : 8,
           paddingTop: 8,
           height: tabBarHeight,
-          backgroundColor: theme.dark ? 'rgba(25, 47, 51, 0.95)' : theme.colors.surface,
+          backgroundColor: tabBarBackgroundColor,
           borderTopWidth: 1,
           borderTopColor: theme.colors.outline,
         },
@@ -84,13 +99,13 @@ export default function MainTabNavigator() {
         }}
       />
       <Tab.Screen
-        name="Chat"
-        component={ChatScreen}
+        name="Trends"
+        component={TrendsNavigator}
         options={{
-          tabBarLabel: 'Chat',
+          tabBarLabel: 'Trends',
           tabBarIcon: ({ color, focused }) => (
             <MaterialCommunityIcons
-              name={focused ? 'robot' : 'robot-outline'}
+              name={focused ? 'chart-line-variant' : 'chart-line'}
               color={color}
               size={24}
             />
@@ -109,6 +124,8 @@ export default function MainTabNavigator() {
               <SnapButton
                 onPress={() => props.onPress?.({} as any)}
                 theme={theme}
+                accentColor={snapButtonColor}
+                iconColor={snapIconColor}
               />
               <View style={styles.snapLabelContainer}>
                 <MaterialCommunityIcons

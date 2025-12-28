@@ -11,6 +11,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { api } from '../../services/api';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
 import InteractiveLineGraph from '../../components/InteractiveLineGraph';
+import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -113,10 +114,11 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 
 export default function HomeScreen() {
   const { user, refreshUsage } = useUser();
-  const { theme, isDark } = useTheme();
+  const { theme, isDark, appColors } = useTheme();
   const isFree = user?.tier === 'free';
   const isPro = user?.tier === 'pro';
   const navigation = useNavigation();
+  const openUpgrade = useUpgradeNavigation();
   const tabBarHeight = useBottomTabBarHeight();
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -124,8 +126,19 @@ export default function HomeScreen() {
   const hasFetchedRef = useRef(false);
   const lastDashboardFetchRef = useRef(0);
   const dashboardTtlMs = 45 * 1000;
-  const cardGradient = isDark ? ['#334852', '#3E5862'] : ['#415660', '#4C646E'];
-  const upgradeGradient = isDark ? ['#2C353A', '#364046'] : ['#3A4348', '#4B545A'];
+  const cardGradient = appColors.cardGradientStrong;
+  const upgradeGradient = appColors.cardGradient;
+  const cardText = appColors.cardText;
+  const cardTextMuted = appColors.cardTextMuted;
+  const cardTextSoft = appColors.textSoft;
+  const cardTextFaint = appColors.textFaint;
+  const cardDivider = appColors.divider;
+  const cardItemBackground = appColors.cardItem;
+  const cardItemBackgroundAlt = appColors.cardItemAlt;
+  const inactiveDayColor = isDark ? '#37474F' : appColors.surfaceAlt;
+  const upgradeTitleColor = appColors.cardText;
+  const upgradeSubtitleColor = appColors.cardTextMuted;
+  const tipBadgeColor = isDark ? '#13c8ec' : appColors.cardText;
 
   const fetchDashboard = useCallback(async () => {
     const showLoading = !hasFetchedRef.current;
@@ -221,6 +234,8 @@ export default function HomeScreen() {
       : data.projected_weight_change > 0;
 
   const handleUpgrade = async () => {
+    const didNavigate = openUpgrade();
+    if (didNavigate) return;
     try {
       await showRevenueCatPaywall();
     } catch (error) {
@@ -261,7 +276,7 @@ export default function HomeScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
           <Text
@@ -288,11 +303,11 @@ export default function HomeScreen() {
             <View style={[styles.macroIconWrap, { backgroundColor: `${macro.color}22` }]}>
               <MaterialCommunityIcons name={macro.icon} size={14} color={macro.color} />
             </View>
-            <Text variant="bodyMedium" style={styles.macroLabel}>
+            <Text variant="bodyMedium" style={[styles.macroLabel, { color: cardText }]}>
               {macro.label}
             </Text>
           </View>
-          <Text variant="bodySmall" style={styles.macroValue}>
+          <Text variant="bodySmall" style={[styles.macroValue, { color: cardTextMuted }]}>
             {current}/{target}
           </Text>
         </View>
@@ -309,16 +324,19 @@ export default function HomeScreen() {
   };
 
   const renderUpNextItem = (macro: { label: string; icon: string; color: string }, value: string) => (
-    <View style={styles.upNextItem}>
+    <View style={[styles.upNextItem, { backgroundColor: cardItemBackground }]}>
       <View style={styles.upNextLabelRow}>
         <View style={[styles.upNextIconWrap, { backgroundColor: `${macro.color}22` }]}>
           <MaterialCommunityIcons name={macro.icon} size={16} color={macro.color} />
         </View>
-        <Text variant="labelSmall" style={[styles.upNextLabel, { color: macro.color }]}>
+        <Text
+          variant="labelSmall"
+          style={[styles.upNextLabel, { color: isDark ? macro.color : theme.colors.onSurface }]}
+        >
           {macro.label}
         </Text>
       </View>
-      <Text variant="titleMedium" style={styles.upNextValue}>
+      <Text variant="titleMedium" style={[styles.upNextValue, { color: cardText }]}>
         {value}
       </Text>
     </View>
@@ -345,7 +363,7 @@ export default function HomeScreen() {
       edges={['top', 'left', 'right']}
       style={[
         styles.container,
-        { backgroundColor: theme.colors.background },
+        { backgroundColor: appColors.background },
       ]}
     >
       <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
@@ -380,22 +398,25 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.heroMetric}>
-            <Text variant="displayLarge" style={styles.heroValue}>
+            <Text variant="displayLarge" style={[styles.heroValue, { color: cardText }]}>
               {data.projected_weight_change > 0 ? '+' : ''}
               {data.projected_weight_change.toFixed(1)}
             </Text>
-            <Text variant="titleMedium" style={styles.heroUnit}> lbs</Text>
+            <Text variant="titleMedium" style={[styles.heroUnit, { color: cardTextMuted }]}>
+              {' '}
+              lbs
+            </Text>
           </View>
 
-          <Text variant="bodyMedium" style={styles.heroLabel}>
+          <Text variant="bodyMedium" style={[styles.heroLabel, { color: cardTextMuted }]}>
             Projected Weekly Change
           </Text>
 
-          <View style={styles.heroFooter}>
-            <Text variant="labelSmall" style={styles.heroFooterLabel}>
+          <View style={[styles.heroFooter, { borderTopColor: cardDivider }]}>
+            <Text variant="labelSmall" style={[styles.heroFooterLabel, { color: cardTextFaint }]}>
               TIMELINE
             </Text>
-            <Text variant="bodySmall" style={styles.heroFooterValue}>
+            <Text variant="bodySmall" style={[styles.heroFooterValue, { color: cardTextMuted }]}>
               This week · {getWeekDateRange()}
             </Text>
           </View>
@@ -428,13 +449,15 @@ export default function HomeScreen() {
             end={{ x: 1, y: 1 }}
             style={styles.consistencyCard}
           >
-            <MaterialCommunityIcons name="calendar-check" size={18} color="#E8EEF2" />
-            <Text variant="labelMedium" style={styles.secondaryLabel}>
+            <MaterialCommunityIcons name="calendar-check" size={18} color={cardText} />
+            <Text variant="labelMedium" style={[styles.secondaryLabel, { color: cardTextSoft }]}>
               Consistency
             </Text>
-            <Text variant="headlineMedium" style={styles.secondaryValue}>
+            <Text variant="headlineMedium" style={[styles.secondaryValue, { color: cardText }]}>
               {data.days_tracked}
-              <Text variant="bodyMedium" style={styles.secondarySub}>/7</Text>
+              <Text variant="bodyMedium" style={[styles.secondarySub, { color: cardTextFaint }]}>
+                /7
+              </Text>
             </Text>
             <View style={styles.dayStrip}>
               {[1, 2, 3, 4, 5, 6, 7].map((day) => (
@@ -444,7 +467,7 @@ export default function HomeScreen() {
                     styles.dayBar,
                     day <= data.days_tracked
                       ? { backgroundColor: '#13c8ec' }
-                      : { backgroundColor: '#37474F' },
+                      : { backgroundColor: inactiveDayColor },
                   ]}
                 />
               ))}
@@ -465,11 +488,11 @@ export default function HomeScreen() {
                 size={16}
                 color="#13c8ec"
               />
-              <Text variant="labelSmall" style={styles.tipBadge}>
+              <Text variant="labelSmall" style={[styles.tipBadge, { color: tipBadgeColor }]}>
                 AI TIP
               </Text>
             </View>
-            <Text variant="bodyMedium" style={styles.tipText}>
+            <Text variant="bodyMedium" style={[styles.tipText, { color: cardTextMuted }]}>
               {data.days_tracked > 0
                 ? "You're slightly under on protein. A Greek yogurt snack would bridge the gap perfectly."
                 : 'Log meals for a day to unlock tips. We tailor insights once we have data.'}
@@ -485,12 +508,12 @@ export default function HomeScreen() {
             end={{ x: 1, y: 1 }}
             style={styles.upgradeCard}
           >
-            <MaterialCommunityIcons name="lock" size={24} color="#E8EEF2" />
+            <MaterialCommunityIcons name="lock" size={24} color={cardText} />
             <View style={styles.upgradeText}>
-              <Text variant="titleMedium" style={{ color: '#FFFFFF' }}>
+              <Text variant="titleMedium" style={{ color: upgradeTitleColor }}>
                 Unlock Advanced Trends
               </Text>
-              <Text variant="bodySmall" style={{ color: '#B0BEC5' }}>
+              <Text variant="bodySmall" style={{ color: upgradeSubtitleColor }}>
                 See in-depth projections and analysis with Pro
               </Text>
             </View>
@@ -522,10 +545,10 @@ export default function HomeScreen() {
           >
             <View style={styles.upNextHeader}>
               <View>
-                <Text variant="titleMedium" style={styles.upNextTitle}>
+                <Text variant="titleMedium" style={[styles.upNextTitle, { color: cardText }]}>
                   {mealWindowLabel}
                 </Text>
-                <Text variant="labelSmall" style={styles.upNextSubtitle}>
+                <Text variant="labelSmall" style={[styles.upNextSubtitle, { color: cardTextSoft }]}>
                   Targets for this meal
                 </Text>
               </View>
@@ -533,9 +556,9 @@ export default function HomeScreen() {
                 <MaterialCommunityIcons
                   name={showMealTargets ? 'chevron-up' : 'chevron-down'}
                   size={22}
-                  color="#B0BEC5"
+                  color={cardTextMuted}
                 />
-                <MaterialCommunityIcons name="clock-outline" size={18} color="#B0BEC5" />
+                <MaterialCommunityIcons name="clock-outline" size={18} color={cardTextMuted} />
               </View>
             </View>
 
@@ -547,24 +570,24 @@ export default function HomeScreen() {
                 {renderUpNextItem(MACRO_META.fat, `${currentMealTargets.fat_g}g`)}
               </View>
             ) : (
-              <Text variant="bodySmall" style={styles.upNextEmptyText}>
+              <Text variant="bodySmall" style={[styles.upNextEmptyText, { color: cardTextMuted }]}>
                 Log a meal to calibrate your targets for this time of day.
               </Text>
             )}
 
             {showMealTargets && data.targets?.meals ? (
               <>
-                <View style={styles.upNextDivider} />
+                <View style={[styles.upNextDivider, { backgroundColor: cardDivider }]} />
                 <View style={styles.upNextFullGrid}>
                   {(Object.keys(MEAL_WINDOW_LABELS) as MealWindow[]).map((windowKey) => {
                     const targets = data.targets?.meals?.[windowKey];
                     if (!targets) return null;
                     return (
-                      <View key={windowKey} style={styles.upNextFullItem}>
-                        <Text variant="labelSmall" style={styles.upNextFullTitle}>
+                      <View key={windowKey} style={[styles.upNextFullItem, { backgroundColor: cardItemBackgroundAlt }]}>
+                        <Text variant="labelSmall" style={[styles.upNextFullTitle, { color: cardTextMuted }]}>
                           {MEAL_WINDOW_LABELS[windowKey]}
                         </Text>
-                        <Text variant="bodySmall" style={styles.upNextFullValue}>
+                        <Text variant="bodySmall" style={[styles.upNextFullValue, { color: cardText }]}>
                           {targets.calories} cal · {targets.protein_g}g P · {targets.carbs_g}g C · {targets.fat_g}g F
                         </Text>
                       </View>
@@ -584,22 +607,22 @@ export default function HomeScreen() {
               end={{ x: 1, y: 1 }}
               style={styles.recapCard}
             >
-              <View style={styles.recapHeaderRow}>
-                <View>
-                  <Text variant="titleMedium" style={styles.recapTitle}>
-                    Weekly Recap
-                  </Text>
-                  <Text variant="labelSmall" style={styles.recapSubtitle}>
-                    {weeklyRecapRange ? `Week of ${weeklyRecapRange}` : 'Last week'}
-                  </Text>
-                </View>
-                <MaterialCommunityIcons
-                  name={isPro ? 'chevron-right' : 'lock'}
-                  size={22}
-                  color="#B0BEC5"
-                />
+            <View style={styles.recapHeaderRow}>
+              <View>
+                <Text variant="titleMedium" style={[styles.recapTitle, { color: cardText }]}>
+                  Weekly Recap
+                </Text>
+                <Text variant="labelSmall" style={[styles.recapSubtitle, { color: cardTextSoft }]}>
+                  {weeklyRecapRange ? `Week of ${weeklyRecapRange}` : 'Last week'}
+                </Text>
               </View>
-              <Text variant="bodySmall" style={styles.recapHint}>
+              <MaterialCommunityIcons
+                name={isPro ? 'chevron-right' : 'lock'}
+                size={22}
+                color={cardTextMuted}
+              />
+            </View>
+              <Text variant="bodySmall" style={[styles.recapHint, { color: cardTextMuted }]}>
                 {isPro
                   ? 'Tap to view your AI recap and weekly highlights.'
                   : 'Upgrade to Pro to unlock your weekly AI recap.'}
@@ -617,25 +640,25 @@ export default function HomeScreen() {
           >
             <View style={styles.trendHeaderRow}>
               <View>
-                <Text variant="titleMedium" style={styles.trendTitle}>
+                <Text variant="titleMedium" style={[styles.trendTitle, { color: cardText }]}>
                   Trends
                 </Text>
-                <Text variant="labelSmall" style={styles.trendSubtitle}>
+                <Text variant="labelSmall" style={[styles.trendSubtitle, { color: cardTextSoft }]}>
                   {trendRange ? `Week of ${trendRange}` : 'This week'}
                 </Text>
               </View>
-              <MaterialCommunityIcons name="chevron-right" size={22} color="#B0BEC5" />
+              <MaterialCommunityIcons name="chevron-right" size={22} color={cardTextMuted} />
             </View>
 
             {graphData.length > 0 ? (
               <>
                 <View style={styles.trendSummaryRow}>
-                  <Text variant="bodySmall" style={styles.trendSummaryLabel}>
+                  <Text variant="bodySmall" style={[styles.trendSummaryLabel, { color: cardTextMuted }]}>
                     Goal {targetWeeklyChange > 0 ? '+' : ''}
                     {targetWeeklyChange.toFixed(1)} lbs/wk
                   </Text>
                   {todayProjection != null && (
-                    <Text variant="bodySmall" style={styles.trendSummaryValue}>
+                    <Text variant="bodySmall" style={[styles.trendSummaryValue, { color: cardTextMuted }]}>
                       Today {todayProjection > 0 ? '+' : ''}
                       {todayProjection.toFixed(1)} lbs
                     </Text>
@@ -649,12 +672,12 @@ export default function HomeScreen() {
                     todayIndex={data.trends?.today_index}
                   />
                 </View>
-                <Text variant="labelSmall" style={styles.graphHint}>
+                <Text variant="labelSmall" style={[styles.graphHint, { color: cardTextFaint }]}>
                   Hold to see daily details
                 </Text>
               </>
             ) : (
-              <Text variant="bodySmall" style={styles.trendEmptyText}>
+              <Text variant="bodySmall" style={[styles.trendEmptyText, { color: cardTextMuted }]}>
                 Log meals to start tracking your daily pace.
               </Text>
             )}

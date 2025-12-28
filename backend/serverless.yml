@@ -283,31 +283,6 @@ functions:
           method: post
           cors: true
 
-  # Chat - sendMessage is Orchestrator (NO VPC - needs Gemini access)
-  sendMessage:
-    handler: functions/chat/sendMessageOrchestrator.handler
-    timeout: 30
-    # NO VPC - needs internet for Gemini API
-    events:
-      - http:
-          path: /chat/message
-          method: post
-          cors: true
-
-  getChatHistory:
-    handler: functions/chat/getChatHistory.handler
-    vpc:
-      securityGroupIds:
-        - sg-01d770c2ef637021d
-      subnetIds:
-        - subnet-0c8d1ade699c9f486
-        - subnet-0e17a4687b890fb1e
-    events:
-      - http:
-          path: /chat/history
-          method: get
-          cors: true
-
   # Webhooks
   revenuecatWebhook:
     handler: functions/webhooks/revenuecat.handler
@@ -347,7 +322,7 @@ functions:
 
   # ============ DB HELPER FUNCTIONS (VPC - invoked by orchestrators) ============
 
-  # Helper: Get user context (tier, profile, chat history)
+  # Helper: Get user context (tier, profile)
   getUserContext:
     handler: functions/helpers/getUserContext.handler
     vpc:
@@ -361,17 +336,6 @@ functions:
   # Helper: Get Foody Finds context (profile + remaining macros)
   getFoodyFindsContext:
     handler: functions/helpers/getFoodyFindsContext.handler
-    vpc:
-      securityGroupIds:
-        - sg-01d770c2ef637021d
-      subnetIds:
-        - subnet-0c8d1ade699c9f486
-        - subnet-0e17a4687b890fb1e
-    # No HTTP events - invoked by Lambda only
-
-  # Helper: Save chat messages to history
-  saveChatMessages:
-    handler: functions/helpers/saveChatMessages.handler
     vpc:
       securityGroupIds:
         - sg-01d770c2ef637021d

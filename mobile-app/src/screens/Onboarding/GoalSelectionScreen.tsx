@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { Text, Button, Surface } from 'react-native-paper';
+import { Text, Surface } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
 import { useUser, Goal } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
 import StepIndicator from '../../components/StepIndicator';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { IconButton } from 'react-native-paper';
+import { getOnboardingColors } from '../../config/onboardingTheme';
 
 type GoalSelectionScreenProps = {
   navigation: NativeStackNavigationProp<OnboardingStackParamList, 'GoalSelection'>;
@@ -36,7 +37,13 @@ const goals: { id: Goal; title: string; description: string; icon: string }[] = 
 
 export default function GoalSelectionScreen({ navigation }: GoalSelectionScreenProps) {
   const { updateProfile } = useUser();
+  const { theme } = useTheme();
+  const onboardingColors = getOnboardingColors(theme);
   const [selectedGoal, setSelectedGoal] = useState<Goal | null>(null);
+  const parentNavigation = navigation.getParent();
+  const canGoBack = navigation.getState().index > 0 || parentNavigation?.canGoBack();
+
+  const isFormValid = selectedGoal !== null;
 
   const handleContinue = async () => {
     if (!selectedGoal) return;
@@ -55,26 +62,32 @@ export default function GoalSelectionScreen({ navigation }: GoalSelectionScreenP
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: onboardingColors.background }]}>
       <View style={styles.topBar}>
-        <IconButton
-          icon="arrow-left"
-          size={24}
-          onPress={() => navigation.goBack()}
-          iconColor="#212121"
-        />
+        <TouchableOpacity
+          onPress={() => {
+            if (navigation.getState().index > 0) {
+              navigation.goBack();
+              return;
+            }
+            parentNavigation?.canGoBack() && parentNavigation.goBack();
+          }}
+          style={[styles.backButton, !canGoBack && styles.backButtonDisabled]}
+          disabled={!canGoBack}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <MaterialCommunityIcons name="chevron-left" size={28} color={onboardingColors.text} />
+        </TouchableOpacity>
       </View>
+
       <ScrollView contentContainerStyle={styles.content}>
-        <StepIndicator currentStep={1} totalSteps={5} />
+        <StepIndicator currentStep={2} totalSteps={7} />
 
         <View style={styles.header}>
-          <Text variant="bodyMedium" style={styles.stepText}>
-            Step 1 of 5
-          </Text>
-          <Text variant="headlineLarge" style={styles.title}>
+          <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>
             What is your{'\n'}primary goal?
           </Text>
-          <Text variant="bodyLarge" style={styles.subtitle}>
+          <Text variant="bodyLarge" style={[styles.subtitle, { color: onboardingColors.textMuted }]}>
             We will calibrate your AI nutrition targets based on this choice.
           </Text>
         </View>
@@ -89,35 +102,37 @@ export default function GoalSelectionScreen({ navigation }: GoalSelectionScreenP
               <Surface
                 style={[
                   styles.optionCard,
-                  selectedGoal === goal.id && styles.optionCardSelected,
+                  { backgroundColor: onboardingColors.surface, borderColor: onboardingColors.border },
+                  selectedGoal === goal.id && { borderColor: onboardingColors.accent },
                 ]}
-                elevation={selectedGoal === goal.id ? 4 : 0}
+                elevation={0}
               >
                 <View style={styles.optionTextContainer}>
                   <Text
                     variant="titleLarge"
                     style={[
                       styles.optionTitle,
-                      selectedGoal === goal.id && styles.optionTitleSelected,
+                      { color: onboardingColors.text },
+                      selectedGoal === goal.id && { color: onboardingColors.text },
                     ]}
                   >
                     {goal.title}
                   </Text>
-                  <Text
-                    variant="bodyMedium"
-                    style={[
-                      styles.optionDescription,
-                      selectedGoal === goal.id && styles.optionDescriptionSelected,
-                    ]}
-                  >
+                  <Text variant="bodyMedium" style={[styles.optionDescription, { color: onboardingColors.textMuted }]}>
                     {goal.description}
                   </Text>
                 </View>
-                <View style={styles.iconContainer}>
+                <View
+                  style={[
+                    styles.iconContainer,
+                    { backgroundColor: onboardingColors.surfaceAlt },
+                    selectedGoal === goal.id && { backgroundColor: onboardingColors.accentSoft },
+                  ]}
+                >
                   <MaterialCommunityIcons
                     name={goal.icon as any}
                     size={48}
-                    color={selectedGoal === goal.id ? '#212121' : '#FFFFFF'}
+                    color={selectedGoal === goal.id ? onboardingColors.text : onboardingColors.textMuted}
                   />
                 </View>
               </Surface>
@@ -125,17 +140,26 @@ export default function GoalSelectionScreen({ navigation }: GoalSelectionScreenP
           ))}
         </View>
 
-        <Button
-          mode="contained"
+        <TouchableOpacity
+          style={[
+            styles.continueButton,
+            { backgroundColor: onboardingColors.buttonDisabled },
+            isFormValid && { backgroundColor: onboardingColors.buttonEnabled },
+          ]}
           onPress={handleContinue}
-          disabled={!selectedGoal}
-          style={styles.continueButton}
-          contentStyle={styles.buttonContent}
-          icon="arrow-right"
-          contentStyle={{ flexDirection: 'row-reverse' }}
+          disabled={!isFormValid}
+          activeOpacity={0.8}
         >
-          Continue
-        </Button>
+          <Text
+            style={[
+              styles.continueButtonText,
+              { color: onboardingColors.buttonTextDisabled },
+              isFormValid && { color: onboardingColors.buttonTextEnabled },
+            ]}
+          >
+            Continue
+          </Text>
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
@@ -144,34 +168,33 @@ export default function GoalSelectionScreen({ navigation }: GoalSelectionScreenP
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
   },
   topBar: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 16,
     paddingTop: 8,
+    paddingBottom: 8,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+  },
+  backButtonDisabled: {
+    opacity: 0,
   },
   content: {
     flexGrow: 1,
-    padding: 24,
-    paddingTop: 8,
+    paddingHorizontal: 24,
   },
   header: {
     marginBottom: 32,
-    marginTop: 16,
-  },
-  stepText: {
-    color: '#4CAF50',
-    fontWeight: '600',
-    marginBottom: 8,
   },
   title: {
-    color: '#212121',
-    fontWeight: 'bold',
+    fontWeight: '700',
     marginBottom: 12,
-    lineHeight: 36,
   },
   subtitle: {
-    color: '#757575',
     lineHeight: 24,
   },
   optionsContainer: {
@@ -185,47 +208,35 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     padding: 20,
     borderRadius: 16,
-    backgroundColor: '#37474F',
     borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  optionCardSelected: {
-    borderColor: '#FFFFFF',
-    backgroundColor: '#FFFFFF',
   },
   optionTextContainer: {
     flex: 1,
     marginRight: 16,
   },
   optionTitle: {
-    color: '#FFFFFF',
     fontWeight: '600',
     marginBottom: 4,
   },
-  optionTitleSelected: {
-    color: '#212121',
-  },
   optionDescription: {
-    color: '#CFD8DC',
     fontSize: 14,
     lineHeight: 20,
-  },
-  optionDescriptionSelected: {
-    color: '#757575',
   },
   iconContainer: {
     width: 72,
     height: 72,
     borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   continueButton: {
     borderRadius: 12,
-    backgroundColor: '#13c8ec',
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginBottom: 24,
   },
-  buttonContent: {
-    paddingVertical: 12,
+  continueButtonText: {
+    fontSize: 17,
+    fontWeight: '600',
   },
 });

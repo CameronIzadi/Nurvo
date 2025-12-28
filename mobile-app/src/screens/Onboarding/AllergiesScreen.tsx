@@ -1,30 +1,44 @@
 import React, { useState, useRef } from 'react';
-import { View, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
-import { Text, Button, Chip, TextInput, Surface, IconButton } from 'react-native-paper';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+  TouchableOpacity,
+  TextInput as RNTextInput,
+} from 'react-native';
+import { Text, Chip, Surface } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
 import { useUser, DietaryPreference } from '../../context/UserContext';
 import { COMMON_ALLERGENS } from '../../config/constants';
+import { useTheme } from '../../context/ThemeContext';
 import StepIndicator from '../../components/StepIndicator';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { getOnboardingColors } from '../../config/onboardingTheme';
 
 type AllergiesScreenProps = {
   navigation: NativeStackNavigationProp<OnboardingStackParamList, 'Allergies'>;
 };
 
 const DIETARY_OPTIONS: { id: DietaryPreference; label: string; emoji: string; description: string }[] = [
-  { id: 'none', label: 'No Restriction', emoji: '🍽️', description: 'I eat everything' },
-  { id: 'vegetarian', label: 'Vegetarian', emoji: '🥗', description: 'No meat or fish' },
-  { id: 'vegan', label: 'Vegan', emoji: '🌱', description: 'No animal products' },
+  { id: 'none', label: 'No Restriction', emoji: '', description: 'I eat everything' },
+  { id: 'vegetarian', label: 'Vegetarian', emoji: '', description: 'No meat or fish' },
+  { id: 'vegan', label: 'Vegan', emoji: '', description: 'No animal products' },
 ];
 
 export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
-  const { updateProfile, completeOnboarding } = useUser();
+  const { updateProfile } = useUser();
+  const { theme } = useTheme();
+  const onboardingColors = getOnboardingColors(theme);
   const [dietaryPreference, setDietaryPreference] = useState<DietaryPreference>('none');
   const [selectedAllergens, setSelectedAllergens] = useState<string[]>([]);
   const [foodDislikes, setFoodDislikes] = useState<string[]>([]);
   const [newDislike, setNewDislike] = useState('');
   const scrollViewRef = useRef<ScrollView>(null);
+  const canGoBack = navigation.canGoBack();
 
   const toggleAllergen = (allergenId: string) => {
     setSelectedAllergens((prev) =>
@@ -51,19 +65,25 @@ export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
       allergies: selectedAllergens,
       food_dislikes: foodDislikes,
     });
-    completeOnboarding();
+    navigation.navigate('UpgradeToPro');
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: onboardingColors.background }]}>
       <View style={styles.topBar}>
-        <IconButton
-          icon="arrow-left"
-          size={24}
-          onPress={() => navigation.goBack()}
-          iconColor="#212121"
-        />
+        <TouchableOpacity
+          onPress={() => {
+            if (canGoBack) {
+              navigation.goBack();
+            }
+          }}
+          style={styles.backButton}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <MaterialCommunityIcons name="chevron-left" size={28} color={onboardingColors.text} />
+        </TouchableOpacity>
       </View>
+
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -74,131 +94,149 @@ export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <StepIndicator currentStep={5} totalSteps={5} />
+          <StepIndicator currentStep={6} totalSteps={7} />
+
           <View style={styles.header}>
-          <Text variant="bodyMedium" style={styles.stepIndicator}>Step 5 of 5</Text>
-          <Text variant="headlineMedium" style={styles.title}>
-            Refine Your Nutrition
-          </Text>
-          <Text variant="bodyLarge" style={styles.subtitle}>
-            We'll make sure your targets avoid these foods
-          </Text>
-        </View>
+            <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>
+              Refine Your Nutrition
+            </Text>
+            <Text variant="bodyLarge" style={[styles.subtitle, { color: onboardingColors.textMuted }]}>
+              We'll make sure your targets avoid these foods
+            </Text>
+          </View>
 
-        <Surface style={styles.section} elevation={1}>
-          <Text variant="titleMedium" style={styles.sectionTitle}>
-            Dietary Preference
-          </Text>
-          <View style={styles.dietaryContainer}>
-            {DIETARY_OPTIONS.map((option) => (
-              <TouchableOpacity
-                key={option.id}
-                onPress={() => setDietaryPreference(option.id)}
-                activeOpacity={0.7}
-              >
-                <Surface
-                  style={[
-                    styles.dietaryCard,
-                    dietaryPreference === option.id && styles.dietaryCardSelected,
-                  ]}
-                  elevation={dietaryPreference === option.id ? 2 : 1}
+          <Surface style={[styles.section, { backgroundColor: onboardingColors.surface }]} elevation={0}>
+            <Text style={[styles.sectionTitle, { color: onboardingColors.text }]}>Dietary Preference</Text>
+            <View style={styles.dietaryContainer}>
+              {DIETARY_OPTIONS.map((option) => (
+                <TouchableOpacity
+                  key={option.id}
+                  onPress={() => setDietaryPreference(option.id)}
+                  activeOpacity={0.8}
                 >
-                  <Text style={styles.dietaryEmoji}>{option.emoji}</Text>
-                  <View style={styles.dietaryTextContainer}>
-                    <Text
-                      variant="titleSmall"
+                  <Surface
+                    style={[
+                      styles.dietaryCard,
+                      { backgroundColor: onboardingColors.surfaceAlt, borderColor: onboardingColors.border },
+                      dietaryPreference === option.id && { borderColor: onboardingColors.accent },
+                    ]}
+                    elevation={0}
+                  >
+                    <View style={styles.dietaryTextContainer}>
+                      <Text
+                        style={[
+                          styles.dietaryLabel,
+                          { color: onboardingColors.text },
+                          dietaryPreference === option.id && { color: onboardingColors.accent },
+                        ]}
+                      >
+                        {option.label}
+                      </Text>
+                      <Text style={[styles.dietaryDescription, { color: onboardingColors.textMuted }]}>
+                        {option.description}
+                      </Text>
+                    </View>
+                    <View
                       style={[
-                        styles.dietaryLabel,
-                        dietaryPreference === option.id && styles.dietaryLabelSelected,
+                        styles.radioOuter,
+                        { borderColor: onboardingColors.textMuted },
+                        dietaryPreference === option.id && { borderColor: onboardingColors.accent },
                       ]}
                     >
-                      {option.label}
-                    </Text>
-                    <Text
-                      variant="bodySmall"
-                      style={[
-                        styles.dietaryDescription,
-                        dietaryPreference === option.id && styles.dietaryDescriptionSelected,
-                      ]}
-                    >
-                      {option.description}
-                    </Text>
-                  </View>
-                </Surface>
+                      {dietaryPreference === option.id && (
+                        <View style={[styles.radioInner, { backgroundColor: onboardingColors.accent }]} />
+                      )}
+                    </View>
+                  </Surface>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </Surface>
+
+          <Surface style={[styles.section, { backgroundColor: onboardingColors.surface }]} elevation={0}>
+            <Text style={[styles.sectionTitle, { color: onboardingColors.text }]}>Allergies</Text>
+            <View style={styles.chipContainer}>
+              {COMMON_ALLERGENS.map((allergen) => (
+                <Chip
+                  key={allergen.id}
+                  selected={selectedAllergens.includes(allergen.id)}
+                  onPress={() => toggleAllergen(allergen.id)}
+                  style={[
+                    styles.chip,
+                    { backgroundColor: onboardingColors.surfaceAlt, borderColor: onboardingColors.border },
+                    selectedAllergens.includes(allergen.id) && {
+                      backgroundColor: onboardingColors.accentSoft,
+                      borderColor: onboardingColors.accent,
+                    },
+                  ]}
+                  textStyle={[
+                    styles.chipText,
+                    { color: onboardingColors.text },
+                    selectedAllergens.includes(allergen.id) && { color: onboardingColors.accent },
+                  ]}
+                  selectedColor={onboardingColors.accent}
+                >
+                  {allergen.label}
+                </Chip>
+              ))}
+            </View>
+          </Surface>
+
+          <Surface style={[styles.section, { backgroundColor: onboardingColors.surface }]} elevation={0}>
+            <Text style={[styles.sectionTitle, { color: onboardingColors.text }]}>Foods You Dislike</Text>
+            <Text style={[styles.sectionSubtitle, { color: onboardingColors.textMuted }]}>
+              Add any foods you'd prefer not to eat
+            </Text>
+
+            <View style={styles.addDislikeContainer}>
+              <RNTextInput
+                placeholder="e.g., Brussels sprouts"
+                placeholderTextColor={onboardingColors.placeholder}
+                value={newDislike}
+                onChangeText={setNewDislike}
+                style={[styles.dislikeInput, { backgroundColor: onboardingColors.surfaceAlt, color: onboardingColors.text }]}
+                onSubmitEditing={addDislike}
+                onFocus={() => {
+                  setTimeout(() => {
+                    scrollViewRef.current?.scrollToEnd({ animated: true });
+                  }, 300);
+                }}
+              />
+              <TouchableOpacity
+                style={[styles.addButton, { backgroundColor: onboardingColors.accent }]}
+                onPress={addDislike}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.addButtonText, { color: onboardingColors.buttonTextEnabled }]}>Add</Text>
               </TouchableOpacity>
-            ))}
-          </View>
-        </Surface>
+            </View>
 
-        <Surface style={styles.section} elevation={1}>
-          <Text variant="titleMedium" style={styles.sectionTitle}>
-            Allergies
-          </Text>
-          <View style={styles.chipContainer}>
-            {COMMON_ALLERGENS.map((allergen) => (
-              <Chip
-                key={allergen.id}
-                selected={selectedAllergens.includes(allergen.id)}
-                onPress={() => toggleAllergen(allergen.id)}
-                style={styles.chip}
-                selectedColor="#4CAF50"
-              >
-                {allergen.label}
-              </Chip>
-            ))}
-          </View>
-        </Surface>
+            {foodDislikes.length > 0 && (
+              <View style={styles.chipContainer}>
+                {foodDislikes.map((dislike) => (
+                  <Chip
+                    key={dislike}
+                    onClose={() => removeDislike(dislike)}
+                    style={[styles.dislikeChip, { backgroundColor: onboardingColors.surfaceAlt }]}
+                    textStyle={[styles.dislikeChipText, { color: onboardingColors.text }]}
+                    closeIcon="close"
+                  >
+                    {dislike}
+                  </Chip>
+                ))}
+              </View>
+            )}
+          </Surface>
 
-        <Surface style={styles.section} elevation={1}>
-          <Text variant="titleMedium" style={styles.sectionTitle}>
-            Foods You Dislike
-          </Text>
-          <Text variant="bodySmall" style={styles.sectionSubtitle}>
-            Add any foods you'd prefer not to eat
-          </Text>
-
-          <View style={styles.addDislikeContainer}>
-            <TextInput
-              placeholder="e.g., Brussels sprouts"
-              value={newDislike}
-              onChangeText={setNewDislike}
-              mode="outlined"
-              style={styles.dislikeInput}
-              onSubmitEditing={addDislike}
-              onFocus={() => {
-                setTimeout(() => {
-                  scrollViewRef.current?.scrollToEnd({ animated: true });
-                }, 300);
-              }}
-            />
-            <Button mode="contained" onPress={addDislike} compact>
-              Add
-            </Button>
-          </View>
-
-          <View style={styles.chipContainer}>
-            {foodDislikes.map((dislike) => (
-              <Chip
-                key={dislike}
-                onClose={() => removeDislike(dislike)}
-                style={styles.chip}
-              >
-                {dislike}
-              </Chip>
-            ))}
-          </View>
-        </Surface>
-
-        <Button
-          mode="contained"
-          onPress={handleContinue}
-          style={styles.continueButton}
-          contentStyle={styles.buttonContent}
-          icon="arrow-right"
-          contentStyle={{ flexDirection: 'row-reverse' }}
-        >
-          Finalize Profile
-        </Button>
+          <TouchableOpacity
+            style={[styles.continueButton, { backgroundColor: onboardingColors.buttonEnabled }]}
+            onPress={handleContinue}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.continueButtonText, { color: onboardingColors.buttonTextEnabled }]}>
+              Continue
+            </Text>
+          </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -208,48 +246,47 @@ export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
   },
   topBar: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 16,
     paddingTop: 8,
+    paddingBottom: 8,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
   },
   keyboardView: {
     flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
-    padding: 24,
-    paddingTop: 8,
+    paddingHorizontal: 24,
   },
   header: {
-    marginBottom: 24,
-  },
-  stepIndicator: {
-    color: '#4CAF50',
-    fontWeight: '600',
-    marginBottom: 8,
+    marginBottom: 32,
   },
   title: {
-    color: '#212121',
-    fontWeight: 'bold',
+    fontWeight: '700',
+    marginBottom: 12,
   },
   subtitle: {
-    color: '#757575',
-    marginTop: 8,
+    lineHeight: 24,
   },
   section: {
     padding: 16,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
     marginBottom: 16,
   },
   sectionTitle: {
-    color: '#212121',
+    fontSize: 17,
+    fontWeight: '600',
     marginBottom: 4,
   },
   sectionSubtitle: {
-    color: '#757575',
+    fontSize: 14,
     marginBottom: 12,
   },
   dietaryContainer: {
@@ -261,34 +298,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 14,
     borderRadius: 12,
-    backgroundColor: '#37474F',
     borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  dietaryCardSelected: {
-    borderColor: '#4CAF50',
-    backgroundColor: '#E8F5E9',
-  },
-  dietaryEmoji: {
-    fontSize: 28,
-    marginRight: 12,
   },
   dietaryTextContainer: {
     flex: 1,
   },
   dietaryLabel: {
-    color: '#FFFFFF',
+    fontSize: 16,
     fontWeight: '600',
   },
-  dietaryLabelSelected: {
-    color: '#4CAF50',
-  },
   dietaryDescription: {
-    color: '#E0E0E0',
+    fontSize: 14,
     marginTop: 2,
   },
-  dietaryDescriptionSelected: {
-    color: '#757575',
+  radioOuter: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  radioInner: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
   },
   chipContainer: {
     flexDirection: 'row',
@@ -297,8 +331,8 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   chip: {
-    marginBottom: 4,
   },
+  chipText: {},
   addDislikeContainer: {
     flexDirection: 'row',
     gap: 8,
@@ -306,14 +340,31 @@ const styles = StyleSheet.create({
   },
   dislikeInput: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 16,
   },
+  addButton: {
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  addButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  dislikeChip: {},
+  dislikeChipText: {},
   continueButton: {
     borderRadius: 12,
-    backgroundColor: '#13c8ec',
+    paddingVertical: 16,
+    alignItems: 'center',
     marginTop: 24,
+    marginBottom: 24,
   },
-  buttonContent: {
-    paddingVertical: 8,
+  continueButtonText: {
+    fontSize: 17,
+    fontWeight: '600',
   },
 });

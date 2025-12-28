@@ -12,8 +12,6 @@ import MealPhotoGalleryScreen from '../screens/Profile/MealPhotoGalleryScreen';
 import PrivacyPolicyScreen from '../screens/Profile/PrivacyPolicyScreen';
 import TermsOfServiceScreen from '../screens/Profile/TermsOfServiceScreen';
 import HelpSupportScreen from '../screens/Profile/HelpSupportScreen';
-import TrendsScreen from '../screens/Profile/TrendsScreen';
-import WeeklyRecapScreen from '../screens/Profile/WeeklyRecapScreen';
 
 export type ProfileStackParamList = {
   ProfileMain: undefined;
@@ -21,10 +19,8 @@ export type ProfileStackParamList = {
   AllergiesPreferences: undefined;
   MedicalConditionsEdit: undefined;
   WeightHistory: undefined;
-  Trends: undefined;
   MealLog: undefined;
   MealPhotoGallery: undefined;
-  WeeklyRecap: { weekStart?: string } | undefined;
   PrivacyPolicy: undefined;
   TermsOfService: undefined;
   HelpSupport: undefined;
@@ -75,11 +71,6 @@ export default function ProfileNavigator() {
         options={{ title: 'Weight History' }}
       />
       <Stack.Screen
-        name="Trends"
-        component={TrendsScreen}
-        options={{ title: 'Trends' }}
-      />
-      <Stack.Screen
         name="MealLog"
         component={MealLogScreen}
         options={{ title: 'Meal Log' }}
@@ -88,11 +79,6 @@ export default function ProfileNavigator() {
         name="MealPhotoGallery"
         component={MealPhotoGalleryScreen}
         options={{ title: 'Meal Gallery' }}
-      />
-      <Stack.Screen
-        name="WeeklyRecap"
-        component={WeeklyRecapScreen}
-        options={{ title: 'Weekly Recap' }}
       />
       <Stack.Screen
         name="PrivacyPolicy"

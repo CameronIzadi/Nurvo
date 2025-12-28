@@ -5,24 +5,32 @@ import { useUser } from '../context/UserContext';
 // Launch Screen
 import LaunchScreen from '../screens/LaunchScreen';
 
+// Welcome/Landing Screen
+import WelcomeScreen from '../screens/Onboarding/WelcomeScreen';
+
+// Auth Method Screen
+import AuthMethodScreen from '../screens/Onboarding/AuthMethodScreen';
+
 // Auth Screens
 import LoginScreen from '../screens/Auth/LoginScreen';
-import SignupScreen from '../screens/Auth/SignupScreen';
 import TermsOfServiceScreen from '../screens/Profile/TermsOfServiceScreen';
 import PrivacyPolicyScreen from '../screens/Profile/PrivacyPolicyScreen';
 
 // Onboarding Screens
 import OnboardingNavigator from './OnboardingNavigator';
+import UpgradeToProScreen from '../screens/Onboarding/UpgradeToProScreen';
 
 // Main App
 import MainTabNavigator from './MainTabNavigator';
 
 export type RootStackParamList = {
+  Welcome: undefined;
+  AuthMethod: undefined;
   Login: undefined;
-  Signup: undefined;
   TermsOfService: undefined;
   PrivacyPolicy: undefined;
   Onboarding: undefined;
+  UpgradeToPro: undefined;
   Main: undefined;
 };
 
@@ -38,10 +46,12 @@ export default function RootNavigator() {
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       {!isAuthenticated ? (
-        // Auth Flow
+        // Auth Flow - Start with Welcome screen
         <>
+          <Stack.Screen name="Welcome" component={WelcomeScreen} />
+          <Stack.Screen name="AuthMethod" component={AuthMethodScreen} />
           <Stack.Screen name="Login" component={LoginScreen} />
-          <Stack.Screen name="Signup" component={SignupScreen} />
+          <Stack.Screen name="Onboarding" component={OnboardingNavigator} />
           <Stack.Screen
             name="TermsOfService"
             component={TermsOfServiceScreen}
@@ -54,11 +64,16 @@ export default function RootNavigator() {
           />
         </>
       ) : !user?.has_completed_onboarding ? (
-        // Onboarding Flow
+        // Onboarding Flow (for authenticated users who haven't completed onboarding)
         <Stack.Screen name="Onboarding" component={OnboardingNavigator} />
       ) : (
         // Main App
-        <Stack.Screen name="Main" component={MainTabNavigator} />
+        <>
+          <Stack.Screen name="Main" component={MainTabNavigator} />
+          <Stack.Group screenOptions={{ presentation: 'modal' }}>
+            <Stack.Screen name="UpgradeToPro" component={UpgradeToProScreen} />
+          </Stack.Group>
+        </>
       )}
     </Stack.Navigator>
   );

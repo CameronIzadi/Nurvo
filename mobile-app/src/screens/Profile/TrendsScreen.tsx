@@ -1,8 +1,9 @@
 import React, { useCallback, useState, useEffect, useMemo } from 'react';
-import { View, StyleSheet, ScrollView, Dimensions } from 'react-native';
+import { View, StyleSheet, ScrollView, Dimensions, TouchableOpacity } from 'react-native';
 import { Text, ActivityIndicator, Button } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
@@ -10,6 +11,8 @@ import { Goal, useUser } from '../../context/UserContext';
 import { api } from '../../services/api';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
 import InteractiveLineGraph from '../../components/InteractiveLineGraph';
+import { TrendsStackParamList } from '../../navigation/TrendsNavigator';
+import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -35,6 +38,37 @@ type TrendsData = {
   days: TrendDay[];
 };
 
+type WeeklyRecapSummary = {
+  label: string;
+  weekStart: string;
+  weekEnd?: string;
+  range?: string;
+  available: boolean;
+  rating?: number;
+};
+
+type WeeklyRecapEntry = {
+  label: string;
+  weekStart: string;
+};
+
+type ProjectionData = {
+  projected_change_lbs?: number | null;
+  target_change_per_week_lbs?: number | null;
+  current_weight_kg?: number | null;
+  projected_weight_kg?: number | null;
+};
+
+type StatsRangeKey = '7d' | '30d' | '120d' | '1y';
+
+type StatsSnapshot = {
+  photos: number;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+};
+
 type MealWindow = 'breakfast' | 'lunch' | 'dinner';
 
 const MEAL_WINDOW_LABELS: Record<MealWindow, string> = {
@@ -42,6 +76,15 @@ const MEAL_WINDOW_LABELS: Record<MealWindow, string> = {
   lunch: 'Lunch',
   dinner: 'Dinner',
 };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const STATS_RANGES: { key: StatsRangeKey; label: string; days: number }[] = [
+  { key: '7d', label: '7D', days: 7 },
+  { key: '30d', label: '30D', days: 30 },
+  { key: '120d', label: '120D', days: 120 },
+  { key: '1y', label: '1Y', days: 365 },
+];
 
 const getMealWindowForHour = (hour: number): MealWindow => {
   if (hour >= 5 && hour < 11) return 'breakfast';
@@ -56,6 +99,84 @@ const formatDateRange = (startKey?: string, endKey?: string) => {
   if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return '';
   const formatDate = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   return `${formatDate(startDate)}-${formatDate(endDate).split(' ')[1]}`;
+};
+
+const formatDateKey = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const parseDateKey = (key: string) => {
+  const date = new Date(`${key}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const getWeekEndKey = (weekStartKey: string) => {
+  const startDate = parseDateKey(weekStartKey);
+  if (!startDate) return undefined;
+  const endDate = new Date(startDate);
+  endDate.setDate(startDate.getDate() + 6);
+  return formatDateKey(endDate);
+};
+
+const getStartOfWeek = (date: Date) => {
+  const local = new Date(date);
+  local.setHours(0, 0, 0, 0);
+  const dayOfWeek = local.getDay();
+  const startOfWeek = new Date(local);
+  startOfWeek.setDate(local.getDate() - dayOfWeek);
+  return startOfWeek;
+};
+
+const getWeeklyRecapEntries = (createdAt?: string | null, maxWeeks = 4): WeeklyRecapEntry[] => {
+  const now = new Date();
+  const currentWeekStart = getStartOfWeek(now);
+
+  if (!createdAt) {
+    return [
+      {
+        label: 'Week 1',
+        weekStart: formatDateKey(currentWeekStart),
+      },
+    ];
+  }
+
+  const createdDate = new Date(createdAt);
+  if (Number.isNaN(createdDate.getTime())) {
+    return [
+      {
+        label: 'Week 1',
+        weekStart: formatDateKey(currentWeekStart),
+      },
+    ];
+  }
+
+  const createdWeekStart = getStartOfWeek(createdDate);
+  const weeksElapsed = Math.max(
+    1,
+    Math.floor((currentWeekStart.getTime() - createdWeekStart.getTime()) / (DAY_MS * 7)) + 1
+  );
+  const weeksToShow = Math.min(maxWeeks, weeksElapsed);
+
+  return Array.from({ length: weeksToShow }, (_, index) => {
+    const weekStart = new Date(currentWeekStart);
+    weekStart.setDate(currentWeekStart.getDate() - index * 7);
+    const weekNumber = weeksElapsed - index;
+    return {
+      label: `Week ${weekNumber}`,
+      weekStart: formatDateKey(weekStart),
+    };
+  });
+};
+
+const formatSignedValue = (value?: number | null, digits = 1) => {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return '--';
+  }
+  const sign = value > 0 ? '+' : '';
+  return `${sign}${value.toFixed(digits)}`;
 };
 
 const getNextStepMessage = (
@@ -97,14 +218,24 @@ const getNextStepMessage = (
 };
 
 export default function TrendsScreen() {
-  const { theme } = useTheme();
+  const { theme, appColors } = useTheme();
   const { user } = useUser();
+  const navigation = useNavigation<NativeStackNavigationProp<TrendsStackParamList, 'TrendsMain'>>();
+  const openUpgrade = useUpgradeNavigation();
   const isPro = user?.tier === 'pro';
   const [trends, setTrends] = useState<TrendsData | null>(null);
+  const [projection, setProjection] = useState<ProjectionData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [aiNextStep, setAiNextStep] = useState<NextStepData | null>(null);
   const [aiNextStepLoading, setAiNextStepLoading] = useState(false);
+  const [weeklyRecaps, setWeeklyRecaps] = useState<WeeklyRecapSummary[]>([]);
+  const [weeklyRecapsLoading, setWeeklyRecapsLoading] = useState(false);
+  const [weeklyRecapsError, setWeeklyRecapsError] = useState<string | null>(null);
+  const [statsRange, setStatsRange] = useState<StatsRangeKey>('7d');
+  const [stats, setStats] = useState<StatsSnapshot | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsError, setStatsError] = useState<string | null>(null);
 
   const fetchTrends = useCallback(async () => {
     try {
@@ -113,8 +244,10 @@ export default function TrendsScreen() {
       const response = await api.getDashboard();
       if (response.success && response.dashboard?.trends) {
         setTrends(response.dashboard.trends);
+        setProjection(response.dashboard.projection || null);
       } else {
         setTrends(null);
+        setProjection(null);
       }
     } catch (err: any) {
       console.error('Trends fetch error:', err);
@@ -123,6 +256,102 @@ export default function TrendsScreen() {
       setLoading(false);
     }
   }, []);
+
+  const fetchWeeklyRecaps = useCallback(async () => {
+    if (!isPro) {
+      setWeeklyRecaps([]);
+      return;
+    }
+    try {
+      setWeeklyRecapsLoading(true);
+      setWeeklyRecapsError(null);
+      const weekEntries = getWeeklyRecapEntries(user?.created_at, 4);
+      const results = await Promise.all(
+        weekEntries.map(async ({ weekStart, label }) => {
+          const weekEndKey = getWeekEndKey(weekStart);
+          try {
+            const startDate = parseDateKey(weekStart);
+            const endDate = weekEndKey ? parseDateKey(weekEndKey) : null;
+            if (!startDate || !endDate) {
+              return {
+                label,
+                weekStart,
+                available: false,
+              } as WeeklyRecapSummary;
+            }
+            endDate.setHours(23, 59, 59, 999);
+            const response = await api.getMeals(startDate.toISOString(), endDate.toISOString());
+            const meals = Array.isArray(response?.meals) ? response.meals : [];
+            return {
+              label,
+              weekStart,
+              weekEnd: weekEndKey,
+              range: formatDateRange(weekStart, weekEndKey),
+              available: meals.length > 0,
+            } as WeeklyRecapSummary;
+          } catch (err) {
+            console.error('Weekly recap fetch error:', err);
+            return {
+              label,
+              weekStart,
+              available: false,
+            } as WeeklyRecapSummary;
+          }
+        })
+      );
+      setWeeklyRecaps(results);
+    } catch (err: any) {
+      console.error('Weekly recap list error:', err);
+      setWeeklyRecapsError(err?.message || 'Unable to load weekly recaps.');
+    } finally {
+      setWeeklyRecapsLoading(false);
+    }
+  }, [isPro, user?.created_at]);
+
+  const fetchStats = useCallback(
+    async (rangeKey: StatsRangeKey) => {
+      if (!user) {
+        setStats(null);
+        return;
+      }
+
+      const range = STATS_RANGES.find((entry) => entry.key === rangeKey);
+      if (!range) return;
+
+      try {
+        setStatsLoading(true);
+        setStatsError(null);
+        const end = new Date();
+        end.setHours(23, 59, 59, 999);
+        const start = new Date(end);
+        start.setDate(end.getDate() - range.days + 1);
+        start.setHours(0, 0, 0, 0);
+
+        const response = await api.getMeals(start.toISOString(), end.toISOString());
+        if (response.success) {
+          const totals = response.totals || {};
+          const meals = Array.isArray(response.meals) ? response.meals : [];
+          const photos = meals.reduce((count: number, meal: any) => (meal?.image_url ? count + 1 : count), 0);
+          setStats({
+            photos,
+            calories: Number.isFinite(totals.calories) ? Math.round(totals.calories) : 0,
+            protein: Number.isFinite(totals.protein_g) ? Math.round(totals.protein_g) : 0,
+            carbs: Number.isFinite(totals.carbs_g) ? Math.round(totals.carbs_g) : 0,
+            fat: Number.isFinite(totals.fat_g) ? Math.round(totals.fat_g) : 0,
+          });
+        } else {
+          setStats(null);
+        }
+      } catch (err: any) {
+        console.error('Stats fetch error:', err);
+        setStatsError(err?.message || 'Unable to load stats.');
+        setStats(null);
+      } finally {
+        setStatsLoading(false);
+      }
+    },
+    [user]
+  );
 
   const fetchAiNextStep = useCallback(async () => {
     if (!isPro) return;
@@ -143,7 +372,9 @@ export default function TrendsScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchTrends();
-    }, [fetchTrends])
+      fetchWeeklyRecaps();
+      fetchStats(statsRange);
+    }, [fetchTrends, fetchWeeklyRecaps, fetchStats, statsRange])
   );
 
   useEffect(() => {
@@ -167,6 +398,8 @@ export default function TrendsScreen() {
   }, [trends?.days]);
 
   const handleUpgrade = async () => {
+    const didNavigate = openUpgrade();
+    if (didNavigate) return;
     try {
       await showRevenueCatPaywall();
     } catch (error) {
@@ -174,9 +407,27 @@ export default function TrendsScreen() {
     }
   };
 
+  const handleStatsRangePress = (rangeKey: StatsRangeKey) => {
+    if (rangeKey === statsRange) {
+      return;
+    }
+    if (!isPro) {
+      handleUpgrade();
+      return;
+    }
+    setStatsRange(rangeKey);
+  };
+
+  const cardGradient = appColors.cardGradient;
+  const targetWeekly = projection?.target_change_per_week_lbs ?? trends?.target_weekly_change_lbs;
+  const projectedWeekly = projection?.projected_change_lbs ?? null;
+  const statsSnapshot = stats || { photos: 0, calories: 0, protein: 0, carbs: 0, fat: 0 };
+  const projectedWeeklyLabel = formatSignedValue(projectedWeekly);
+  const targetWeeklyLabel = formatSignedValue(targetWeekly ?? null);
+
   if (loading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
+      <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['bottom']}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
           <Text variant="bodyLarge" style={[styles.loadingText, { color: theme.colors.onSurfaceVariant }]}>
@@ -188,56 +439,235 @@ export default function TrendsScreen() {
   }
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
+    <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.headerCard}
         >
           <MaterialCommunityIcons name="chart-line-variant" size={44} color="#13c8ec" />
-          <Text variant="headlineSmall" style={styles.headerTitle}>
-            Weekly Trends
+          <Text variant="headlineSmall" style={[styles.headerTitle, { color: appColors.cardText }]}>
+            Trends
           </Text>
-          <Text variant="bodySmall" style={styles.headerSubtitle}>
-            {weekRange ? `Week of ${weekRange}` : 'This week'}
+          <Text variant="bodySmall" style={[styles.headerSubtitle, { color: appColors.textSoft }]}>
+            Trends
           </Text>
         </LinearGradient>
 
         {error ? (
           <LinearGradient
-            colors={['#2A3034', '#323B40']}
+            colors={cardGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.errorCard}
           >
             <MaterialCommunityIcons name="alert-circle" size={28} color="#FF6B6B" />
-            <Text variant="bodyMedium" style={styles.errorText}>
+            <Text variant="bodyMedium" style={[styles.errorText, { color: appColors.textMuted }]}>
               {error}
             </Text>
           </LinearGradient>
         ) : (
           <>
+            <View style={styles.sectionHeader}>
+              <Text variant="titleMedium" style={[styles.sectionTitle, { color: appColors.cardText }]}>
+                Weekly Recap
+              </Text>
+              {weeklyRecapsLoading ? (
+                <ActivityIndicator size={16} color={appColors.textSoft} />
+              ) : null}
+            </View>
+
+            {!isPro ? (
+              <LinearGradient
+                colors={cardGradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.weeklyRecapCard}
+              >
+                <View style={styles.weeklyRecapHeader}>
+                  <Text variant="labelSmall" style={[styles.weeklyRecapLabel, { color: appColors.textSoft }]}>
+                    WEEKLY RECAP
+                  </Text>
+                  <MaterialCommunityIcons name="lock" size={18} color={appColors.textMuted} />
+                </View>
+                <View style={styles.weeklyRecapStack}>
+                  <Text variant="titleSmall" style={[styles.weeklyRecapTitle, { color: appColors.cardText }]}>
+                    Pro Required
+                  </Text>
+                  <Text variant="bodySmall" style={[styles.weeklyRecapRange, { color: appColors.textMuted }]}>
+                    Upgrade to unlock your weekly recap.
+                  </Text>
+                </View>
+                <Button
+                  mode="contained"
+                  onPress={handleUpgrade}
+                  style={styles.weeklyRecapButton}
+                  buttonColor={appColors.surface}
+                  textColor={appColors.text}
+                >
+                  Upgrade
+                </Button>
+              </LinearGradient>
+            ) : weeklyRecapsError ? (
+              <LinearGradient
+                colors={cardGradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.weeklyRecapCard}
+              >
+                <View style={styles.weeklyRecapHeader}>
+                  <Text variant="labelSmall" style={[styles.weeklyRecapLabel, { color: appColors.textSoft }]}>
+                    WEEKLY RECAP
+                  </Text>
+                  <MaterialCommunityIcons name="alert-circle" size={18} color="#FF6B6B" />
+                </View>
+                <Text variant="bodySmall" style={[styles.weeklyRecapRange, { color: appColors.textMuted }]}>
+                  {weeklyRecapsError}
+                </Text>
+              </LinearGradient>
+            ) : weeklyRecaps.length ? (
+              <View style={styles.weeklyRecapList}>
+                {weeklyRecaps.map((recap) => {
+                  const cardContent = (
+                    <LinearGradient
+                      colors={cardGradient}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={[styles.weeklyRecapCard, !recap.available ? styles.weeklyRecapCardMuted : null]}
+                    >
+                      <View style={styles.weeklyRecapHeader}>
+                        <Text variant="labelSmall" style={[styles.weeklyRecapLabel, { color: appColors.textSoft }]}>
+                          WEEKLY RECAP
+                        </Text>
+                        <MaterialCommunityIcons
+                          name={recap.available ? 'chevron-right' : 'calendar-remove'}
+                          size={18}
+                          color={recap.available ? appColors.textSoft : appColors.textMuted}
+                        />
+                      </View>
+                      <View style={styles.weeklyRecapBody}>
+                        <View style={styles.weeklyRecapText}>
+                          <Text variant="titleSmall" style={[styles.weeklyRecapTitle, { color: appColors.cardText }]}>
+                            {recap.label}
+                          </Text>
+                          {recap.available ? (
+                            <Text
+                              variant="bodySmall"
+                              style={[styles.weeklyRecapAction, { color: appColors.textSoft }]}
+                            >
+                              Generate weekly recap!
+                            </Text>
+                          ) : null}
+                        </View>
+                        {recap.range ? (
+                          <Text
+                            variant="bodySmall"
+                            style={[styles.weeklyRecapRange, { color: appColors.textMuted }]}
+                            numberOfLines={1}
+                          >
+                            {recap.range}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </LinearGradient>
+                  );
+
+                  if (!recap.available) {
+                    return <View key={`recap-${recap.label}-${recap.weekStart}`}>{cardContent}</View>;
+                  }
+
+                  return (
+                    <TouchableOpacity
+                      key={`recap-${recap.label}-${recap.weekStart}`}
+                      activeOpacity={0.8}
+                      onPress={() => navigation.navigate('WeeklyRecap', { weekStart: recap.weekStart })}
+                    >
+                      {cardContent}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ) : (
+              <LinearGradient
+                colors={cardGradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.weeklyRecapCard}
+              >
+                <View style={styles.weeklyRecapHeader}>
+                  <Text variant="labelSmall" style={[styles.weeklyRecapLabel, { color: appColors.textSoft }]}>
+                    WEEKLY RECAP
+                  </Text>
+                  <MaterialCommunityIcons name="calendar-remove" size={18} color={appColors.textMuted} />
+                </View>
+                <Text variant="bodySmall" style={[styles.weeklyRecapRange, { color: appColors.textMuted }]}>
+                  Log meals this week to unlock your next recap.
+                </Text>
+              </LinearGradient>
+            )}
+
+            <View style={styles.sectionHeader}>
+              <Text variant="titleMedium" style={[styles.sectionTitle, { color: appColors.cardText }]}>
+                Progress
+              </Text>
+            </View>
+
             <LinearGradient
-              colors={['#263238', '#2C3942']}
+              colors={cardGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.progressCard}
+            >
+              <View style={styles.progressHeader}>
+                <Text variant="labelSmall" style={[styles.progressLabel, { color: appColors.textSoft }]}>
+                  WEIGHT CHANGE
+                </Text>
+                <Text variant="labelSmall" style={[styles.progressLabel, { color: appColors.textSoft }]}>
+                  PER WEEK
+                </Text>
+              </View>
+              <View style={styles.progressRow}>
+                <View style={styles.progressMetric}>
+                  <Text variant="labelSmall" style={[styles.progressMetricLabel, { color: appColors.textMuted }]}>
+                    PROJECTED
+                  </Text>
+                  <Text variant="headlineSmall" style={[styles.progressMetricValue, { color: appColors.cardText }]}>
+                    {projectedWeeklyLabel === '--' ? '--' : `${projectedWeeklyLabel} lbs`}
+                  </Text>
+                </View>
+                <View style={[styles.progressDivider, { backgroundColor: appColors.cardItem }]} />
+                <View style={styles.progressMetric}>
+                  <Text variant="labelSmall" style={[styles.progressMetricLabel, { color: appColors.textMuted }]}>
+                    TARGET
+                  </Text>
+                  <Text variant="headlineSmall" style={[styles.progressMetricValue, { color: appColors.cardText }]}>
+                    {targetWeeklyLabel === '--' ? '--' : `${targetWeeklyLabel} lbs`}
+                  </Text>
+                </View>
+              </View>
+            </LinearGradient>
+
+            <LinearGradient
+              colors={cardGradient}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.summaryCard}
             >
               <View style={styles.summaryRow}>
-                <Text variant="labelSmall" style={styles.summaryLabel}>
+                <Text variant="labelSmall" style={[styles.summaryLabel, { color: appColors.textSoft }]}>
                   WEEKLY GOAL
                 </Text>
-                <Text variant="titleMedium" style={styles.summaryValue}>
+                <Text variant="titleMedium" style={[styles.summaryValue, { color: appColors.cardText }]}>
                   {trends ? `${trends.target_weekly_change_lbs > 0 ? '+' : ''}${trends.target_weekly_change_lbs.toFixed(1)} lbs` : '--'}
                 </Text>
               </View>
               <View style={styles.summaryRow}>
-                <Text variant="labelSmall" style={styles.summaryLabel}>
+                <Text variant="labelSmall" style={[styles.summaryLabel, { color: appColors.textSoft }]}>
                   TODAY'S PACE
                 </Text>
-                <Text variant="titleMedium" style={styles.summaryValue}>
+                <Text variant="titleMedium" style={[styles.summaryValue, { color: appColors.cardText }]}>
                   {trends ? `${todayProjection > 0 ? '+' : ''}${todayProjection.toFixed(1)} lbs` : '--'}
                 </Text>
               </View>
@@ -245,12 +675,12 @@ export default function TrendsScreen() {
 
             {trends?.days?.length ? (
               <LinearGradient
-                colors={['#263238', '#2C3942']}
+                colors={cardGradient}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.stripCard}
               >
-                <Text variant="labelSmall" style={styles.stripTitle}>
+                <Text variant="labelSmall" style={[styles.stripTitle, { color: appColors.textSoft }]}>
                   QUICK VIEW
                 </Text>
                 <View style={styles.trendStrip}>
@@ -261,12 +691,16 @@ export default function TrendsScreen() {
                     return (
                       <View
                         key={`strip-${day.date}-${index}`}
-                        style={[styles.trendCell, isToday ? styles.trendCellActive : null]}
+                        style={[
+                          styles.trendCell,
+                          { backgroundColor: appColors.cardItem },
+                          isToday ? styles.trendCellActive : null,
+                        ]}
                       >
-                        <Text variant="labelSmall" style={styles.trendDayLabel}>
+                        <Text variant="labelSmall" style={[styles.trendDayLabel, { color: appColors.textSoft }]}>
                           {label}
                         </Text>
-                        <Text variant="bodySmall" style={styles.trendDayValue}>
+                        <Text variant="bodySmall" style={[styles.trendDayValue, { color: appColors.cardText }]}>
                           {value > 0 ? '+' : ''}
                           {value.toFixed(1)}
                         </Text>
@@ -278,16 +712,16 @@ export default function TrendsScreen() {
             ) : null}
 
             <LinearGradient
-              colors={['#263238', '#2C3942']}
+              colors={cardGradient}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.graphCard}
             >
               <View style={styles.graphHeader}>
-                <Text variant="titleMedium" style={styles.graphTitle}>
+                <Text variant="titleMedium" style={[styles.graphTitle, { color: appColors.cardText }]}>
                   Daily Pace
                 </Text>
-                <Text variant="bodySmall" style={styles.graphSubtitle}>
+                <Text variant="bodySmall" style={[styles.graphSubtitle, { color: appColors.textSoft }]}>
                   Hold to see daily details
                 </Text>
               </View>
@@ -305,9 +739,108 @@ export default function TrendsScreen() {
                   />
                 </View>
               ) : (
-                <Text variant="bodySmall" style={styles.emptyText}>
+                <Text variant="bodySmall" style={[styles.emptyText, { color: appColors.textSoft }]}>
                   Log meals to populate your daily pace.
                 </Text>
+              )}
+            </LinearGradient>
+
+            <View style={styles.sectionHeader}>
+              <Text variant="titleMedium" style={[styles.sectionTitle, { color: appColors.cardText }]}>
+                Stats
+              </Text>
+              <View style={[styles.statsToggle, { backgroundColor: appColors.cardItem }]}>
+                {STATS_RANGES.map((range) => {
+                  const isActive = statsRange === range.key;
+                  return (
+                    <TouchableOpacity
+                      key={range.key}
+                      activeOpacity={0.8}
+                      onPress={() => handleStatsRangePress(range.key)}
+                      style={[
+                        styles.statsToggleButton,
+                        isActive ? styles.statsToggleButtonActive : null,
+                        {
+                          backgroundColor: isActive ? appColors.surface : 'transparent',
+                          borderColor: isActive ? appColors.textMuted : 'transparent',
+                        },
+                      ]}
+                    >
+                      <Text
+                        variant="labelSmall"
+                        style={[
+                          styles.statsToggleText,
+                          { color: isActive ? appColors.text : appColors.textMuted },
+                        ]}
+                      >
+                        {range.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            <LinearGradient
+              colors={cardGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.statsCard}
+            >
+              {statsLoading ? (
+                <View style={styles.statsLoading}>
+                  <ActivityIndicator size={20} color={appColors.textSoft} />
+                  <Text variant="bodySmall" style={[styles.statsLoadingText, { color: appColors.textMuted }]}>
+                    Loading stats...
+                  </Text>
+                </View>
+              ) : statsError ? (
+                <Text variant="bodySmall" style={[styles.statsErrorText, { color: appColors.textMuted }]}>
+                  {statsError}
+                </Text>
+              ) : (
+                <View style={styles.statsGrid}>
+                  <View style={[styles.statsItem, { backgroundColor: appColors.cardItem }]}>
+                    <Text variant="labelSmall" style={[styles.statsItemLabel, { color: appColors.textMuted }]}>
+                      Pics taken
+                    </Text>
+                    <Text variant="titleMedium" style={[styles.statsItemValue, { color: appColors.cardText }]}>
+                      {statsSnapshot.photos}
+                    </Text>
+                  </View>
+                  <View style={[styles.statsItem, { backgroundColor: appColors.cardItem }]}>
+                    <Text variant="labelSmall" style={[styles.statsItemLabel, { color: appColors.textMuted }]}>
+                      Calories
+                    </Text>
+                    <Text variant="titleMedium" style={[styles.statsItemValue, { color: appColors.cardText }]}>
+                      {statsSnapshot.calories}
+                    </Text>
+                  </View>
+                  <View style={[styles.statsItem, { backgroundColor: appColors.cardItem }]}>
+                    <Text variant="labelSmall" style={[styles.statsItemLabel, { color: appColors.textMuted }]}>
+                      Protein
+                    </Text>
+                    <Text variant="titleMedium" style={[styles.statsItemValue, { color: appColors.cardText }]}>
+                      {statsSnapshot.protein}g
+                    </Text>
+                  </View>
+                  <View style={[styles.statsItem, { backgroundColor: appColors.cardItem }]}>
+                    <Text variant="labelSmall" style={[styles.statsItemLabel, { color: appColors.textMuted }]}>
+                      Fats
+                    </Text>
+                    <Text variant="titleMedium" style={[styles.statsItemValue, { color: appColors.cardText }]}>
+                      {statsSnapshot.fat}g
+                    </Text>
+                  </View>
+                  <View style={[styles.statsItem, { backgroundColor: appColors.cardItem }]}>
+                    <Text variant="labelSmall" style={[styles.statsItemLabel, { color: appColors.textMuted }]}>
+                      Carbs
+                    </Text>
+                    <Text variant="titleMedium" style={[styles.statsItemValue, { color: appColors.cardText }]}>
+                      {statsSnapshot.carbs}g
+                    </Text>
+                  </View>
+                </View>
               )}
             </LinearGradient>
 
@@ -320,14 +853,14 @@ export default function TrendsScreen() {
               >
                 <View style={styles.nextStepHeader}>
                   <MaterialCommunityIcons name="lightbulb-on-outline" size={20} color="#64B5F6" />
-                  <Text variant="labelMedium" style={styles.nextStepBadge}>
+                  <Text variant="labelMedium" style={[styles.nextStepBadge, { color: theme.colors.primary }]}>
                     {aiNextStep ? 'AI NEXT STEP' : 'NEXT STEP'}
                   </Text>
                   {aiNextStepLoading && (
                     <ActivityIndicator size={14} color="#64B5F6" style={{ marginLeft: 8 }} />
                   )}
                 </View>
-                <Text variant="bodyMedium" style={styles.nextStepText}>
+                <Text variant="bodyMedium" style={[styles.nextStepText, { color: appColors.cardText }]}>
                   {aiNextStep?.emoji ? `${aiNextStep.emoji} ` : ''}
                   {aiNextStep?.message
                     ? aiNextStep.message
@@ -338,26 +871,26 @@ export default function TrendsScreen() {
               </LinearGradient>
             ) : (
               <LinearGradient
-                colors={['#2A3034', '#323B40']}
+                colors={cardGradient}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.lockedCard}
               >
                 <View style={styles.lockedHeader}>
-                  <MaterialCommunityIcons name="lock" size={20} color="#B0BEC5" />
-                  <Text variant="labelMedium" style={styles.lockedTitle}>
+                  <MaterialCommunityIcons name="lock" size={20} color={appColors.textMuted} />
+                  <Text variant="labelMedium" style={[styles.lockedTitle, { color: appColors.textMuted }]}>
                     Pro Next Step
                   </Text>
                 </View>
-                <Text variant="bodyMedium" style={styles.lockedText}>
+                <Text variant="bodyMedium" style={[styles.lockedText, { color: appColors.textSoft }]}>
                   Upgrade to unlock a daily next step based on your meals logged.
                 </Text>
                 <Button
                   mode="contained"
                   onPress={handleUpgrade}
                   style={styles.lockedButton}
-                  buttonColor="#FFFFFF"
-                  textColor="#1F2A30"
+                  buttonColor={appColors.surface}
+                  textColor={appColors.text}
                 >
                   Upgrade
                 </Button>
@@ -394,11 +927,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   headerTitle: {
-    color: '#E8EEF2',
     fontWeight: '700',
-  },
-  headerSubtitle: {
-    color: '#90A4AE',
   },
   errorCard: {
     borderRadius: 18,
@@ -407,8 +936,94 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   errorText: {
-    color: '#B0BEC5',
     textAlign: 'center',
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  sectionTitle: {
+    fontWeight: '700',
+  },
+  weeklyRecapList: {
+    gap: 12,
+  },
+  weeklyRecapCard: {
+    borderRadius: 18,
+    padding: 16,
+    gap: 10,
+  },
+  weeklyRecapCardMuted: {
+    opacity: 0.7,
+  },
+  weeklyRecapHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  weeklyRecapLabel: {
+    letterSpacing: 1,
+  },
+  weeklyRecapBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  weeklyRecapText: {
+    gap: 4,
+  },
+  weeklyRecapStack: {
+    gap: 4,
+  },
+  weeklyRecapTitle: {
+    fontWeight: '600',
+  },
+  weeklyRecapAction: {
+    fontWeight: '600',
+  },
+  weeklyRecapRange: {
+    flexShrink: 1,
+  },
+  weeklyRecapButton: {
+    alignSelf: 'flex-start',
+    borderRadius: 8,
+  },
+  progressCard: {
+    borderRadius: 20,
+    padding: 20,
+    gap: 16,
+  },
+  progressHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  progressLabel: {
+    letterSpacing: 1,
+  },
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  progressMetric: {
+    flex: 1,
+    gap: 6,
+  },
+  progressMetricLabel: {
+    letterSpacing: 1,
+  },
+  progressMetricValue: {
+    fontWeight: '700',
+  },
+  progressDivider: {
+    width: 1,
+    alignSelf: 'stretch',
+    opacity: 0.7,
   },
   summaryCard: {
     borderRadius: 20,
@@ -421,11 +1036,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   summaryLabel: {
-    color: '#90A4AE',
     letterSpacing: 1,
   },
   summaryValue: {
-    color: '#E8EEF2',
     fontWeight: '600',
   },
   graphCard: {
@@ -437,17 +1050,62 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   graphTitle: {
-    color: '#E8EEF2',
     fontWeight: '700',
-  },
-  graphSubtitle: {
-    color: '#90A4AE',
   },
   graphContainer: {
     alignItems: 'center',
   },
-  emptyText: {
-    color: '#90A4AE',
+  statsToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 999,
+    padding: 4,
+    gap: 4,
+  },
+  statsToggleButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  statsToggleButtonActive: {
+    borderWidth: 1,
+  },
+  statsToggleText: {
+    fontWeight: '600',
+  },
+  statsCard: {
+    borderRadius: 20,
+    padding: 20,
+    gap: 12,
+  },
+  statsLoading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  statsLoadingText: {
+    flexShrink: 1,
+  },
+  statsErrorText: {
+    textAlign: 'center',
+  },
+  statsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  statsItem: {
+    flexBasis: '48%',
+    flexGrow: 1,
+    borderRadius: 14,
+    padding: 12,
+    gap: 6,
+  },
+  statsItemLabel: {
+    letterSpacing: 0.6,
+  },
+  statsItemValue: {
+    fontWeight: '700',
   },
   nextStepCard: {
     borderRadius: 20,
@@ -460,11 +1118,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   nextStepBadge: {
-    color: '#64B5F6',
     fontWeight: '700',
   },
   nextStepText: {
-    color: '#E8EEF2',
     lineHeight: 20,
   },
   lockedCard: {
@@ -478,11 +1134,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   lockedTitle: {
-    color: '#B0BEC5',
     fontWeight: '700',
   },
   lockedText: {
-    color: '#90A4AE',
     lineHeight: 20,
   },
   lockedButton: {
@@ -495,7 +1149,6 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   stripTitle: {
-    color: '#90A4AE',
     letterSpacing: 1,
   },
   trendStrip: {
@@ -508,18 +1161,13 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 12,
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
     gap: 4,
   },
   trendCellActive: {
     borderWidth: 1,
     borderColor: 'rgba(19, 200, 236, 0.6)',
   },
-  trendDayLabel: {
-    color: '#90A4AE',
-  },
   trendDayValue: {
-    color: '#E8EEF2',
     fontWeight: '600',
   },
 });

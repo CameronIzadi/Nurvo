@@ -14,28 +14,17 @@ exports.handler = async (event) => {
 
   try {
     const body = JSON.parse(event.body);
-    const { email, password, username } = body;
+    const { email, password, name } = body;
 
     const normalizedEmail = email?.trim().toLowerCase();
-    const normalizedUsername = username?.trim().toLowerCase();
+    const trimmedName = name?.trim();
 
     // Validate input
-    if (!normalizedEmail || !password || !normalizedUsername) {
+    if (!normalizedEmail || !password || !trimmedName) {
       return {
         statusCode: 400,
         headers,
-        body: JSON.stringify({ error: 'Email, username, and password are required' }),
-      };
-    }
-
-    const usernamePattern = /^[a-z0-9_]{3,20}$/;
-    if (!usernamePattern.test(normalizedUsername) || normalizedUsername.includes('@')) {
-      return {
-        statusCode: 400,
-        headers,
-        body: JSON.stringify({
-          error: 'Username must be 3-20 characters and use letters, numbers, or underscores only',
-        }),
+        body: JSON.stringify({ error: 'Name, email, and password are required' }),
       };
     }
 
@@ -48,15 +37,12 @@ exports.handler = async (event) => {
     }
 
     // Check if user already exists
-    const existingUser = await db.query(
-      'SELECT id FROM users WHERE email = $1 OR username = $2',
-      [normalizedEmail, normalizedUsername]
-    );
+    const existingUser = await db.query('SELECT id FROM users WHERE email = $1', [normalizedEmail]);
     if (existingUser.rows.length > 0) {
       return {
         statusCode: 409,
         headers,
-        body: JSON.stringify({ error: 'User already exists with this email or username' }),
+        body: JSON.stringify({ error: 'User already exists with this email' }),
       };
     }
 
@@ -68,10 +54,10 @@ exports.handler = async (event) => {
 
     // Create user
     const result = await db.query(
-      `INSERT INTO users (email, username, password_hash, tier, trial_ends_at, created_at, updated_at)
+      `INSERT INTO users (email, name, password_hash, tier, trial_ends_at, created_at, updated_at)
        VALUES ($1, $2, $3, 'free', $4, NOW(), NOW())
-       RETURNING id, email, username, tier, trial_ends_at, created_at`,
-      [normalizedEmail, normalizedUsername, passwordHash, trialEndsAt]
+       RETURNING id, email, name, tier, trial_ends_at, created_at`,
+      [normalizedEmail, trimmedName, passwordHash, trialEndsAt]
     );
 
     const user = result.rows[0];
@@ -92,10 +78,11 @@ exports.handler = async (event) => {
         user: {
           id: user.id,
           email: user.email,
-          username: user.username,
+          name: user.name,
           tier: user.tier,
           subscription_status: null,
           trial_ends_at: user.trial_ends_at,
+          created_at: user.created_at,
           profile: null,
           has_completed_onboarding: false,
         },
