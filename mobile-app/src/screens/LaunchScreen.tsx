@@ -1,7 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { View, StyleSheet, Animated } from 'react-native';
+import { View, StyleSheet, Animated, Image } from 'react-native';
 import { Text } from 'react-native-paper';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 
 export default function LaunchScreen() {
@@ -64,10 +63,7 @@ export default function LaunchScreen() {
           },
         ]}
       >
-        {/* Flat Brand Tile */}
-        <View style={[styles.brandTile, { backgroundColor: appColors.surface }]}>
-          <MaterialCommunityIcons name="dumbbell" size={36} color="#1565C0" />
-        </View>
+        <Image source={require('../../assets/icon.png')} style={styles.brandIcon} />
 
         {/* Refined Type Stack */}
         <Text variant="displaySmall" style={[styles.wordmark, { color: appColors.text }]}>
@@ -105,12 +101,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  brandTile: {
-    width: 72,
-    height: 72,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
+  brandIcon: {
+    width: 88,
+    height: 88,
+    borderRadius: 20,
     marginBottom: 24,
   },
   wordmark: {
