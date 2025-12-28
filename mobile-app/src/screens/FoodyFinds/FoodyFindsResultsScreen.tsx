@@ -44,7 +44,7 @@ const formatServiceStyle = (serviceStyle?: ServiceStyle) => {
 export default function FoodyFindsResultsScreen() {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavigationProp>();
-  const { theme, isDark } = useTheme();
+  const { theme, isDark, appColors } = useTheme();
   const tabBarHeight = useBottomTabBarHeight();
   const { cachedSearch, setCachedSearch, getCachedPhoto, setCachedPhoto } = useFoodyFinds();
 
@@ -247,17 +247,19 @@ export default function FoodyFindsResultsScreen() {
     return parts.length ? parts.join(' • ') : null;
   }, [mealLabel, radiusLabel, serviceStyle]);
 
+  const cardGradient = appColors.cardGradient;
+
   if (loading) {
     return (
       <SafeAreaView
-        style={[styles.container, { backgroundColor: theme.colors.background }]}
+        style={[styles.container, { backgroundColor: appColors.background }]}
         edges={['top', 'left', 'right']}
       >
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
           <Text
             variant="bodyLarge"
-            style={[styles.loadingText, { color: theme.colors.onSurfaceVariant }]}
+            style={[styles.loadingText, { color: appColors.textMuted }]}
           >
             Finding your perfect matches...
           </Text>
@@ -268,7 +270,7 @@ export default function FoodyFindsResultsScreen() {
 
   return (
     <SafeAreaView
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
+      style={[styles.container, { backgroundColor: appColors.background }]}
       edges={['top', 'left', 'right']}
     >
       <ScrollView
@@ -276,7 +278,7 @@ export default function FoodyFindsResultsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <Text variant="headlineMedium" style={[styles.headerTitle, { color: theme.colors.onBackground }]}
+          <Text variant="headlineMedium" style={[styles.headerTitle, { color: appColors.text }]}
           >
             Nearby Fuel
           </Text>
@@ -287,17 +289,17 @@ export default function FoodyFindsResultsScreen() {
                 { backgroundColor: theme.colors.primary },
               ]}
             />
-            <Text variant="bodyMedium" style={[styles.headerSubtitle, { color: theme.colors.onSurfaceVariant }]}
+            <Text variant="bodyMedium" style={[styles.headerSubtitle, { color: appColors.textMuted }]}
             >
               {subtitle}
             </Text>
           </View>
           {searchMeta ? (
             <View style={styles.headerMetaRow}>
-              <MaterialCommunityIcons name="tune" size={14} color={theme.colors.onSurfaceVariant} />
+              <MaterialCommunityIcons name="tune" size={14} color={appColors.textMuted} />
               <Text
                 variant="bodySmall"
-                style={[styles.headerMetaText, { color: theme.colors.onSurfaceVariant }]}
+                style={[styles.headerMetaText, { color: appColors.textMuted }]}
               >
                 {searchMeta}
               </Text>
@@ -306,50 +308,46 @@ export default function FoodyFindsResultsScreen() {
         </View>
 
         <View style={styles.macroGrid}>
-          <View style={[styles.macroCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outline }]}
-          >
+          <View style={[styles.macroCard, { backgroundColor: appColors.cardItem }]}>
             <MaterialCommunityIcons name="fire" size={22} color="#FF6B35" />
-            <Text variant="headlineSmall" style={[styles.macroValue, { color: theme.colors.onSurface }]}
+            <Text variant="headlineSmall" style={[styles.macroValue, { color: appColors.cardText }]}
             >
               {remainingMacros.calories}
             </Text>
-            <Text variant="bodySmall" style={[styles.macroLabel, { color: theme.colors.onSurfaceVariant }]}
+            <Text variant="bodySmall" style={[styles.macroLabel, { color: appColors.textMuted }]}
             >
               Calories Left
             </Text>
           </View>
-          <View style={[styles.macroCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outline }]}
-          >
+          <View style={[styles.macroCard, { backgroundColor: appColors.cardItem }]}>
             <MaterialCommunityIcons name="food-drumstick" size={22} color={theme.colors.primary} />
-            <Text variant="headlineSmall" style={[styles.macroValue, { color: theme.colors.onSurface }]}
+            <Text variant="headlineSmall" style={[styles.macroValue, { color: appColors.cardText }]}
             >
               {remainingMacros.protein_g}g
             </Text>
-            <Text variant="bodySmall" style={[styles.macroLabel, { color: theme.colors.onSurfaceVariant }]}
+            <Text variant="bodySmall" style={[styles.macroLabel, { color: appColors.textMuted }]}
             >
               Protein Left
             </Text>
           </View>
-          <View style={[styles.macroCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outline }]}
-          >
+          <View style={[styles.macroCard, { backgroundColor: appColors.cardItem }]}>
             <MaterialCommunityIcons name="bread-slice" size={22} color="#FFC107" />
-            <Text variant="headlineSmall" style={[styles.macroValue, { color: theme.colors.onSurface }]}
+            <Text variant="headlineSmall" style={[styles.macroValue, { color: appColors.cardText }]}
             >
               {remainingMacros.carbs_g}g
             </Text>
-            <Text variant="bodySmall" style={[styles.macroLabel, { color: theme.colors.onSurfaceVariant }]}
+            <Text variant="bodySmall" style={[styles.macroLabel, { color: appColors.textMuted }]}
             >
               Carbs Left
             </Text>
           </View>
-          <View style={[styles.macroCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outline }]}
-          >
+          <View style={[styles.macroCard, { backgroundColor: appColors.cardItem }]}>
             <MaterialCommunityIcons name="water" size={22} color="#FF9800" />
-            <Text variant="headlineSmall" style={[styles.macroValue, { color: theme.colors.onSurface }]}
+            <Text variant="headlineSmall" style={[styles.macroValue, { color: appColors.cardText }]}
             >
               {remainingMacros.fat_g}g
             </Text>
-            <Text variant="bodySmall" style={[styles.macroLabel, { color: theme.colors.onSurfaceVariant }]}
+            <Text variant="bodySmall" style={[styles.macroLabel, { color: appColors.textMuted }]}
             >
               Fat Left
             </Text>
@@ -362,7 +360,7 @@ export default function FoodyFindsResultsScreen() {
               <MaterialCommunityIcons name="star" size={20} color="#FFC107" />
               <Text
                 variant="titleLarge"
-                style={[styles.sectionTitle, { color: theme.colors.onBackground }]}
+                style={[styles.sectionTitle, { color: appColors.text }]}
               >
                 Top Match
               </Text>
@@ -475,25 +473,28 @@ export default function FoodyFindsResultsScreen() {
               <MaterialCommunityIcons name="food" size={20} color={theme.colors.primary} />
               <Text
                 variant="titleLarge"
-                style={[styles.sectionTitle, { color: theme.colors.onBackground }]}
+                style={[styles.sectionTitle, { color: appColors.text }]}
               >
                 All Matches
               </Text>
             </View>
             <View style={styles.sectionNoteRow}>
-              <MaterialCommunityIcons name="lock" size={14} color={theme.colors.onSurfaceVariant} />
+              <MaterialCommunityIcons name="lock" size={14} color={appColors.textMuted} />
               <Text
                 variant="bodySmall"
-                style={[styles.sectionNoteText, { color: theme.colors.onSurfaceVariant }]}
+                style={[styles.sectionNoteText, { color: appColors.textMuted }]}
               >
                 Menu recommendations are available for the top match only.
               </Text>
             </View>
 
             {restaurants.slice(1).map((restaurant) => (
-              <View
+              <LinearGradient
                 key={restaurant.id}
-                style={[styles.restaurantCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outline }]}
+                colors={cardGradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.restaurantCard}
               >
                 {restaurant.photo_url ? (
                   <ImageBackground
@@ -502,27 +503,27 @@ export default function FoodyFindsResultsScreen() {
                     imageStyle={styles.restaurantImageStyle}
                   />
                 ) : (
-                  <View style={[styles.restaurantImage, { backgroundColor: theme.colors.surfaceVariant }]}>
+                  <View style={[styles.restaurantImage, { backgroundColor: appColors.cardItem }]}>
                     <View style={styles.imagePlaceholder}>
                       <MaterialCommunityIcons
                         name="image-off-outline"
                         size={26}
-                        color={theme.colors.onSurfaceVariant}
+                        color={appColors.textMuted}
                       />
                     </View>
                   </View>
                 )}
                 <View style={styles.restaurantInfo}>
-                  <Text variant="titleMedium" style={[styles.restaurantName, { color: theme.colors.onSurface }]}
+                  <Text variant="titleMedium" style={[styles.restaurantName, { color: appColors.cardText }]}
                   >
                     {restaurant.name}
                   </Text>
-                  <Text variant="bodySmall" style={[styles.restaurantMeta, { color: theme.colors.onSurfaceVariant }]}
+                  <Text variant="bodySmall" style={[styles.restaurantMeta, { color: appColors.textMuted }]}
                   >
                     {restaurant.cuisine} • {restaurant.distance_miles.toFixed(1)} mi • {'$'.repeat(restaurant.price_level)}
                   </Text>
                   {restaurant.summary ? (
-                    <Text variant="bodySmall" style={[styles.restaurantSummary, { color: theme.colors.onSurfaceVariant }]}
+                    <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.textMuted }]}
                     >
                       {restaurant.summary}
                     </Text>
@@ -533,25 +534,24 @@ export default function FoodyFindsResultsScreen() {
                   >
                     {restaurant.match_score}%
                   </Text>
-                  <Text variant="bodySmall" style={[styles.scoreLabel, { color: theme.colors.onSurfaceVariant }]}
+                  <Text variant="bodySmall" style={[styles.scoreLabel, { color: appColors.textMuted }]}
                   >
                     match
                   </Text>
                 </View>
-              </View>
+              </LinearGradient>
             ))}
           </>
         )}
 
         {restaurants.length === 0 && (
-          <View style={[styles.emptyCard, { backgroundColor: theme.colors.surface }]}
-          >
-            <MaterialCommunityIcons name="map-marker-off" size={64} color={theme.colors.onSurfaceVariant} />
-            <Text variant="titleMedium" style={[styles.emptyTitle, { color: theme.colors.onSurface }]}
+          <View style={[styles.emptyCard, { backgroundColor: appColors.cardItem }]}>
+            <MaterialCommunityIcons name="map-marker-off" size={64} color={appColors.textMuted} />
+            <Text variant="titleMedium" style={[styles.emptyTitle, { color: appColors.text }]}
             >
               No Restaurants Found
             </Text>
-            <Text variant="bodyMedium" style={[styles.emptyText, { color: theme.colors.onSurfaceVariant }]}
+            <Text variant="bodyMedium" style={[styles.emptyText, { color: appColors.textMuted }]}
             >
               We couldn't find any restaurants in your area. Try a different location.
             </Text>
@@ -617,7 +617,6 @@ const styles = StyleSheet.create({
     minWidth: '47%',
     padding: 16,
     borderRadius: 16,
-    borderWidth: 1,
     alignItems: 'center',
   },
   macroValue: {
@@ -702,7 +701,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 14,
     borderRadius: 16,
-    borderWidth: 1,
     marginBottom: 12,
   },
   restaurantImage: {

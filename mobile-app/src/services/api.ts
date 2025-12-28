@@ -40,18 +40,22 @@ class ApiService {
 
   // ============ AUTH ============
 
-  async login(identifier: string, password: string) {
-    const response = await this.client.post('/auth/login', { identifier, password });
+  async login(email: string, password: string) {
+    const response = await this.client.post('/auth/login', { email, password });
     return response.data;
   }
 
-  async signup(email: string, password: string, username: string) {
-    const response = await this.client.post('/auth/signup', { email, password, username });
+  async signup(email: string, password: string, name: string) {
+    const response = await this.client.post('/auth/signup', { email, password, name });
     return response.data;
   }
 
   async logout() {
     await this.client.post('/auth/logout');
+  }
+
+  clearCache() {
+    this.dashboardCache = undefined;
   }
 
   // ============ USER ============
@@ -201,18 +205,6 @@ class ApiService {
     const response = await this.client.post('/weight/feedback', {
       reported_weight_kg: weightKg,
     });
-    return response.data;
-  }
-
-  // ============ CHAT ============
-
-  async sendChatMessage(message: string) {
-    const response = await this.client.post('/chat/message', { message });
-    return response.data;
-  }
-
-  async getChatHistory() {
-    const response = await this.client.get('/chat/history');
     return response.data;
   }
 

@@ -39,15 +39,17 @@ export interface UserProfile {
       dinner: { calories: number; protein_g: number; carbs_g: number; fat_g: number };
     };
   } | null;
+  has_completed_onboarding?: boolean;
 }
 
 export interface User {
   id: string;
   email: string;
-  username?: string | null;
+  name?: string | null;
   tier: UserTier;
   subscription_status: 'active' | 'canceled' | 'expired' | null;
   trial_ends_at: string | null;
+  created_at?: string | null;
   profile: UserProfile | null;
   has_completed_onboarding: boolean;
 }
@@ -55,7 +57,6 @@ export interface User {
 export interface UsageStats {
   photos_this_week: number;
   photos_today: number;
-  chat_today: number;
   foody_finds_used: number;
 }
 
@@ -64,8 +65,8 @@ interface UserContextType {
   usage: UsageStats;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (identifier: string, password: string) => Promise<void>;
-  signup: (email: string, password: string, username: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
+  signup: (email: string, password: string, name: string) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (profile: Partial<UserProfile>) => Promise<void>;
   completeOnboarding: () => void;
@@ -80,7 +81,6 @@ export function UserProvider({ children }: { children: ReactNode }) {
   const [usage, setUsage] = useState<UsageStats>({
     photos_this_week: 0,
     photos_today: 0,
-    chat_today: 0,
     foody_finds_used: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
@@ -105,6 +105,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
         try {
           const response = await api.getProfile();
           if (response.success && response.user) {
+            api.clearCache();
             setUser(response.user);
             loginRevenueCat(response.user.id).catch((error) => {
               console.warn('RevenueCat login error:', error);
@@ -114,11 +115,13 @@ export function UserProvider({ children }: { children: ReactNode }) {
           } else {
             // Token invalid, clear it
             await SecureStore.deleteItemAsync('auth_token');
+            api.clearCache();
           }
         } catch (error) {
           // Token invalid or expired
           console.log('Token validation failed, clearing session');
           await SecureStore.deleteItemAsync('auth_token');
+          api.clearCache();
         }
       }
     } catch (error) {
@@ -133,14 +136,15 @@ export function UserProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const login = async (identifier: string, password: string) => {
+  const login = async (email: string, password: string) => {
     setIsLoading(true);
     try {
-      const response = await api.login(identifier, password);
+      const response = await api.login(email, password);
 
       if (response.success && response.token && response.user) {
         // Store the JWT token
         await SecureStore.setItemAsync('auth_token', response.token);
+        api.clearCache();
 
         // Set user data
         setUser(response.user);
@@ -165,14 +169,15 @@ export function UserProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const signup = async (email: string, password: string, username: string) => {
+  const signup = async (email: string, password: string, name: string) => {
     setIsLoading(true);
     try {
-      const response = await api.signup(email, password, username);
+      const response = await api.signup(email, password, name);
 
       if (response.success && response.token && response.user) {
         // Store the JWT token
         await SecureStore.setItemAsync('auth_token', response.token);
+        api.clearCache();
 
         // Set user data
         setUser(response.user);
@@ -197,6 +202,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
   const logout = async () => {
     try {
       await SecureStore.deleteItemAsync('auth_token');
+      api.clearCache();
       try {
         await logoutRevenueCat();
       } catch (error) {
@@ -206,7 +212,6 @@ export function UserProvider({ children }: { children: ReactNode }) {
       setUsage({
         photos_this_week: 0,
         photos_today: 0,
-        chat_today: 0,
         foody_finds_used: 0,
       });
     } catch (error) {
@@ -230,6 +235,10 @@ export function UserProvider({ children }: { children: ReactNode }) {
         setUser({
           ...user,
           profile: nextProfile as UserProfile,
+          has_completed_onboarding:
+            typeof profileData.has_completed_onboarding === 'boolean'
+              ? profileData.has_completed_onboarding
+              : user.has_completed_onboarding,
         });
       } else {
         throw new Error(response.error || 'Failed to update profile');

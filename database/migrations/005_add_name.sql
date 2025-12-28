@@ -1,0 +1,7 @@
+-- Add name to users
+
+BEGIN;
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS name VARCHAR(120);
+
+COMMIT;

@@ -6,12 +6,10 @@ const TABLE_NAME = `ophem-rate-limits-${process.env.STAGE || 'staging'}`;
 const RATE_LIMITS = {
   free: {
     photos_per_week: 5,
-    chat_per_day: 10,
     foody_finds_per_month: 0,
   },
   pro: {
     photos_per_day: 5,
-    chat_per_day: 50,
     foody_finds_per_month: 15,
   },
 };
@@ -19,14 +17,13 @@ const RATE_LIMITS = {
 const PERIODS = {
   photos_per_week: 7 * 24 * 60 * 60 * 1000,  // 7 days
   photos_per_day: 24 * 60 * 60 * 1000,       // 1 day
-  chat_per_day: 24 * 60 * 60 * 1000,         // 1 day
   foody_finds_per_month: 30 * 24 * 60 * 60 * 1000, // 30 days
 };
 
 /**
  * Check if user has exceeded rate limit for a feature
  * @param {string} userId
- * @param {string} feature - e.g., 'photos_per_week', 'chat_per_day'
+ * @param {string} feature - e.g., 'photos_per_week', 'foody_finds_per_month'
  * @param {string} tier - 'free' or 'pro'
  * @returns {Promise<{allowed: boolean, remaining: number, resetAt: number}>}
  */
@@ -40,14 +37,16 @@ async function checkRateLimit(userId, feature, tier) {
     featureKey = 'photos_per_day';
   } else if (feature === 'photos') {
     featureKey = 'photos_per_week';
-  } else if (feature === 'chat') {
-    featureKey = 'chat_per_day';
   } else if (feature === 'foody_finds') {
     featureKey = 'foody_finds_per_month';
   }
 
   const limit = RATE_LIMITS[tierKey][featureKey];
   const period = PERIODS[featureKey];
+
+  if (limit === undefined || period === undefined) {
+    return { allowed: true, remaining: Infinity, resetAt: null };
+  }
 
   // Unlimited
   if (limit === Infinity) {
@@ -93,13 +92,15 @@ async function incrementUsage(userId, feature, tier) {
     featureKey = 'photos_per_day';
   } else if (feature === 'photos') {
     featureKey = 'photos_per_week';
-  } else if (feature === 'chat') {
-    featureKey = 'chat_per_day';
   } else if (feature === 'foody_finds') {
     featureKey = 'foody_finds_per_month';
   }
 
   const period = PERIODS[featureKey];
+
+  if (period === undefined) {
+    return { count: 0, resetAt: now + 24 * 60 * 60 * 1000 };
+  }
 
   try {
     // Get current usage
@@ -180,14 +181,16 @@ async function checkAndIncrement(userId, feature, tier) {
     featureKey = 'photos_per_day';
   } else if (feature === 'photos') {
     featureKey = 'photos_per_week';
-  } else if (feature === 'chat') {
-    featureKey = 'chat_per_day';
   } else if (feature === 'foody_finds') {
     featureKey = 'foody_finds_per_month';
   }
 
   const limit = RATE_LIMITS[tierKey][featureKey];
   const period = PERIODS[featureKey];
+
+  if (limit === undefined || period === undefined) {
+    return { allowed: true, remaining: Infinity, resetAt: null };
+  }
 
   if (limit === Infinity) {
     return { allowed: true, remaining: Infinity, resetAt: null };

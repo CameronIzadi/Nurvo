@@ -2,8 +2,10 @@ import React, { useEffect, useRef } from 'react';
 import { View, StyleSheet, Animated } from 'react-native';
 import { Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useTheme } from '../context/ThemeContext';
 
 export default function LaunchScreen() {
+  const { appColors } = useTheme();
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.95)).current;
   const dot1 = useRef(new Animated.Value(0)).current;
@@ -52,7 +54,7 @@ export default function LaunchScreen() {
   }, []);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: appColors.background }]}>
       <Animated.View
         style={[
           styles.content,
@@ -63,15 +65,15 @@ export default function LaunchScreen() {
         ]}
       >
         {/* Flat Brand Tile */}
-        <View style={styles.brandTile}>
+        <View style={[styles.brandTile, { backgroundColor: appColors.surface }]}>
           <MaterialCommunityIcons name="dumbbell" size={36} color="#1565C0" />
         </View>
 
         {/* Refined Type Stack */}
-        <Text variant="displaySmall" style={styles.wordmark}>
+        <Text variant="displaySmall" style={[styles.wordmark, { color: appColors.text }]}>
           Ophem
         </Text>
-        <Text variant="titleSmall" style={styles.tagline}>
+        <Text variant="titleSmall" style={[styles.tagline, { color: appColors.textSoft }]}>
           AI NUTRITION
         </Text>
       </Animated.View>
@@ -97,7 +99,6 @@ export default function LaunchScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
   },
   content: {
     flex: 1,
@@ -108,19 +109,16 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 16,
-    backgroundColor: '#F5F9FC',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 24,
   },
   wordmark: {
-    color: '#1A1A1A',
     fontWeight: '700',
     letterSpacing: -0.5,
     marginBottom: 4,
   },
   tagline: {
-    color: '#78909C',
     fontWeight: '600',
     letterSpacing: 1.2,
     fontSize: 13,

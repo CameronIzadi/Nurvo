@@ -7,8 +7,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 
 export default function PrivacyPolicyScreen() {
-  const { theme, isDark } = useTheme();
-  const cardGradient = isDark ? ['#263238', '#2C3942'] : ['#ffffff', '#f1f7f8'];
+  const { theme, isDark, appColors } = useTheme();
+  const cardGradient = appColors.cardGradient;
   const infoGradient = isDark ? ['#1E3A5F', '#2A4A6F'] : ['#e3f2fd', '#f1f8ff'];
 
   const Section = ({ title, content }: { title: string; content: string }) => (
@@ -50,7 +50,7 @@ export default function PrivacyPolicyScreen() {
         >
           <Section
             title="Information We Collect"
-            content="We collect information you provide directly, such as your email, username, profile details (age, height, weight, goals), dietary preferences, allergies, and meal logs. If you use photo logging, we process meal images to estimate nutrition. We also collect basic usage and device data to keep the app secure and reliable."
+            content="We collect information you provide directly, such as your email, name, profile details (age, height, weight, goals), dietary preferences, allergies, and meal logs. If you use photo logging, we process meal images to estimate nutrition. We also collect basic usage and device data to keep the app secure and reliable."
           />
 
           <Section

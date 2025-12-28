@@ -1,12 +1,22 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
-import { Text, Button, TextInput, IconButton, Surface } from 'react-native-paper';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+  TouchableOpacity,
+  TextInput as RNTextInput,
+} from 'react-native';
+import { Text, Surface } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
 import { useUser, Gender } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
 import StepIndicator from '../../components/StepIndicator';
+import { getOnboardingColors } from '../../config/onboardingTheme';
 
 type PersonalInfoScreenProps = {
   navigation: NativeStackNavigationProp<OnboardingStackParamList, 'PersonalInfo'>;
@@ -52,6 +62,8 @@ const convertCmToFeetInches = (cm: number) => {
 
 export default function PersonalInfoScreen({ navigation }: PersonalInfoScreenProps) {
   const { updateProfile } = useUser();
+  const { theme } = useTheme();
+  const onboardingColors = getOnboardingColors(theme);
   const [gender, setGender] = useState<Gender>('male');
   const [age, setAge] = useState('');
   const [heightUnit, setHeightUnit] = useState<HeightUnit>('cm');
@@ -61,6 +73,12 @@ export default function PersonalInfoScreen({ navigation }: PersonalInfoScreenPro
   const [weightUnit, setWeightUnit] = useState<WeightUnit>('kg');
   const [weightValue, setWeightValue] = useState('');
   const [error, setError] = useState('');
+  const canGoBack = navigation.canGoBack();
+
+  const isFormValid =
+    age.trim().length > 0 &&
+    weightValue.trim().length > 0 &&
+    (heightUnit === 'cm' ? heightCm.trim().length > 0 : heightFeet.trim().length > 0);
 
   const handleHeightUnitChange = (unit: HeightUnit) => {
     if (unit === heightUnit) return;
@@ -95,10 +113,7 @@ export default function PersonalInfoScreen({ navigation }: PersonalInfoScreenPro
   };
 
   const handleContinue = async () => {
-    if (!age || !weightValue || (heightUnit === 'cm' ? !heightCm : !heightFeet)) {
-      setError('Please fill in all fields');
-      return;
-    }
+    if (!isFormValid) return;
 
     const ageNum = parseInt(age, 10);
     const weightNum = parseFloat(weightValue);
@@ -160,33 +175,42 @@ export default function PersonalInfoScreen({ navigation }: PersonalInfoScreenPro
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: onboardingColors.background }]}>
       <View style={styles.topBar}>
-        <IconButton
-          icon="arrow-left"
-          size={24}
-          onPress={() => navigation.goBack()}
-          iconColor="#212121"
-        />
+        <TouchableOpacity
+          onPress={() => {
+            if (canGoBack) {
+              navigation.goBack();
+            }
+          }}
+          style={styles.backButton}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <MaterialCommunityIcons name="chevron-left" size={28} color={onboardingColors.text} />
+        </TouchableOpacity>
       </View>
+
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
       >
-        <ScrollView contentContainerStyle={styles.scrollContent}>
-          <StepIndicator currentStep={3} totalSteps={5} />
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          <StepIndicator currentStep={4} totalSteps={7} />
+
           <View style={styles.header}>
-            <Text variant="bodyMedium" style={styles.stepIndicator}>Step 3 of 5</Text>
-            <Text variant="headlineMedium" style={styles.title}>
+            <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>
               Your Info
             </Text>
-            <Text variant="bodyLarge" style={styles.subtitle}>
+            <Text variant="bodyLarge" style={[styles.subtitle, { color: onboardingColors.textMuted }]}>
               To build your targets, our AI needs accurate data to calculate your metabolic rate.
             </Text>
           </View>
 
           <View style={styles.formContainer}>
-            <Text variant="labelLarge" style={styles.label}>Gender</Text>
+            <Text style={[styles.label, { color: onboardingColors.text }]}>Gender</Text>
             <View style={styles.genderRow}>
               {genderOptions.map((option) => {
                 const isSelected = gender === option.id;
@@ -200,20 +224,21 @@ export default function PersonalInfoScreen({ navigation }: PersonalInfoScreenPro
                     <Surface
                       style={[
                         styles.genderCard,
-                        isSelected && styles.genderCardSelected,
+                        { backgroundColor: onboardingColors.surface, borderColor: onboardingColors.border },
+                        isSelected && { borderColor: onboardingColors.accent },
                       ]}
                       elevation={0}
                     >
                       <MaterialCommunityIcons
                         name={option.icon as any}
                         size={24}
-                        color={isSelected ? '#13c8ec' : '#90A4AE'}
+                        color={isSelected ? onboardingColors.accent : onboardingColors.textMuted}
                       />
                       <Text
-                        variant="bodyMedium"
                         style={[
                           styles.genderLabel,
-                          isSelected && styles.genderLabelSelected,
+                          { color: onboardingColors.textMuted },
+                          isSelected && { color: onboardingColors.accent },
                         ]}
                       >
                         {option.label}
@@ -224,68 +249,91 @@ export default function PersonalInfoScreen({ navigation }: PersonalInfoScreenPro
               })}
             </View>
 
-            <Text variant="labelLarge" style={styles.label}>Age</Text>
-            <TextInput
+            <Text style={[styles.label, { color: onboardingColors.text }]}>Age</Text>
+            <RNTextInput
               value={age}
               onChangeText={(text) => {
                 setAge(text);
                 if (error) setError('');
               }}
-              mode="outlined"
               keyboardType="number-pad"
-              style={styles.input}
+              style={[styles.input, { backgroundColor: onboardingColors.surface, color: onboardingColors.text }]}
               placeholder="25"
+              placeholderTextColor={onboardingColors.placeholder}
             />
 
-            <Text variant="labelLarge" style={styles.label}>Height</Text>
+            <Text style={[styles.label, { color: onboardingColors.text }]}>Height</Text>
             <View style={styles.inputRow}>
               {heightUnit === 'cm' ? (
-                <TextInput
+                <RNTextInput
                   value={heightCm}
                   onChangeText={(text) => {
                     setHeightCm(text);
                     if (error) setError('');
                   }}
-                  mode="outlined"
                   keyboardType="decimal-pad"
-                  style={[styles.input, styles.flexInput]}
+                  style={[
+                    styles.input,
+                    styles.flexInput,
+                    { backgroundColor: onboardingColors.surface, color: onboardingColors.text },
+                  ]}
                   placeholder="175"
+                  placeholderTextColor={onboardingColors.placeholder}
                 />
               ) : (
                 <View style={styles.feetInchesGroup}>
-                  <TextInput
+                  <RNTextInput
                     value={heightFeet}
                     onChangeText={(text) => {
                       setHeightFeet(text);
                       if (error) setError('');
                     }}
-                    mode="outlined"
                     keyboardType="number-pad"
-                    style={[styles.input, styles.feetInput]}
+                    style={[
+                      styles.input,
+                      styles.feetInput,
+                      { backgroundColor: onboardingColors.surface, color: onboardingColors.text },
+                    ]}
                     placeholder="5"
+                    placeholderTextColor={onboardingColors.placeholder}
                   />
-                  <TextInput
+                  <RNTextInput
                     value={heightInches}
                     onChangeText={(text) => {
                       setHeightInches(text);
                       if (error) setError('');
                     }}
-                    mode="outlined"
                     keyboardType="number-pad"
-                    style={[styles.input, styles.inchesInput]}
+                    style={[
+                      styles.input,
+                      styles.inchesInput,
+                      { backgroundColor: onboardingColors.surface, color: onboardingColors.text },
+                    ]}
                     placeholder="8"
+                    placeholderTextColor={onboardingColors.placeholder}
                   />
                 </View>
               )}
-              <View style={styles.unitToggle}>
+              <View style={[styles.unitToggle, { backgroundColor: onboardingColors.surface }]}>
                 {(['cm', 'ft'] as HeightUnit[]).map((unit) => (
                   <TouchableOpacity
                     key={unit}
                     onPress={() => handleHeightUnitChange(unit)}
                     activeOpacity={0.8}
                   >
-                    <View style={[styles.unitPill, heightUnit === unit && styles.unitPillActive]}>
-                      <Text style={[styles.unitText, heightUnit === unit && styles.unitTextActive]}>
+                    <View
+                      style={[
+                        styles.unitPill,
+                        heightUnit === unit && { backgroundColor: onboardingColors.buttonEnabled },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.unitText,
+                          { color: onboardingColors.textMuted },
+                          heightUnit === unit && { color: onboardingColors.buttonTextEnabled },
+                        ]}
+                      >
                         {unit.toUpperCase()}
                       </Text>
                     </View>
@@ -294,28 +342,43 @@ export default function PersonalInfoScreen({ navigation }: PersonalInfoScreenPro
               </View>
             </View>
 
-            <Text variant="labelLarge" style={styles.label}>Current Weight</Text>
+            <Text style={[styles.label, { color: onboardingColors.text }]}>Current Weight</Text>
             <View style={styles.inputRow}>
-              <TextInput
+              <RNTextInput
                 value={weightValue}
                 onChangeText={(text) => {
                   setWeightValue(text);
                   if (error) setError('');
                 }}
-                mode="outlined"
                 keyboardType="decimal-pad"
-                style={[styles.input, styles.flexInput]}
+                style={[
+                  styles.input,
+                  styles.flexInput,
+                  { backgroundColor: onboardingColors.surface, color: onboardingColors.text },
+                ]}
                 placeholder={weightUnit === 'kg' ? '70' : '155'}
+                placeholderTextColor={onboardingColors.placeholder}
               />
-              <View style={styles.unitToggle}>
+              <View style={[styles.unitToggle, { backgroundColor: onboardingColors.surface }]}>
                 {(['kg', 'lbs'] as WeightUnit[]).map((unit) => (
                   <TouchableOpacity
                     key={unit}
                     onPress={() => handleWeightUnitChange(unit)}
                     activeOpacity={0.8}
                   >
-                    <View style={[styles.unitPill, weightUnit === unit && styles.unitPillActive]}>
-                      <Text style={[styles.unitText, weightUnit === unit && styles.unitTextActive]}>
+                    <View
+                      style={[
+                        styles.unitPill,
+                        weightUnit === unit && { backgroundColor: onboardingColors.buttonEnabled },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.unitText,
+                          { color: onboardingColors.textMuted },
+                          weightUnit === unit && { color: onboardingColors.buttonTextEnabled },
+                        ]}
+                      >
                         {unit.toUpperCase()}
                       </Text>
                     </View>
@@ -325,19 +388,30 @@ export default function PersonalInfoScreen({ navigation }: PersonalInfoScreenPro
             </View>
 
             {error ? (
-              <Text style={styles.errorText}>{error}</Text>
+              <Text style={[styles.errorText, { color: theme.colors.error }]}>{error}</Text>
             ) : null}
           </View>
 
-          <Button
-            mode="contained"
+          <TouchableOpacity
+            style={[
+              styles.continueButton,
+              { backgroundColor: onboardingColors.buttonDisabled },
+              isFormValid && { backgroundColor: onboardingColors.buttonEnabled },
+            ]}
             onPress={handleContinue}
-            style={styles.continueButton}
-            icon="arrow-right"
-            contentStyle={[styles.buttonContent, { flexDirection: 'row-reverse' }]}
+            disabled={!isFormValid}
+            activeOpacity={0.8}
           >
-            Continue
-          </Button>
+            <Text
+              style={[
+                styles.continueButtonText,
+                { color: onboardingColors.buttonTextDisabled },
+                isFormValid && { color: onboardingColors.buttonTextEnabled },
+              ]}
+            >
+              Continue
+            </Text>
+          </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -347,43 +421,42 @@ export default function PersonalInfoScreen({ navigation }: PersonalInfoScreenPro
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
   },
   topBar: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 16,
     paddingTop: 8,
+    paddingBottom: 8,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
   },
   keyboardView: {
     flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
-    padding: 24,
-    paddingTop: 8,
+    paddingHorizontal: 24,
   },
   header: {
-    marginBottom: 24,
-  },
-  stepIndicator: {
-    color: '#4CAF50',
-    fontWeight: '600',
-    marginBottom: 8,
+    marginBottom: 32,
   },
   title: {
-    color: '#212121',
-    fontWeight: 'bold',
+    fontWeight: '700',
+    marginBottom: 12,
   },
   subtitle: {
-    color: '#757575',
-    marginTop: 8,
-    lineHeight: 22,
+    lineHeight: 24,
   },
   formContainer: {
     flex: 1,
   },
   label: {
-    color: '#212121',
-    marginBottom: 8,
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 12,
     marginTop: 16,
   },
   genderRow: {
@@ -399,19 +472,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: '#E0E0E0',
-    backgroundColor: '#FFFFFF',
-  },
-  genderCardSelected: {
-    borderColor: '#13c8ec',
-    backgroundColor: '#EAF9FE',
   },
   genderLabel: {
-    color: '#607D8B',
     fontWeight: '600',
-  },
-  genderLabelSelected: {
-    color: '#13c8ec',
   },
   inputRow: {
     flexDirection: 'row',
@@ -424,8 +487,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   input: {
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    fontSize: 17,
     marginBottom: 16,
-    backgroundColor: '#FFFFFF',
   },
   flexInput: {
     flex: 1,
@@ -439,39 +505,33 @@ const styles = StyleSheet.create({
   unitToggle: {
     flexDirection: 'row',
     gap: 6,
-    backgroundColor: '#F5F7F8',
     borderRadius: 10,
     padding: 4,
     marginBottom: 16,
   },
   unitPill: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
     borderRadius: 8,
     backgroundColor: 'transparent',
-  },
-  unitPillActive: {
-    backgroundColor: '#212121',
   },
   unitText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#90A4AE',
-  },
-  unitTextActive: {
-    color: '#FFFFFF',
   },
   errorText: {
-    color: '#F44336',
     textAlign: 'center',
     marginTop: 8,
   },
   continueButton: {
     borderRadius: 12,
-    backgroundColor: '#13c8ec',
+    paddingVertical: 16,
+    alignItems: 'center',
     marginTop: 24,
+    marginBottom: 24,
   },
-  buttonContent: {
-    paddingVertical: 8,
+  continueButtonText: {
+    fontSize: 17,
+    fontWeight: '600',
   },
 });

@@ -61,45 +61,6 @@ Only return valid JSON, no other text.`;
 }
 
 /**
- * Chat with AI about nutrition and fitness
- */
-async function chat(message, conversationHistory, userProfile, tier = 'free') {
-  const model = getModel(tier);
-
-  const systemContext = `You are Ophem, an AI fitness assistant. You help users with nutrition, meal logging, and habits.
-
-USER PROFILE:
-- Goal: ${userProfile?.goal}
-- Target weekly change: ${userProfile?.target_weight_change_per_week} lbs
-- Daily calorie target: ${userProfile?.daily_calories ?? 'unknown'}
-
-GUIDELINES:
-- Be encouraging and supportive
-- Give specific, actionable advice
-- Reference their targets when relevant
-- Keep responses concise: 2-4 short sentences or up to 3 bullets (<= 80 words)`;
-
-  const messages = [
-    { role: 'user', parts: [{ text: systemContext }] },
-    { role: 'model', parts: [{ text: 'Understood. I will act as Ophem, the AI fitness assistant.' }] },
-    ...conversationHistory.map((msg) => ({
-      role: msg.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: msg.content }],
-    })),
-    { role: 'user', parts: [{ text: message }] },
-  ];
-
-  try {
-    const chat = model.startChat({ history: messages.slice(0, -1) });
-    const result = await chat.sendMessage(message);
-    return result.response.text();
-  } catch (error) {
-    console.error('Chat error:', error);
-    throw error;
-  }
-}
-
-/**
  * Generate a weekly recap summary for trends
  */
 async function generateWeeklyRecap(summary, tier = 'free') {
@@ -343,7 +304,6 @@ module.exports = {
   analyzeFood,
   generateWeeklyRecap,
   generateNextStep,
-  chat,
   scoreRestaurants,
   recommendRestaurantMenu,
 };

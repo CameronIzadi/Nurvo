@@ -44,7 +44,7 @@ export default function FoodyFindsNavigator() {
       <Stack.Screen
         name="FoodyFindsMap"
         component={FoodyFindsMapScreen}
-        options={{ title: 'Foody Finds' }}
+        options={{ headerShown: false }}
       />
       <Stack.Screen
         name="FoodyFindsResults"

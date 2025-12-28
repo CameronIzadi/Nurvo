@@ -19,8 +19,8 @@ type Meal = {
 };
 
 export default function MealLogScreen() {
-  const { theme, isDark } = useTheme();
-  const cardGradient = isDark ? ['#263238', '#2C3942'] : ['#ffffff', '#f1f7f8'];
+  const { theme, isDark, appColors } = useTheme();
+  const cardGradient = appColors.cardGradient;
   const infoGradient = isDark ? ['#1E3A5F', '#2A4A6F'] : ['#e3f2fd', '#f1f8ff'];
   const [meals, setMeals] = useState<Meal[]>([]);
   const [loading, setLoading] = useState(true);

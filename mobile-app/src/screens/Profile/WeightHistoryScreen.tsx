@@ -14,7 +14,7 @@ type WeightEntry = {
 };
 
 export default function WeightHistoryScreen() {
-  const { theme } = useTheme();
+  const { theme, appColors } = useTheme();
   const { user } = useUser();
   const [entries, setEntries] = useState<WeightEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -48,9 +48,11 @@ export default function WeightHistoryScreen() {
     return `${lbs} lbs`;
   };
 
+  const cardGradient = appColors.cardGradient;
+
   if (loading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
+      <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['bottom']}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
           <Text variant="bodyLarge" style={[styles.loadingText, { color: theme.colors.onSurfaceVariant }]}>
@@ -65,33 +67,33 @@ export default function WeightHistoryScreen() {
   const isLosingWeight = user?.profile?.goal === 'lose_weight';
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
+    <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Header Card */}
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.headerCard}
         >
           <MaterialCommunityIcons name="chart-line" size={48} color="#13c8ec" />
-          <Text variant="headlineMedium" style={styles.headerTitle}>
+          <Text variant="headlineMedium" style={[styles.headerTitle, { color: appColors.cardText }]}>
             Weight History
           </Text>
-          <Text variant="bodyMedium" style={styles.headerSubtitle}>
+          <Text variant="bodyMedium" style={[styles.headerSubtitle, { color: appColors.textSoft }]}>
             Track your progress over time
           </Text>
         </LinearGradient>
 
         {/* Current Weight Card */}
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.currentCard}
         >
           <View style={styles.currentHeader}>
-            <Text variant="labelMedium" style={styles.currentLabel}>
+            <Text variant="labelMedium" style={[styles.currentLabel, { color: appColors.textSoft }]}>
               CURRENT WEIGHT
             </Text>
             <MaterialCommunityIcons
@@ -100,33 +102,36 @@ export default function WeightHistoryScreen() {
               color="#13c8ec"
             />
           </View>
-          <Text variant="displayMedium" style={styles.currentWeight}>
+          <Text variant="displayMedium" style={[styles.currentWeight, { color: appColors.cardText }]}>
             {currentWeight}
-            <Text variant="titleLarge" style={styles.currentUnit}> lbs</Text>
+            <Text variant="titleLarge" style={[styles.currentUnit, { color: appColors.textMuted }]}> lbs</Text>
           </Text>
         </LinearGradient>
 
         {/* History Entries */}
         {entries.length > 0 ? (
           <LinearGradient
-            colors={['#263238', '#2C3942']}
+            colors={cardGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.historyCard}
           >
             <View style={styles.sectionHeader}>
               <MaterialCommunityIcons name="history" size={22} color="#FFC107" />
-              <Text variant="titleLarge" style={styles.sectionTitle}>
+              <Text variant="titleLarge" style={[styles.sectionTitle, { color: appColors.cardText }]}>
                 Past Entries
               </Text>
             </View>
             {entries.map((entry, index) => (
-              <View key={`${entry.date}-${index}`} style={styles.entryRow}>
+              <View
+                key={`${entry.date}-${index}`}
+                style={[styles.entryRow, { borderBottomColor: appColors.divider }]}
+              >
                 <View style={styles.entryLeft}>
-                  <Text variant="bodyLarge" style={styles.entryDate}>
+                  <Text variant="bodyLarge" style={[styles.entryDate, { color: appColors.cardText }]}>
                     {formatDate(entry.date)}
                   </Text>
-                  <Text variant="bodySmall" style={styles.entryChange}>
+                  <Text variant="bodySmall" style={[styles.entryChange, { color: appColors.textSoft }]}>
                     {entry.projected_change > 0 ? '+' : ''}
                     {entry.projected_change.toFixed(1)} lbs projected
                   </Text>
@@ -139,16 +144,16 @@ export default function WeightHistoryScreen() {
           </LinearGradient>
         ) : (
           <LinearGradient
-            colors={['#263238', '#2C3942']}
+            colors={cardGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.emptyCard}
           >
             <MaterialCommunityIcons name="chart-line-variant" size={64} color="#546E7A" />
-            <Text variant="titleMedium" style={styles.emptyTitle}>
+            <Text variant="titleMedium" style={[styles.emptyTitle, { color: appColors.cardText }]}>
               No History Yet
             </Text>
-            <Text variant="bodyMedium" style={styles.emptyText}>
+            <Text variant="bodyMedium" style={[styles.emptyText, { color: appColors.textSoft }]}>
               Your weight tracking history will appear here as you log meals and track progress.
             </Text>
           </LinearGradient>
@@ -163,11 +168,11 @@ export default function WeightHistoryScreen() {
         >
           <View style={styles.infoCardHeader}>
             <MaterialCommunityIcons name="information-outline" size={20} color="#64B5F6" />
-            <Text variant="labelMedium" style={styles.infoCardBadge}>
+            <Text variant="labelMedium" style={[styles.infoCardBadge, { color: theme.colors.primary }]}>
               HOW IT WORKS
             </Text>
           </View>
-          <Text variant="bodyMedium" style={styles.infoCardText}>
+          <Text variant="bodyMedium" style={[styles.infoCardText, { color: appColors.textSoft }]}>
             Weight projections are calculated based on your calorie intake, activity level, and metabolic rate. Actual results may vary.
           </Text>
         </LinearGradient>

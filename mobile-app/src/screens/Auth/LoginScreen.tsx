@@ -1,12 +1,20 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
-import { Text, TextInput, Button } from 'react-native-paper';
+import {
+  View,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  TouchableOpacity,
+  TextInput as RNTextInput,
+} from 'react-native';
+import { Text } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
+import { getOnboardingColors } from '../../config/onboardingTheme';
 import { RootStackParamList } from '../../navigation/RootNavigator';
 
 type LoginScreenProps = {
@@ -15,32 +23,45 @@ type LoginScreenProps = {
 
 export default function LoginScreen({ navigation }: LoginScreenProps) {
   const { login, isLoading } = useUser();
-  const { theme, isDark } = useTheme();
-  const [identifier, setIdentifier] = useState('');
+  const { theme } = useTheme();
+  const onboardingColors = getOnboardingColors(theme);
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const canGoBack = navigation.canGoBack();
+
+  const isFormValid = email.trim().length > 0 && password.length > 0;
 
   const handleLogin = async () => {
-    const trimmedIdentifier = identifier.trim();
-    if (!trimmedIdentifier || !password) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
       setError('Please fill in all fields');
       return;
     }
 
     try {
       setError('');
-      await login(trimmedIdentifier, password);
+      await login(trimmedEmail, password);
     } catch (err) {
-      setError('Invalid email/username or password');
+      setError('Invalid email or password');
     }
   };
 
-  const heroGradient = isDark ? ['#1f3a3f', '#101f22'] : ['#dff7fb', '#f6f8f8'];
-  const cardGradient = isDark ? ['#263238', '#1b2e33'] : ['#ffffff', '#f1f7f8'];
-
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: onboardingColors.background }]}>
+      <View style={styles.topBar}>
+        <TouchableOpacity
+          onPress={() => {
+            if (canGoBack) {
+              navigation.goBack();
+            }
+          }}
+          style={styles.backButton}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <MaterialCommunityIcons name="chevron-left" size={28} color={onboardingColors.text} />
+        </TouchableOpacity>
+      </View>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -49,109 +70,84 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <LinearGradient colors={heroGradient} style={styles.heroCard}>
-            <View style={styles.brandRow}>
-              <View style={[styles.brandBadge, { backgroundColor: theme.colors.primary }]}>
-                <MaterialCommunityIcons
-                  name="star-four-points"
-                  size={18}
-                  color={isDark ? '#101f22' : '#000000'}
-                />
-              </View>
-              <Text variant="titleLarge" style={[styles.brandText, { color: theme.colors.onBackground }]}>
-                Ophem
-              </Text>
-            </View>
-            <Text variant="headlineLarge" style={[styles.heroTitle, { color: theme.colors.onBackground }]}>
+          <View style={styles.header}>
+            <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>
               Welcome back
             </Text>
-            <Text variant="bodyMedium" style={[styles.heroSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+            <Text variant="bodyLarge" style={[styles.subtitle, { color: onboardingColors.textMuted }]}>
               Log in to keep your nutrition on track.
             </Text>
-          </LinearGradient>
+          </View>
 
-          <LinearGradient
-            colors={cardGradient}
-            style={[styles.formContainer, { borderColor: theme.colors.outline }]}
-          >
-            <Text variant="titleLarge" style={[styles.formTitle, { color: theme.colors.onSurface }]}>
-              Log In
-            </Text>
+          <View style={styles.formContainer}>
+            <View style={styles.inputWrapper}>
+              <RNTextInput
+                value={email}
+                onChangeText={(text) => {
+                  setEmail(text);
+                  if (error) setError('');
+                }}
+                placeholder="Email"
+                placeholderTextColor={onboardingColors.placeholder}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoComplete="email"
+                style={[styles.input, { backgroundColor: onboardingColors.surface, color: onboardingColors.text }]}
+              />
+            </View>
 
-            <TextInput
-              label="Email or Username"
-              value={identifier}
-              onChangeText={setIdentifier}
-              mode="outlined"
-              keyboardType="default"
-              autoCapitalize="none"
-              autoComplete="username"
-              style={styles.input}
-              outlineColor={theme.colors.outline}
-              activeOutlineColor={theme.colors.primary}
-              textColor={theme.colors.onSurface}
-              theme={{ colors: { background: theme.colors.surface } }}
-            />
-
-            <TextInput
-              label="Password"
-              value={password}
-              onChangeText={setPassword}
-              mode="outlined"
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              style={styles.input}
-              outlineColor={theme.colors.outline}
-              activeOutlineColor={theme.colors.primary}
-              textColor={theme.colors.onSurface}
-              theme={{ colors: { background: theme.colors.surface } }}
-              right={
-                <TextInput.Icon
-                  icon={showPassword ? 'eye-off' : 'eye'}
-                  onPress={() => setShowPassword(!showPassword)}
-                />
-              }
-            />
+            <View style={styles.inputWrapper}>
+              <RNTextInput
+                value={password}
+                onChangeText={(text) => {
+                  setPassword(text);
+                  if (error) setError('');
+                }}
+                placeholder="Password"
+                placeholderTextColor={onboardingColors.placeholder}
+                secureTextEntry
+                autoCapitalize="none"
+                style={[styles.input, { backgroundColor: onboardingColors.surface, color: onboardingColors.text }]}
+              />
+            </View>
 
             {error ? (
               <Text style={[styles.errorText, { color: theme.colors.error }]}>{error}</Text>
             ) : null}
+          </View>
 
-            <Button
-              mode="contained"
+          <View style={styles.bottomContainer}>
+            <TouchableOpacity
+              style={[
+                styles.continueButton,
+                { backgroundColor: onboardingColors.buttonDisabled },
+                isFormValid && { backgroundColor: onboardingColors.buttonEnabled },
+              ]}
               onPress={handleLogin}
-              loading={isLoading}
-              disabled={isLoading}
-              style={styles.loginButton}
-              contentStyle={styles.buttonContent}
-              buttonColor={theme.colors.primary}
-              textColor={theme.colors.onPrimary}
+              disabled={!isFormValid || isLoading}
+              activeOpacity={0.8}
             >
-              Log In
-            </Button>
+              <Text
+                style={[
+                  styles.continueButtonText,
+                  { color: onboardingColors.buttonTextDisabled },
+                  isFormValid && { color: onboardingColors.buttonTextEnabled },
+                ]}
+              >
+                {isLoading ? 'Logging in...' : 'Log In'}
+              </Text>
+            </TouchableOpacity>
 
-            <Button
-              mode="text"
-              onPress={() => {/* TODO: Forgot password */}}
-              style={styles.forgotButton}
-              textColor={theme.colors.primary}
+            <TouchableOpacity
+              style={styles.signupButton}
+              onPress={() => navigation.navigate('Onboarding')}
+              activeOpacity={0.7}
             >
-              Forgot Password?
-            </Button>
-          </LinearGradient>
-
-          <View style={styles.signupContainer}>
-            <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-              Don't have an account?
-            </Text>
-            <Button
-              mode="text"
-              onPress={() => navigation.navigate('Signup')}
-              compact
-              textColor={theme.colors.primary}
-            >
-              Sign Up
-            </Button>
+              <Text style={[styles.signupText, { color: onboardingColors.text }]}>
+                Don't have an account?{' '}
+                <Text style={[styles.signupTextBold, { color: onboardingColors.text }]}>Create Account</Text>
+              </Text>
+            </TouchableOpacity>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -163,72 +159,66 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  topBar: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 8,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+  },
   keyboardView: {
     flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
-    padding: 24,
-    justifyContent: 'center',
+    paddingHorizontal: 24,
   },
-  heroCard: {
-    borderRadius: 24,
-    padding: 24,
-    marginBottom: 20,
+  header: {
+    marginBottom: 40,
   },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  brandBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  brandText: {
+  title: {
     fontWeight: '700',
+    marginBottom: 12,
   },
-  heroTitle: {
-    marginTop: 20,
-    fontWeight: '700',
-  },
-  heroSubtitle: {
-    marginTop: 8,
-  },
+  subtitle: {},
   formContainer: {
-    padding: 24,
-    borderRadius: 16,
-    borderWidth: 1,
+    flex: 1,
+    gap: 24,
   },
-  formTitle: {
-    textAlign: 'left',
-    marginBottom: 24,
-    fontWeight: '600',
+  inputWrapper: {
+    gap: 8,
   },
   input: {
-    marginBottom: 16,
-  },
-  errorText: {
-    textAlign: 'left',
-    marginBottom: 16,
-  },
-  loginButton: {
-    marginTop: 8,
     borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    fontSize: 17,
   },
-  buttonContent: {
-    paddingVertical: 8,
+  errorText: {},
+  bottomContainer: {
+    paddingVertical: 24,
   },
-  forgotButton: {
-    marginTop: 16,
-  },
-  signupContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
+  continueButton: {
+    paddingVertical: 16,
+    borderRadius: 14,
     alignItems: 'center',
-    marginTop: 24,
+  },
+  continueButtonText: {
+    fontSize: 17,
+    fontWeight: '600',
+  },
+  signupButton: {
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  signupText: {
+    fontSize: 15,
+  },
+  signupTextBold: {
+    fontWeight: '600',
   },
 });

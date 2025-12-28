@@ -57,7 +57,6 @@ exports.handler = async (event) => {
     const stats = await getUsageStats(userId, tier);
     const photosKey = tier === 'pro' ? 'photos_per_day' : 'photos_per_week';
     const photosUsed = stats[photosKey]?.used || 0;
-    const chatUsed = stats.chat_per_day?.used || 0;
     const foodyFindsUsed = stats.foody_finds_per_month?.used || 0;
 
     return {
@@ -68,7 +67,6 @@ exports.handler = async (event) => {
         usage: {
           photos_this_week: tier === 'pro' ? 0 : photosUsed,
           photos_today: tier === 'pro' ? photosUsed : 0,
-          chat_today: chatUsed,
           foody_finds_used: foodyFindsUsed,
         },
       }),

@@ -2,12 +2,12 @@ const db = require('../../shared/db/client');
 
 /**
  * DB Helper: Get user context for AI operations
- * Returns user tier, profile, and optionally chat history
+ * Returns user tier and profile
  * Invoked by orchestrator Lambda (not directly by API Gateway)
  */
 exports.handler = async (event) => {
   try {
-    const { userId, includeChatHistory = false } = event;
+    const { userId } = event;
 
     if (!userId) {
       return {
@@ -18,7 +18,7 @@ exports.handler = async (event) => {
 
     // Get user info and profile
     const userResult = await db.query(
-      `SELECT u.id, u.tier, u.email, u.username,
+      `SELECT u.id, u.tier, u.email, u.name,
               p.goal, p.intensity, p.target_weight_change_per_week,
               p.weight_kg, p.height_cm, p.age, p.gender,
               p.allergies, p.food_dislikes, p.dietary_preference,
@@ -55,7 +55,7 @@ exports.handler = async (event) => {
         id: user.id,
         tier: user.tier || 'free',
         email: user.email,
-        username: user.username,
+        name: user.name,
       },
       profile: user.goal ? {
         goal: user.goal,
@@ -77,18 +77,6 @@ exports.handler = async (event) => {
         meal_targets: mealTargets || null,
       } : null,
     };
-
-    // Optionally include chat history
-    if (includeChatHistory) {
-      const historyResult = await db.query(
-        `SELECT role, content FROM chat_history
-         WHERE user_id = $1
-         ORDER BY created_at DESC
-         LIMIT 10`,
-        [userId]
-      );
-      result.chatHistory = historyResult.rows.reverse();
-    }
 
     return result;
   } catch (error) {

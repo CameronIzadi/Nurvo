@@ -10,8 +10,10 @@ import { COMMON_ALLERGENS } from '../../config/constants';
 
 export default function AllergiesPreferencesScreen() {
   const { user } = useUser();
-  const { theme } = useTheme();
+  const { theme, appColors } = useTheme();
   const profile = user?.profile;
+
+  const cardGradient = appColors.cardGradient;
 
   const allergies = profile?.allergies || [];
   const foodDislikes = profile?.food_dislikes || [];
@@ -26,14 +28,14 @@ export default function AllergiesPreferencesScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Food Allergies Section */}
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.section}
         >
           <View style={styles.sectionHeader}>
             <MaterialCommunityIcons name="alert-circle-outline" size={22} color="#FF6B6B" />
-            <Text variant="titleLarge" style={styles.sectionTitle}>
+            <Text variant="titleLarge" style={[styles.sectionTitle, { color: appColors.cardText }]}>
               Food Allergies
             </Text>
           </View>
@@ -51,7 +53,7 @@ export default function AllergiesPreferencesScreen() {
               ))}
             </View>
           ) : (
-            <Text variant="bodyMedium" style={styles.emptyText}>
+            <Text variant="bodyMedium" style={[styles.emptyText, { color: appColors.textSoft }]}>
               No allergies specified
             </Text>
           )}
@@ -59,14 +61,14 @@ export default function AllergiesPreferencesScreen() {
 
         {/* Food Dislikes Section */}
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.section}
         >
           <View style={styles.sectionHeader}>
             <MaterialCommunityIcons name="food-off-outline" size={22} color="#FFC107" />
-            <Text variant="titleLarge" style={styles.sectionTitle}>
+            <Text variant="titleLarge" style={[styles.sectionTitle, { color: appColors.cardText }]}>
               Foods You Dislike
             </Text>
           </View>
@@ -84,7 +86,7 @@ export default function AllergiesPreferencesScreen() {
               ))}
             </View>
           ) : (
-            <Text variant="bodyMedium" style={styles.emptyText}>
+            <Text variant="bodyMedium" style={[styles.emptyText, { color: appColors.textSoft }]}>
               No food dislikes specified
             </Text>
           )}
@@ -99,13 +101,13 @@ export default function AllergiesPreferencesScreen() {
         >
           <View style={styles.infoCardHeader}>
             <MaterialCommunityIcons name="information-outline" size={20} color="#64B5F6" />
-            <Text variant="labelMedium" style={styles.infoCardBadge}>
-              INFO
-            </Text>
-          </View>
-          <Text variant="bodyMedium" style={styles.infoCardText}>
-            Your meal plan is customized to avoid these foods. To update your preferences, please contact support.
+          <Text variant="labelMedium" style={[styles.infoCardBadge, { color: theme.colors.primary }]}>
+            INFO
           </Text>
+        </View>
+        <Text variant="bodyMedium" style={[styles.infoCardText, { color: appColors.textSoft }]}>
+          Your meal plan is customized to avoid these foods. To update your preferences, please contact support.
+        </Text>
         </LinearGradient>
       </ScrollView>
     </SafeAreaView>

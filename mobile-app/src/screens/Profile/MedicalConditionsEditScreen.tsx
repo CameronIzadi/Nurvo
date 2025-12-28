@@ -10,8 +10,10 @@ import { MEDICAL_CONDITIONS } from '../../config/constants';
 
 export default function MedicalConditionsEditScreen() {
   const { user } = useUser();
-  const { theme } = useTheme();
+  const { theme, appColors } = useTheme();
   const profile = user?.profile;
+
+  const cardGradient = appColors.cardGradient;
 
   const conditions = profile?.medical_conditions || [];
 
@@ -25,18 +27,18 @@ export default function MedicalConditionsEditScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Medical Conditions Section */}
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.section}
         >
           <View style={styles.sectionHeader}>
             <MaterialCommunityIcons name="medical-bag" size={22} color="#FF9800" />
-            <Text variant="titleLarge" style={styles.sectionTitle}>
+            <Text variant="titleLarge" style={[styles.sectionTitle, { color: appColors.cardText }]}>
               Medical Conditions
             </Text>
           </View>
-          <Text variant="bodyMedium" style={styles.sectionSubtitle}>
+          <Text variant="bodyMedium" style={[styles.sectionSubtitle, { color: appColors.textSoft }]}>
             These conditions affect how we calculate your metabolism and weight projections.
           </Text>
           {conditions.length > 0 ? (
@@ -53,7 +55,7 @@ export default function MedicalConditionsEditScreen() {
               ))}
             </View>
           ) : (
-            <Text variant="bodyMedium" style={styles.emptyText}>
+            <Text variant="bodyMedium" style={[styles.emptyText, { color: appColors.textSoft }]}>
               No medical conditions specified
             </Text>
           )}
@@ -68,11 +70,11 @@ export default function MedicalConditionsEditScreen() {
         >
           <View style={styles.disclaimerHeader}>
             <MaterialCommunityIcons name="shield-alert-outline" size={20} color="#FFAB91" />
-            <Text variant="labelMedium" style={styles.disclaimerBadge}>
+            <Text variant="labelMedium" style={[styles.disclaimerBadge, { color: theme.colors.primary }]}>
               DISCLAIMER
             </Text>
           </View>
-          <Text variant="bodyMedium" style={styles.disclaimerText}>
+          <Text variant="bodyMedium" style={[styles.disclaimerText, { color: appColors.textSoft }]}>
             This information is kept private and only used to improve the accuracy of your weight projections. We are not medical professionals and this app does not provide medical advice.
           </Text>
         </LinearGradient>
@@ -86,11 +88,11 @@ export default function MedicalConditionsEditScreen() {
         >
           <View style={styles.infoCardHeader}>
             <MaterialCommunityIcons name="information-outline" size={20} color="#64B5F6" />
-            <Text variant="labelMedium" style={styles.infoCardBadge}>
+            <Text variant="labelMedium" style={[styles.infoCardBadge, { color: theme.colors.primary }]}>
               INFO
             </Text>
           </View>
-          <Text variant="bodyMedium" style={styles.infoCardText}>
+          <Text variant="bodyMedium" style={[styles.infoCardText, { color: appColors.textSoft }]}>
             To update your medical conditions, please contact support.
           </Text>
         </LinearGradient>

@@ -10,8 +10,10 @@ import { INTENSITY_LEVELS } from '../../config/constants';
 
 export default function PersonalInfoScreen() {
   const { user } = useUser();
-  const { theme } = useTheme();
+  const { theme, appColors } = useTheme();
   const profile = user?.profile;
+
+  const cardGradient = appColors.cardGradient;
 
   const formatHeight = (cm: number | undefined) => {
     if (!cm) return '-';
@@ -51,12 +53,12 @@ export default function PersonalInfoScreen() {
   };
 
   const InfoRow = ({ icon, label, value, color }: { icon: string; label: string; value: string; color: string }) => (
-    <View style={styles.infoRow}>
+    <View style={[styles.infoRow, { borderBottomColor: appColors.divider }]}>
       <View style={styles.infoLeft}>
         <MaterialCommunityIcons name={icon as any} size={20} color={color} />
-        <Text variant="bodyLarge" style={styles.infoLabel}>{label}</Text>
+        <Text variant="bodyLarge" style={[styles.infoLabel, { color: appColors.textMuted }]}>{label}</Text>
       </View>
-      <Text variant="bodyLarge" style={styles.infoValue}>{value}</Text>
+      <Text variant="bodyLarge" style={[styles.infoValue, { color: appColors.cardText }]}>{value}</Text>
     </View>
   );
 
@@ -65,12 +67,12 @@ export default function PersonalInfoScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Basic Info Section */}
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.section}
         >
-          <Text variant="titleLarge" style={styles.sectionTitle}>
+          <Text variant="titleLarge" style={[styles.sectionTitle, { color: appColors.cardText }]}>
             Basic Info
           </Text>
           <InfoRow icon="gender-male-female" label="Gender" value={formatGender(profile?.gender)} color="#13c8ec" />
@@ -81,12 +83,12 @@ export default function PersonalInfoScreen() {
 
         {/* Goals Section */}
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.section}
         >
-          <Text variant="titleLarge" style={styles.sectionTitle}>
+          <Text variant="titleLarge" style={[styles.sectionTitle, { color: appColors.cardText }]}>
             Goals
           </Text>
           <InfoRow icon="target" label="Goal" value={formatGoal(profile?.goal)} color="#13c8ec" />
@@ -108,13 +110,13 @@ export default function PersonalInfoScreen() {
         >
           <View style={styles.infoCardHeader}>
             <MaterialCommunityIcons name="information-outline" size={20} color="#64B5F6" />
-            <Text variant="labelMedium" style={styles.infoCardBadge}>
-              INFO
-            </Text>
-          </View>
-          <Text variant="bodyMedium" style={styles.infoCardText}>
-            To update your personal information, please contact support or complete the onboarding process again.
+          <Text variant="labelMedium" style={[styles.infoCardBadge, { color: theme.colors.primary }]}>
+            INFO
           </Text>
+        </View>
+        <Text variant="bodyMedium" style={[styles.infoCardText, { color: appColors.textSoft }]}>
+          To update your personal information, please contact support or complete the onboarding process again.
+        </Text>
         </LinearGradient>
       </ScrollView>
     </SafeAreaView>

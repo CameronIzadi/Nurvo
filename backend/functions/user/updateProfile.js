@@ -26,8 +26,8 @@ exports.handler = async (event) => {
       `INSERT INTO user_profiles (
         user_id, height_cm, weight_kg, age, gender, goal, intensity,
         target_weight_change_per_week, allergies, food_dislikes, dietary_preference,
-        medical_conditions, metabolic_adjustment_factor, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
+        medical_conditions, metabolic_adjustment_factor, has_completed_onboarding, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14, FALSE), NOW(), NOW())
       ON CONFLICT (user_id) DO UPDATE SET
         height_cm = COALESCE(EXCLUDED.height_cm, user_profiles.height_cm),
         weight_kg = COALESCE(EXCLUDED.weight_kg, user_profiles.weight_kg),
@@ -41,6 +41,10 @@ exports.handler = async (event) => {
         dietary_preference = COALESCE(EXCLUDED.dietary_preference, user_profiles.dietary_preference),
         medical_conditions = COALESCE(EXCLUDED.medical_conditions, user_profiles.medical_conditions),
         metabolic_adjustment_factor = COALESCE(EXCLUDED.metabolic_adjustment_factor, user_profiles.metabolic_adjustment_factor),
+        has_completed_onboarding = CASE
+          WHEN $14 IS NULL THEN user_profiles.has_completed_onboarding
+          ELSE $14
+        END,
         updated_at = NOW()`,
       [
         userId,
@@ -56,6 +60,7 @@ exports.handler = async (event) => {
         body.dietary_preference || null,
         body.medical_conditions || null,
         body.metabolic_adjustment_factor || 1,
+        body.has_completed_onboarding ?? null,
       ]
     );
 
@@ -94,6 +99,7 @@ exports.handler = async (event) => {
       `SELECT height_cm, weight_kg, age, gender, goal, intensity,
               target_weight_change_per_week, allergies, food_dislikes,
               dietary_preference, medical_conditions, metabolic_adjustment_factor,
+              has_completed_onboarding,
               daily_calories, daily_protein_g, daily_carbs_g, daily_fat_g, meal_targets
        FROM user_profiles WHERE user_id = $1`,
       [userId]
@@ -129,6 +135,7 @@ exports.handler = async (event) => {
               dietary_preference: refreshedProfile.dietary_preference || 'none',
               medical_conditions: refreshedProfile.medical_conditions || [],
               metabolic_adjustment_factor: refreshedProfile.metabolic_adjustment_factor || 1,
+              has_completed_onboarding: refreshedProfile.has_completed_onboarding ?? false,
               daily_calories: refreshedProfile.daily_calories,
               daily_protein_g: refreshedProfile.daily_protein_g,
               daily_carbs_g: refreshedProfile.daily_carbs_g,

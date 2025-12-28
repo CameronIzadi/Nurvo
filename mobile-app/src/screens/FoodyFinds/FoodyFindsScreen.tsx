@@ -1,42 +1,38 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
-import { Text, Button, Surface } from 'react-native-paper';
+import { Text } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../../context/ThemeContext';
 
 export default function FoodyFindsScreen() {
-  const { theme } = useTheme();
+  const { theme, appColors } = useTheme();
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]}>
       <View style={styles.content}>
-        <Surface style={[styles.card, { backgroundColor: theme.colors.surface }]} elevation={2}>
-          <MaterialCommunityIcons
-            name="map-marker-radius"
-            size={64}
-            color={theme.colors.primary}
-          />
-          <Text
-            variant="headlineSmall"
-            style={[styles.title, { color: theme.colors.onSurface }]}
-          >
+        <LinearGradient
+          colors={appColors.cardGradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.card}
+        >
+          <MaterialCommunityIcons name="map-marker-radius" size={64} color={theme.colors.primary} />
+          <Text variant="headlineSmall" style={[styles.title, { color: appColors.cardText }]}>
             Foody Finds
           </Text>
-          <Text
-            variant="bodyMedium"
-            style={[styles.subtitle, { color: theme.colors.onSurfaceVariant }]}
-          >
+          <Text variant="bodyMedium" style={[styles.subtitle, { color: appColors.textMuted }]}>
             Discover restaurants nearby that match your nutrition goals
           </Text>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>PRO FEATURE</Text>
+          <View style={[styles.badge, { backgroundColor: appColors.surface }]}>
+            <Text style={[styles.badgeText, { color: appColors.text }]}>PRO FEATURE</Text>
           </View>
-        </Surface>
+        </LinearGradient>
 
         <Text
           variant="bodySmall"
-          style={[styles.comingSoon, { color: theme.colors.onSurfaceVariant }]}
+          style={[styles.comingSoon, { color: appColors.textMuted }]}
         >
           Coming Soon
         </Text>
@@ -74,13 +70,11 @@ const styles = StyleSheet.create({
   },
   badge: {
     marginTop: 24,
-    backgroundColor: '#4CAF50',
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 20,
   },
   badgeText: {
-    color: '#FFFFFF',
     fontWeight: '600',
     fontSize: 12,
   },

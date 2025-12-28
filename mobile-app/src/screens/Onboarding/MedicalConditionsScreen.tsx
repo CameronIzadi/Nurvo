@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
-import { Text, Button, Checkbox, Surface, IconButton } from 'react-native-paper';
+import { View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { Text, Checkbox, Surface } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
 import { useUser } from '../../context/UserContext';
 import { MEDICAL_CONDITIONS } from '../../config/constants';
+import { useTheme } from '../../context/ThemeContext';
 import StepIndicator from '../../components/StepIndicator';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { getOnboardingColors } from '../../config/onboardingTheme';
 
 type MedicalConditionsScreenProps = {
   navigation: NativeStackNavigationProp<OnboardingStackParamList, 'MedicalConditions'>;
@@ -14,7 +17,10 @@ type MedicalConditionsScreenProps = {
 
 export default function MedicalConditionsScreen({ navigation }: MedicalConditionsScreenProps) {
   const { updateProfile } = useUser();
+  const { theme } = useTheme();
+  const onboardingColors = getOnboardingColors(theme);
   const [selectedConditions, setSelectedConditions] = useState<string[]>([]);
+  const canGoBack = navigation.canGoBack();
 
   const toggleCondition = (conditionId: string) => {
     if (conditionId === 'none') {
@@ -38,72 +44,85 @@ export default function MedicalConditionsScreen({ navigation }: MedicalCondition
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: onboardingColors.background }]}>
       <View style={styles.topBar}>
-        <IconButton
-          icon="arrow-left"
-          size={24}
-          onPress={() => navigation.goBack()}
-          iconColor="#212121"
-        />
+        <TouchableOpacity
+          onPress={() => {
+            if (canGoBack) {
+              navigation.goBack();
+            }
+          }}
+          style={styles.backButton}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <MaterialCommunityIcons name="chevron-left" size={28} color={onboardingColors.text} />
+        </TouchableOpacity>
       </View>
+
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <StepIndicator currentStep={4} totalSteps={5} />
+        <StepIndicator currentStep={5} totalSteps={7} />
+
         <View style={styles.header}>
-          <Text variant="bodyMedium" style={styles.stepIndicator}>Step 4 of 5</Text>
-          <Text variant="headlineMedium" style={styles.title}>
+          <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>
             Any medical conditions?
           </Text>
-          <Text variant="bodyLarge" style={styles.subtitle}>
+          <Text variant="bodyLarge" style={[styles.subtitle, { color: onboardingColors.textMuted }]}>
             These can affect your metabolism and how we calculate your projections
           </Text>
         </View>
 
         <View style={styles.optionsContainer}>
           {MEDICAL_CONDITIONS.map((condition) => (
-            <Surface
+            <TouchableOpacity
               key={condition.id}
-              style={[
-                styles.optionCard,
-                selectedConditions.includes(condition.id) && styles.optionCardSelected,
-              ]}
-              elevation={1}
+              onPress={() => toggleCondition(condition.id)}
+              activeOpacity={0.8}
             >
-              <Checkbox
-                status={selectedConditions.includes(condition.id) ? 'checked' : 'unchecked'}
-                onPress={() => toggleCondition(condition.id)}
-                color="#4CAF50"
-              />
-              <Text
-                variant="bodyLarge"
+              <Surface
                 style={[
-                  styles.optionLabel,
-                  selectedConditions.includes(condition.id) && styles.optionLabelSelected,
+                  styles.optionCard,
+                  { backgroundColor: onboardingColors.surface, borderColor: onboardingColors.border },
+                  selectedConditions.includes(condition.id) && { borderColor: onboardingColors.accent },
                 ]}
-                onPress={() => toggleCondition(condition.id)}
+                elevation={0}
               >
-                {condition.label}
-              </Text>
-            </Surface>
+                <Checkbox
+                  status={selectedConditions.includes(condition.id) ? 'checked' : 'unchecked'}
+                  onPress={() => toggleCondition(condition.id)}
+                  color={onboardingColors.accent}
+                  uncheckedColor={onboardingColors.textMuted}
+                />
+                <Text
+                  variant="bodyLarge"
+                  style={[
+                    styles.optionLabel,
+                    { color: onboardingColors.text },
+                    selectedConditions.includes(condition.id) && { color: onboardingColors.accent },
+                  ]}
+                >
+                  {condition.label}
+                </Text>
+              </Surface>
+            </TouchableOpacity>
           ))}
         </View>
 
-        <View style={styles.infoBox}>
-          <Text variant="bodySmall" style={styles.infoText}>
-            This information is kept private and only used to improve the accuracy of your weight projections. We are not medical professionals and this app does not provide medical advice.
+        <View style={[styles.infoBox, { backgroundColor: onboardingColors.surface }]}>
+          <MaterialCommunityIcons name="information" size={20} color={onboardingColors.textMuted} />
+          <Text style={[styles.infoText, { color: onboardingColors.textMuted }]}>
+            This information is kept private and only used to improve accuracy. We are not medical professionals.
           </Text>
         </View>
 
-        <Button
-          mode="contained"
+        <TouchableOpacity
+          style={[styles.continueButton, { backgroundColor: onboardingColors.buttonEnabled }]}
           onPress={handleContinue}
-          style={styles.continueButton}
-          contentStyle={styles.buttonContent}
-          icon="arrow-right"
-          contentStyle={{ flexDirection: 'row-reverse' }}
+          activeOpacity={0.8}
         >
-          Continue
-        </Button>
+          <Text style={[styles.continueButtonText, { color: onboardingColors.buttonTextEnabled }]}>
+            Continue
+          </Text>
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
@@ -112,32 +131,31 @@ export default function MedicalConditionsScreen({ navigation }: MedicalCondition
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
   },
   topBar: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 16,
     paddingTop: 8,
+    paddingBottom: 8,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
   },
   scrollContent: {
     flexGrow: 1,
-    padding: 24,
-    paddingTop: 8,
+    paddingHorizontal: 24,
   },
   header: {
-    marginBottom: 24,
-  },
-  stepIndicator: {
-    color: '#4CAF50',
-    fontWeight: '600',
-    marginBottom: 8,
+    marginBottom: 32,
   },
   title: {
-    color: '#212121',
-    fontWeight: 'bold',
+    fontWeight: '700',
+    marginBottom: 12,
   },
   subtitle: {
-    color: '#757575',
-    marginTop: 8,
+    lineHeight: 24,
   },
   optionsContainer: {
     gap: 8,
@@ -147,33 +165,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 12,
     borderRadius: 12,
-    backgroundColor: '#37474F',
-  },
-  optionCardSelected: {
-    backgroundColor: '#E8F5E9',
+    borderWidth: 2,
   },
   optionLabel: {
     flex: 1,
-    color: '#FFFFFF',
-  },
-  optionLabelSelected: {
-    color: '#212121',
   },
   infoBox: {
-    backgroundColor: '#E3F2FD',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
     padding: 16,
     borderRadius: 12,
     marginTop: 24,
   },
   infoText: {
-    color: '#1565C0',
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
   },
   continueButton: {
     borderRadius: 12,
-    backgroundColor: '#13c8ec',
+    paddingVertical: 16,
+    alignItems: 'center',
     marginTop: 24,
+    marginBottom: 24,
   },
-  buttonContent: {
-    paddingVertical: 8,
+  continueButtonText: {
+    fontSize: 17,
+    fontWeight: '600',
   },
 });

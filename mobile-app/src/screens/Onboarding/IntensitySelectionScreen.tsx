@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { Text, Button, Surface, RadioButton, IconButton } from 'react-native-paper';
+import { Text, Surface, RadioButton } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
 import { useUser, Intensity } from '../../context/UserContext';
 import { INTENSITY_LEVELS } from '../../config/constants';
+import { useTheme } from '../../context/ThemeContext';
 import StepIndicator from '../../components/StepIndicator';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { getOnboardingColors } from '../../config/onboardingTheme';
 
 type IntensitySelectionScreenProps = {
   navigation: NativeStackNavigationProp<OnboardingStackParamList, 'IntensitySelection'>;
@@ -36,9 +39,14 @@ const intensities: { id: Intensity; title: string; description: string; difficul
 
 export default function IntensitySelectionScreen({ navigation }: IntensitySelectionScreenProps) {
   const { user, updateProfile } = useUser();
+  const { theme } = useTheme();
+  const onboardingColors = getOnboardingColors(theme);
   const [selectedIntensity, setSelectedIntensity] = useState<Intensity>('medium');
   const isLosing = user?.profile?.goal === 'lose_weight';
   const isGaining = user?.profile?.goal === 'gain_weight';
+  const canGoBack = navigation.canGoBack();
+
+  const isFormValid = selectedIntensity !== null;
 
   const handleContinue = async () => {
     const intensityData = INTENSITY_LEVELS[selectedIntensity];
@@ -52,7 +60,7 @@ export default function IntensitySelectionScreen({ navigation }: IntensitySelect
   const renderDifficultyBars = (level: number) => {
     return (
       <View style={styles.difficultyContainer}>
-        <Text variant="labelSmall" style={styles.difficultyLabel}>
+        <Text variant="labelSmall" style={[styles.difficultyLabel, { color: onboardingColors.textMuted }]}>
           DIFFICULTY
         </Text>
         <View style={styles.difficultyBars}>
@@ -61,7 +69,8 @@ export default function IntensitySelectionScreen({ navigation }: IntensitySelect
               key={bar}
               style={[
                 styles.difficultyBar,
-                bar <= level && styles.difficultyBarActive,
+                { backgroundColor: onboardingColors.border },
+                bar <= level && { backgroundColor: onboardingColors.accent },
               ]}
             />
           ))}
@@ -71,26 +80,29 @@ export default function IntensitySelectionScreen({ navigation }: IntensitySelect
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: onboardingColors.background }]}>
       <View style={styles.topBar}>
-        <IconButton
-          icon="arrow-left"
-          size={24}
-          onPress={() => navigation.goBack()}
-          iconColor="#212121"
-        />
+        <TouchableOpacity
+          onPress={() => {
+            if (canGoBack) {
+              navigation.goBack();
+            }
+          }}
+          style={styles.backButton}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <MaterialCommunityIcons name="chevron-left" size={28} color={onboardingColors.text} />
+        </TouchableOpacity>
       </View>
+
       <ScrollView contentContainerStyle={styles.content}>
-        <StepIndicator currentStep={2} totalSteps={5} />
+        <StepIndicator currentStep={3} totalSteps={7} />
 
         <View style={styles.header}>
-          <Text variant="bodyMedium" style={styles.stepText}>
-            Step 2 of 5
-          </Text>
-          <Text variant="headlineLarge" style={styles.title}>
+          <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>
             Choose your pace.
           </Text>
-          <Text variant="bodyLarge" style={styles.subtitle}>
+          <Text variant="bodyLarge" style={[styles.subtitle, { color: onboardingColors.textMuted }]}>
             Select an intensity level. Higher intensity means faster results but stricter adherence.
           </Text>
         </View>
@@ -107,50 +119,39 @@ export default function IntensitySelectionScreen({ navigation }: IntensitySelect
                 <Surface
                   style={[
                     styles.optionCard,
-                    selectedIntensity === intensity.id && styles.optionCardSelected,
+                    { backgroundColor: onboardingColors.surface, borderColor: onboardingColors.border },
+                    selectedIntensity === intensity.id && { borderColor: onboardingColors.accent },
                   ]}
-                  elevation={selectedIntensity === intensity.id ? 4 : 0}
+                  elevation={0}
                 >
                   {intensity.recommended && (
-                    <View style={styles.recommendedBadge}>
+                    <View style={[styles.recommendedBadge, { backgroundColor: onboardingColors.accent }]}>
                       <Text style={styles.recommendedText}>AI RECOMMENDED</Text>
                     </View>
                   )}
 
                   <View style={styles.cardContent}>
                     <View style={styles.headerRow}>
-                      <Text
-                        variant="titleLarge"
-                        style={[
-                          styles.optionTitle,
-                          selectedIntensity === intensity.id && styles.optionTitleSelected,
-                        ]}
-                      >
+                      <Text variant="titleLarge" style={[styles.optionTitle, { color: onboardingColors.text }]}>
                         {intensity.title}
                       </Text>
                       <RadioButton
                         value={intensity.id}
                         status={selectedIntensity === intensity.id ? 'checked' : 'unchecked'}
                         onPress={() => setSelectedIntensity(intensity.id)}
-                        color={selectedIntensity === intensity.id ? '#13c8ec' : '#FFFFFF'}
+                        color={selectedIntensity === intensity.id ? onboardingColors.accent : onboardingColors.textMuted}
                       />
                     </View>
 
-                    <Text
-                      variant="bodyMedium"
-                      style={[
-                        styles.optionDescription,
-                        selectedIntensity === intensity.id && styles.optionDescriptionSelected,
-                      ]}
-                    >
+                    <Text variant="bodyMedium" style={[styles.optionDescription, { color: onboardingColors.textMuted }]}>
                       {intensity.description}
                     </Text>
 
                     <View style={styles.weightChangeRow}>
-                      <Text variant="labelSmall" style={styles.weightChangeLabel}>
+                      <Text variant="labelSmall" style={[styles.weightChangeLabel, { color: onboardingColors.textMuted }]}>
                         {isLosing ? 'Lose' : isGaining ? 'Gain' : 'Change'}:
                       </Text>
-                      <Text variant="titleSmall" style={styles.weightChangeValue}>
+                      <Text variant="titleSmall" style={[styles.weightChangeValue, { color: onboardingColors.text }]}>
                         {intensityData.weight_change_per_week} lbs/week
                       </Text>
                     </View>
@@ -163,15 +164,26 @@ export default function IntensitySelectionScreen({ navigation }: IntensitySelect
           })}
         </View>
 
-        <Button
-          mode="contained"
+        <TouchableOpacity
+          style={[
+            styles.continueButton,
+            { backgroundColor: onboardingColors.buttonDisabled },
+            isFormValid && { backgroundColor: onboardingColors.buttonEnabled },
+          ]}
           onPress={handleContinue}
-          style={styles.continueButton}
-          icon="arrow-right"
-          contentStyle={[styles.buttonContent, { flexDirection: 'row-reverse' }]}
+          disabled={!isFormValid}
+          activeOpacity={0.8}
         >
-          Set Intensity
-        </Button>
+          <Text
+            style={[
+              styles.continueButtonText,
+              { color: onboardingColors.buttonTextDisabled },
+              isFormValid && { color: onboardingColors.buttonTextEnabled },
+            ]}
+          >
+            Continue
+          </Text>
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
@@ -180,34 +192,30 @@ export default function IntensitySelectionScreen({ navigation }: IntensitySelect
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
   },
   topBar: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 16,
     paddingTop: 8,
+    paddingBottom: 8,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
   },
   content: {
     flexGrow: 1,
-    padding: 24,
-    paddingTop: 8,
+    paddingHorizontal: 24,
   },
   header: {
     marginBottom: 32,
-    marginTop: 16,
-  },
-  stepText: {
-    color: '#4CAF50',
-    fontWeight: '600',
-    marginBottom: 8,
   },
   title: {
-    color: '#212121',
-    fontWeight: 'bold',
+    fontWeight: '700',
     marginBottom: 12,
-    lineHeight: 36,
   },
   subtitle: {
-    color: '#757575',
     lineHeight: 24,
   },
   optionsContainer: {
@@ -217,23 +225,16 @@ const styles = StyleSheet.create({
   },
   optionCard: {
     borderRadius: 16,
-    backgroundColor: '#37474F',
     overflow: 'hidden',
     borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  optionCardSelected: {
-    borderColor: '#13c8ec',
-    backgroundColor: '#2A3F4E',
   },
   recommendedBadge: {
-    backgroundColor: '#13c8ec',
     paddingHorizontal: 12,
     paddingVertical: 6,
     alignSelf: 'flex-start',
   },
   recommendedText: {
-    color: '#FFFFFF',
+    color: '#000000',
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.5,
@@ -248,20 +249,12 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   optionTitle: {
-    color: '#FFFFFF',
     fontWeight: '600',
   },
-  optionTitleSelected: {
-    color: '#FFFFFF',
-  },
   optionDescription: {
-    color: '#CFD8DC',
     fontSize: 14,
     lineHeight: 20,
     marginBottom: 16,
-  },
-  optionDescriptionSelected: {
-    color: '#E0E0E0',
   },
   weightChangeRow: {
     flexDirection: 'row',
@@ -270,21 +263,18 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   weightChangeLabel: {
-    color: '#90A4AE',
     fontSize: 11,
     fontWeight: '600',
     letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
   weightChangeValue: {
-    color: '#E0E0E0',
     fontWeight: '600',
   },
   difficultyContainer: {
     marginTop: 8,
   },
   difficultyLabel: {
-    color: '#90A4AE',
     fontSize: 10,
     fontWeight: '600',
     letterSpacing: 0.5,
@@ -298,16 +288,15 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#546E7A',
-  },
-  difficultyBarActive: {
-    backgroundColor: '#13c8ec',
   },
   continueButton: {
     borderRadius: 12,
-    backgroundColor: '#13c8ec',
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginBottom: 24,
   },
-  buttonContent: {
-    paddingVertical: 12,
+  continueButtonText: {
+    fontSize: 17,
+    fontWeight: '600',
   },
 });

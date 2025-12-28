@@ -7,12 +7,14 @@ import * as Location from 'expo-location';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../../context/ThemeContext';
 import { useUser } from '../../context/UserContext';
 import { RATE_LIMITS } from '../../config/constants';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
 import { useFoodyFinds } from '../../context/FoodyFindsContext';
 import { ServiceStyle } from '../../types/foodyFinds';
+import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
 
 type FoodyFindsStackParamList = {
   FoodyFindsMap: undefined;
@@ -29,9 +31,10 @@ type NavigationProp = NativeStackNavigationProp<FoodyFindsStackParamList, 'Foody
 
 export default function FoodyFindsMapScreen() {
   const navigation = useNavigation<NavigationProp>();
-  const { theme } = useTheme();
+  const { theme, appColors } = useTheme();
   const { user, usage } = useUser();
   const { resetSearch } = useFoodyFinds();
+  const openUpgrade = useUpgradeNavigation();
 
   const [location, setLocation] = useState<Location.LocationObject | null>(null);
   const [loading, setLoading] = useState(true);
@@ -40,6 +43,7 @@ export default function FoodyFindsMapScreen() {
   const [selectedMeal, setSelectedMeal] = useState<'breakfast' | 'lunch' | 'dinner'>('lunch');
   const [selectedRadius, setSelectedRadius] = useState(5);
   const [selectedServiceStyle, setSelectedServiceStyle] = useState<ServiceStyle>('quick_bite');
+  const cardGradient = appColors.cardGradient;
 
   const mealOptions = [
     { value: 'breakfast', label: 'Breakfast' },
@@ -51,6 +55,9 @@ export default function FoodyFindsMapScreen() {
     { value: 'quick_bite', label: 'Quick Bite' },
     { value: 'sit_down', label: 'Sit-Down' },
   ] as const;
+  const selectedMealLabel =
+    mealOptions.find((option) => option.value === selectedMeal)?.label || 'Lunch';
+  const selectedServiceLabel = selectedServiceStyle === 'quick_bite' ? 'Quick Bite' : 'Sit-Down';
 
   useEffect(() => {
     getLocation();
@@ -82,6 +89,10 @@ export default function FoodyFindsMapScreen() {
   const handleFindRestaurants = async () => {
     // Check if user is Pro
     if (user?.tier !== 'pro') {
+      const didNavigate = openUpgrade();
+      if (didNavigate) {
+        return;
+      }
       try {
         await showRevenueCatPaywall();
       } catch (error) {
@@ -131,10 +142,10 @@ export default function FoodyFindsMapScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top', 'left', 'right']}>
+      <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['top', 'left', 'right']}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text variant="bodyLarge" style={[styles.loadingText, { color: theme.colors.onSurfaceVariant }]}>
+          <Text variant="bodyLarge" style={[styles.loadingText, { color: appColors.textMuted }]}>
             Getting your location...
           </Text>
         </View>
@@ -144,16 +155,16 @@ export default function FoodyFindsMapScreen() {
 
   if (!location) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top', 'left', 'right']}>
+      <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['top', 'left', 'right']}>
         <View style={styles.errorContainer}>
-          <MaterialCommunityIcons name="map-marker-off" size={64} color={theme.colors.onSurfaceVariant} />
-          <Text variant="headlineSmall" style={[styles.errorTitle, { color: theme.colors.onBackground }]}>
+          <MaterialCommunityIcons name="map-marker-off" size={64} color={appColors.textMuted} />
+          <Text variant="headlineSmall" style={[styles.errorTitle, { color: appColors.text }]}>
             Location Unavailable
           </Text>
-          <Text variant="bodyMedium" style={[styles.errorText, { color: theme.colors.onSurfaceVariant }]}>
+          <Text variant="bodyMedium" style={[styles.errorText, { color: appColors.textMuted }]}>
             We need your location to find restaurants near you.
           </Text>
-          <Button mode="contained" onPress={getLocation} style={styles.retryButton}>
+          <Button mode="contained" onPress={getLocation} style={styles.retryButton} buttonColor={appColors.surface} textColor={appColors.text}>
             Try Again
           </Button>
         </View>
@@ -162,56 +173,87 @@ export default function FoodyFindsMapScreen() {
   }
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top', 'left', 'right']}>
-      <MapView
-        provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
-        style={styles.map}
-        initialRegion={{
-          latitude: location.coords.latitude,
-          longitude: location.coords.longitude,
-          latitudeDelta: 0.02,
-          longitudeDelta: 0.02,
-        }}
-        showsUserLocation
-        showsMyLocationButton
-      >
-        <Marker
-          coordinate={{
+    <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['top', 'left', 'right']}>
+      <View style={styles.mapContainer}>
+        <MapView
+          provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
+          style={styles.map}
+          initialRegion={{
             latitude: location.coords.latitude,
             longitude: location.coords.longitude,
+            latitudeDelta: 0.02,
+            longitudeDelta: 0.02,
           }}
-          title="You are here"
+          showsUserLocation
+          showsMyLocationButton
         >
-          <View style={styles.userMarker}>
-            <MaterialCommunityIcons name="account" size={24} color="#FFFFFF" />
-          </View>
-        </Marker>
-      </MapView>
+          <Marker
+            coordinate={{
+              latitude: location.coords.latitude,
+              longitude: location.coords.longitude,
+            }}
+            title="You are here"
+          >
+            <View style={styles.userMarker}>
+              <MaterialCommunityIcons name="account" size={24} color="#FFFFFF" />
+            </View>
+          </Marker>
+        </MapView>
+      </View>
 
-      <View style={styles.overlay}>
-        <View style={[styles.headerCard, { backgroundColor: theme.colors.surface }]}>
-          <MaterialCommunityIcons name="food" size={32} color={theme.colors.primary} />
-          <View style={styles.headerText}>
-            <Text variant="titleLarge" style={[styles.title, { color: theme.colors.onSurface }]}>
-              Foody Finds
-            </Text>
-            <Text variant="bodyMedium" style={[styles.subtitle, { color: theme.colors.onSurfaceVariant }]}>
-              Discover restaurants that match your macros
-            </Text>
-          </View>
-        </View>
-
-        <Button
-          mode="contained"
-          onPress={handleFindRestaurants}
-          loading={searching}
-          disabled={searching}
-          style={styles.searchButton}
-          contentStyle={styles.searchButtonContent}
-          labelStyle={styles.searchButtonLabel}
+      <View style={styles.sheetWrapper}>
+        <LinearGradient
+          colors={cardGradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.sheetCard}
         >
-          {searching ? 'Searching...' : 'Find Foodys'}
-        </Button>
+          <View style={styles.headerRow}>
+            <View style={[styles.iconBadge, { backgroundColor: appColors.cardItem }]}>
+              <MaterialCommunityIcons name="food" size={22} color={theme.colors.primary} />
+            </View>
+            <View style={styles.headerText}>
+              <Text variant="bodyMedium" style={[styles.subtitle, { color: appColors.textMuted }]}>
+                Discover restaurants that match your macros.
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.metaRow}>
+            <View style={[styles.metaChip, { backgroundColor: appColors.cardItem }]}>
+              <MaterialCommunityIcons name="silverware-fork-knife" size={14} color={appColors.textMuted} />
+              <Text variant="labelSmall" style={[styles.metaText, { color: appColors.cardText }]}>
+                {selectedMealLabel}
+              </Text>
+            </View>
+            <View style={[styles.metaChip, { backgroundColor: appColors.cardItem }]}>
+              <MaterialCommunityIcons name="store" size={14} color={appColors.textMuted} />
+              <Text variant="labelSmall" style={[styles.metaText, { color: appColors.cardText }]}>
+                {selectedServiceLabel}
+              </Text>
+            </View>
+            <View style={[styles.metaChip, { backgroundColor: appColors.cardItem }]}>
+              <MaterialCommunityIcons name="map-marker-radius" size={14} color={appColors.textMuted} />
+              <Text variant="labelSmall" style={[styles.metaText, { color: appColors.cardText }]}>
+                {selectedRadius} mi
+              </Text>
+            </View>
+          </View>
+
+          <Button
+            mode="contained"
+            onPress={handleFindRestaurants}
+            loading={searching}
+            disabled={searching}
+            style={styles.searchButton}
+            contentStyle={styles.searchButtonContent}
+            labelStyle={styles.searchButtonLabel}
+            buttonColor={theme.colors.primary}
+            textColor={theme.colors.onPrimary}
+          >
+            {searching ? 'Searching...' : 'Find Foodys'}
+          </Button>
+        </LinearGradient>
       </View>
 
       <Modal
@@ -221,11 +263,11 @@ export default function FoodyFindsMapScreen() {
         onRequestClose={() => setShowOptions(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, { backgroundColor: theme.colors.surface }]}>
-            <Text variant="titleLarge" style={[styles.modalTitle, { color: theme.colors.onSurface }]}>
+          <LinearGradient colors={cardGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.modalCard}>
+            <Text variant="titleLarge" style={[styles.modalTitle, { color: appColors.cardText }]}>
               Find Foodys
             </Text>
-            <Text variant="bodyMedium" style={[styles.modalSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+            <Text variant="bodyMedium" style={[styles.modalSubtitle, { color: appColors.textMuted }]}>
               What meal are you looking for?
             </Text>
             <View style={styles.optionsWrap}>
@@ -237,8 +279,8 @@ export default function FoodyFindsMapScreen() {
                     style={[
                       styles.optionChip,
                       {
-                        backgroundColor: isSelected ? theme.colors.primary : theme.colors.surfaceVariant,
-                        borderColor: isSelected ? theme.colors.primary : theme.colors.outline,
+                        backgroundColor: isSelected ? appColors.surface : appColors.cardItem,
+                        borderColor: isSelected ? appColors.textMuted : appColors.cardItem,
                       },
                     ]}
                     onPress={() => setSelectedMeal(option.value)}
@@ -246,7 +288,7 @@ export default function FoodyFindsMapScreen() {
                   >
                     <Text
                       variant="labelMedium"
-                      style={{ color: isSelected ? theme.colors.onPrimary : theme.colors.onSurface }}
+                      style={{ color: isSelected ? appColors.text : appColors.cardText }}
                     >
                       {option.label}
                     </Text>
@@ -255,7 +297,7 @@ export default function FoodyFindsMapScreen() {
               })}
             </View>
 
-            <Text variant="bodyMedium" style={[styles.modalSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+            <Text variant="bodyMedium" style={[styles.modalSubtitle, { color: appColors.textMuted }]}>
               Quick bite or sit-down?
             </Text>
             <View style={styles.optionsWrap}>
@@ -267,8 +309,8 @@ export default function FoodyFindsMapScreen() {
                     style={[
                       styles.optionChip,
                       {
-                        backgroundColor: isSelected ? theme.colors.primary : theme.colors.surfaceVariant,
-                        borderColor: isSelected ? theme.colors.primary : theme.colors.outline,
+                        backgroundColor: isSelected ? appColors.surface : appColors.cardItem,
+                        borderColor: isSelected ? appColors.textMuted : appColors.cardItem,
                       },
                     ]}
                     onPress={() => setSelectedServiceStyle(option.value)}
@@ -276,7 +318,7 @@ export default function FoodyFindsMapScreen() {
                   >
                     <Text
                       variant="labelMedium"
-                      style={{ color: isSelected ? theme.colors.onPrimary : theme.colors.onSurface }}
+                      style={{ color: isSelected ? appColors.text : appColors.cardText }}
                     >
                       {option.label}
                     </Text>
@@ -285,7 +327,7 @@ export default function FoodyFindsMapScreen() {
               })}
             </View>
 
-            <Text variant="bodyMedium" style={[styles.modalSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+            <Text variant="bodyMedium" style={[styles.modalSubtitle, { color: appColors.textMuted }]}>
               How far should we search?
             </Text>
             <View style={styles.optionsWrap}>
@@ -297,8 +339,8 @@ export default function FoodyFindsMapScreen() {
                     style={[
                       styles.optionChip,
                       {
-                        backgroundColor: isSelected ? theme.colors.primary : theme.colors.surfaceVariant,
-                        borderColor: isSelected ? theme.colors.primary : theme.colors.outline,
+                        backgroundColor: isSelected ? appColors.surface : appColors.cardItem,
+                        borderColor: isSelected ? appColors.textMuted : appColors.cardItem,
                       },
                     ]}
                     onPress={() => setSelectedRadius(radius)}
@@ -306,7 +348,7 @@ export default function FoodyFindsMapScreen() {
                   >
                     <Text
                       variant="labelMedium"
-                      style={{ color: isSelected ? theme.colors.onPrimary : theme.colors.onSurface }}
+                      style={{ color: isSelected ? appColors.text : appColors.cardText }}
                     >
                       {radius} mi
                     </Text>
@@ -316,14 +358,14 @@ export default function FoodyFindsMapScreen() {
             </View>
 
             <View style={styles.modalActions}>
-              <Button mode="text" onPress={() => setShowOptions(false)}>
+              <Button mode="text" onPress={() => setShowOptions(false)} textColor={appColors.textMuted}>
                 Cancel
               </Button>
-              <Button mode="contained" onPress={handleConfirmSearch}>
+              <Button mode="contained" onPress={handleConfirmSearch} buttonColor={theme.colors.primary} textColor={theme.colors.onPrimary}>
                 Search
               </Button>
             </View>
-          </View>
+          </LinearGradient>
         </View>
       </Modal>
     </SafeAreaView>
@@ -363,6 +405,12 @@ const styles = StyleSheet.create({
   map: {
     flex: 1,
   },
+  mapContainer: {
+    flex: 1,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    overflow: 'hidden',
+  },
   userMarker: {
     width: 40,
     height: 40,
@@ -373,27 +421,28 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: '#FFFFFF',
   },
-  overlay: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
+  sheetWrapper: {
     padding: 20,
+    paddingTop: 16,
   },
-  headerCard: {
+  sheetCard: {
+    padding: 20,
+    borderRadius: 20,
+    gap: 16,
+  },
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 20,
-    borderRadius: 16,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
+    gap: 12,
+  },
+  iconBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerText: {
-    marginLeft: 16,
     flex: 1,
   },
   title: {
@@ -401,6 +450,22 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     marginTop: 4,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  metaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  metaText: {
+    fontWeight: '600',
   },
   searchButton: {
     borderRadius: 12,

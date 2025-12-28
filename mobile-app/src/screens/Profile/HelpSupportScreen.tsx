@@ -7,8 +7,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 
 export default function HelpSupportScreen() {
-  const { theme, isDark } = useTheme();
-  const cardGradient = isDark ? ['#263238', '#2C3942'] : ['#ffffff', '#f1f7f8'];
+  const { theme, isDark, appColors } = useTheme();
+  const cardGradient = appColors.cardGradient;
   const contactGradient = isDark ? ['#1E3A5F', '#2A4A6F'] : ['#e3f2fd', '#f1f8ff'];
 
   const handleEmailSupport = () => {
@@ -16,7 +16,7 @@ export default function HelpSupportScreen() {
   };
 
   const FAQItem = ({ question, answer }: { question: string; answer: string }) => (
-    <View style={[styles.faqItem, { borderBottomColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)' }]}>
+    <View style={[styles.faqItem, { borderBottomColor: appColors.divider }]}>
       <View style={styles.questionRow}>
         <MaterialCommunityIcons name="help-circle" size={20} color="#13c8ec" />
         <Text variant="titleSmall" style={[styles.question, { color: theme.colors.onSurface }]}>

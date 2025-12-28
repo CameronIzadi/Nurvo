@@ -7,8 +7,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 
 export default function TermsOfServiceScreen() {
-  const { theme, isDark } = useTheme();
-  const cardGradient = isDark ? ['#263238', '#2C3942'] : ['#ffffff', '#f1f7f8'];
+  const { theme, isDark, appColors } = useTheme();
+  const cardGradient = appColors.cardGradient;
   const warningGradient = isDark ? ['#3E2723', '#4E342E'] : ['#fff1e6', '#ffe8d6'];
 
   const Section = ({ title, content }: { title: string; content: string }) => (
