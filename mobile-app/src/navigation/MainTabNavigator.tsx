@@ -13,7 +13,7 @@ import FoodyFindsNavigator from './FoodyFindsNavigator';
 import ProfileNavigator from './ProfileNavigator';
 
 export type MainTabParamList = {
-  Home: undefined;
+  Home: { toast?: string } | undefined;
   FoodTracking: undefined;
   Trends: undefined;
   FoodyFinds: undefined;

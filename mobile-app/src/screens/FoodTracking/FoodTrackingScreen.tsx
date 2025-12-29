@@ -1,24 +1,22 @@
 import React, { useState, useRef } from 'react';
-import { View, StyleSheet, Image, Alert, TouchableOpacity, Dimensions } from 'react-native';
+import { View, StyleSheet, Image, Alert, TouchableOpacity } from 'react-native';
 import { Text, ActivityIndicator, IconButton } from 'react-native-paper';
 import { CameraView, useCameraPermissions, CameraType } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
-import { File } from 'expo-file-system';
-import * as FileSystem from 'expo-file-system/legacy';
-import { fromByteArray } from 'base64-js';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { RATE_LIMITS } from '../../config/constants';
 import { api } from '../../services/api';
+import { showRevenueCatPaywall } from '../../services/revenuecat';
 import MealConfirmationScreen from './MealConfirmationScreen';
-
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
 
 export default function FoodTrackingScreen() {
   const navigation = useNavigation();
   const { user, usage, refreshUsage } = useUser();
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<CameraType>('back');
   const [flashEnabled, setFlashEnabled] = useState(false);
@@ -27,11 +25,17 @@ export default function FoodTrackingScreen() {
   const [analysisResult, setAnalysisResult] = useState<any>(null);
   const cameraRef = useRef<CameraView>(null);
   const isFocused = useIsFocused();
+  const insets = useSafeAreaInsets();
+  const openUpgrade = useUpgradeNavigation();
 
   const isFree = user?.tier === 'free';
   const photosRemaining = isFree
     ? RATE_LIMITS.free.photos_per_week - usage.photos_this_week
     : RATE_LIMITS.pro.photos_per_day - usage.photos_today;
+  const photoResetAt = usage.photos_reset_at;
+  const resetLabel = photoResetAt
+    ? new Date(photoResetAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    : null;
 
   const toggleFlash = () => {
     setFlashEnabled(!flashEnabled);
@@ -39,6 +43,16 @@ export default function FoodTrackingScreen() {
 
   const toggleCameraFacing = () => {
     setFacing(current => (current === 'back' ? 'front' : 'back'));
+  };
+
+  const handleUpgrade = async () => {
+    const didNavigate = openUpgrade();
+    if (didNavigate) return;
+    try {
+      await showRevenueCatPaywall();
+    } catch (error) {
+      console.error('RevenueCat paywall error:', error);
+    }
   };
 
   const takePhoto = async () => {
@@ -81,11 +95,16 @@ export default function FoodTrackingScreen() {
   const analyzeImage = async (uri: string) => {
     setIsAnalyzing(true);
     try {
-      const file = new File(uri);
-      const buffer = await file.arrayBuffer();
-      const base64 = fromByteArray(new Uint8Array(buffer));
+      const extension = uri.split('.').pop()?.toLowerCase() || 'jpg';
+      const contentType = extension === 'png' ? 'image/png' : 'image/jpeg';
+      const formData = new FormData();
+      formData.append('image', {
+        uri,
+        name: `meal.${extension}`,
+        type: contentType,
+      } as any);
 
-      const response = await api.analyzeFood(base64);
+      const response = await api.analyzeFood(formData);
 
       if (response.success && response.data) {
         setAnalysisResult(response.data);
@@ -104,32 +123,6 @@ export default function FoodTrackingScreen() {
     }
   };
 
-  const uploadImage = async (uri: string) => {
-    const extension = uri.split('.').pop()?.toLowerCase() || 'jpg';
-    const contentType = extension === 'png' ? 'image/png' : 'image/jpeg';
-    const uploadResponse = await api.getFoodUploadUrl(contentType, extension);
-
-    if (!uploadResponse?.success || !uploadResponse.upload_url || !uploadResponse.file_url) {
-      throw new Error(uploadResponse?.error || 'Failed to get upload URL');
-    }
-
-    const uploadResult = await FileSystem.uploadAsync(
-      uploadResponse.upload_url,
-      uri,
-      {
-        httpMethod: 'PUT',
-        headers: { 'Content-Type': contentType },
-        uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-      }
-    );
-
-    if (uploadResult.status < 200 || uploadResult.status >= 300) {
-      throw new Error('Image upload failed');
-    }
-
-    return uploadResponse.file_url as string;
-  };
-
   const handleRetake = () => {
     setImageUri(null);
     setAnalysisResult(null);
@@ -137,15 +130,22 @@ export default function FoodTrackingScreen() {
 
   const handleConfirmMeal = async (mealData: any) => {
     try {
-      const imageUrl = imageUri ? await uploadImage(imageUri) : null;
-      await api.saveMeal({
-        ...mealData,
-        image_url: imageUrl,
-        logged_at: new Date().toISOString(),
-        timezone_offset_minutes: new Date().getTimezoneOffset(),
-      });
-      await refreshUsage();
-      Alert.alert('Success', 'Meal logged successfully!');
+      const response = await api.saveMeal(
+        {
+          ...mealData,
+          logged_at: new Date().toISOString(),
+          timezone_offset_minutes: new Date().getTimezoneOffset(),
+        },
+        { imageUri: imageUri || undefined }
+      );
+      if (!response?.queued) {
+        await refreshUsage(true);
+      }
+      api.clearCache();
+      const toastMessage = response?.queued
+        ? 'Saved offline. We will sync once you are back online.'
+        : 'Meal logged successfully!';
+      navigation.navigate('Home' as never, { toast: toastMessage } as never);
       setImageUri(null);
       setAnalysisResult(null);
     } catch (error: any) {
@@ -251,7 +251,7 @@ export default function FoodTrackingScreen() {
           flash={flashEnabled ? 'on' : 'off'}
         >
           {/* Top App Bar */}
-          <View style={styles.topBar}>
+          <View style={[styles.topBar, { paddingTop: insets.top + 12 }]}>
             <IconButton
               icon="close"
               iconColor="#FFFFFF"
@@ -273,12 +273,22 @@ export default function FoodTrackingScreen() {
           <View style={styles.spacer} />
 
           {/* Bottom Controls */}
-          <View style={styles.bottomControls}>
+          <View style={[styles.bottomControls, { paddingBottom: Math.max(insets.bottom, 24) }]}>
             {/* Photos remaining indicator */}
             <View style={styles.photosRemainingContainer}>
               <Text style={styles.photosRemainingText}>
                 {photosRemaining} {isFree ? 'this week' : 'today'}
               </Text>
+              {resetLabel ? (
+                <Text style={styles.photosResetText}>
+                  Resets {resetLabel}
+                </Text>
+              ) : null}
+              {isFree ? (
+                <TouchableOpacity onPress={handleUpgrade} style={styles.upgradeCta}>
+                  <Text style={styles.upgradeCtaText}>Upgrade for more</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
 
             {/* Camera Controls */}
@@ -335,7 +345,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   topBar: {
-    paddingTop: 50,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -356,7 +365,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   bottomControls: {
-    paddingBottom: 40,
     paddingTop: 16,
   },
   photosRemainingContainer: {
@@ -366,6 +374,24 @@ const styles = StyleSheet.create({
   photosRemainingText: {
     color: 'rgba(255,255,255,0.7)',
     fontSize: 12,
+  },
+  photosResetText: {
+    color: 'rgba(255,255,255,0.6)',
+    fontSize: 11,
+    marginTop: 4,
+  },
+  upgradeCta: {
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.4)',
+  },
+  upgradeCtaText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '600',
   },
   controlsRow: {
     flexDirection: 'row',

@@ -9,7 +9,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { RootStackParamList } from '../../navigation/RootNavigator';
-import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { getOnboardingColors } from '../../config/onboardingTheme';
 
@@ -18,24 +17,8 @@ type AuthMethodScreenProps = {
 };
 
 export default function AuthMethodScreen({ navigation }: AuthMethodScreenProps) {
-  const userContext = useUser();
-  const isLoading = userContext.isLoading;
   const { theme } = useTheme();
   const onboardingColors = getOnboardingColors(theme);
-
-  const handleAppleSignUp = async () => {
-    // TODO: Implement Apple Sign In
-    // For now, navigate to email signup
-    console.log('Apple Sign In not yet implemented');
-    navigation.navigate('Onboarding');
-  };
-
-  const handleGoogleSignUp = async () => {
-    // TODO: Implement Google Sign In
-    // For now, navigate to email signup
-    console.log('Google Sign In not yet implemented');
-    navigation.navigate('Onboarding');
-  };
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: onboardingColors.background }]}>
@@ -62,9 +45,9 @@ export default function AuthMethodScreen({ navigation }: AuthMethodScreenProps) 
         <View style={styles.buttonsContainer}>
           <TouchableOpacity
             style={[styles.socialButton, { borderColor: onboardingColors.border }]}
-            onPress={handleAppleSignUp}
+            onPress={() => {}}
             activeOpacity={0.8}
-            disabled={isLoading}
+            disabled
           >
             <MaterialCommunityIcons name="apple" size={24} color={onboardingColors.text} />
             <Text style={[styles.socialButtonText, { color: onboardingColors.text }]}>Sign up with Apple</Text>
@@ -72,9 +55,9 @@ export default function AuthMethodScreen({ navigation }: AuthMethodScreenProps) 
 
           <TouchableOpacity
             style={[styles.socialButton, { borderColor: onboardingColors.border }]}
-            onPress={handleGoogleSignUp}
+            onPress={() => {}}
             activeOpacity={0.8}
-            disabled={isLoading}
+            disabled
           >
             <MaterialCommunityIcons name="google" size={24} color={onboardingColors.text} />
             <Text style={[styles.socialButtonText, { color: onboardingColors.text }]}>Sign up with Google</Text>

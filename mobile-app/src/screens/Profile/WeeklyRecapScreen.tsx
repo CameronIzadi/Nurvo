@@ -3,6 +3,7 @@ import { View, StyleSheet, ScrollView, Image, TouchableOpacity, Modal, Dimension
 import { Text, ActivityIndicator, Button, IconButton } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRoute } from '@react-navigation/native';
+import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
@@ -52,6 +53,7 @@ export default function WeeklyRecapScreen() {
   const { user } = useUser();
   const openUpgrade = useUpgradeNavigation();
   const route = useRoute<WeeklyRecapRouteProp>();
+  const tabBarHeight = useBottomTabBarHeight();
   const isPro = user?.tier === 'pro';
   const [recap, setRecap] = useState<Recap | null>(null);
   const [available, setAvailable] = useState(true);
@@ -107,7 +109,7 @@ export default function WeeklyRecapScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['bottom']}>
+      <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['top', 'left', 'right']}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
           <Text variant="bodyLarge" style={[styles.loadingText, { color: theme.colors.onSurfaceVariant }]}>
@@ -120,8 +122,8 @@ export default function WeeklyRecapScreen() {
 
   if (!isPro) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['bottom']}>
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+      <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['top', 'left', 'right']}>
+        <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
           <LinearGradient
             colors={cardGradient}
             start={{ x: 0, y: 0 }}
@@ -153,8 +155,8 @@ export default function WeeklyRecapScreen() {
   const recapWeekRange = formatDateRange(recap?.week_start || weekStart, recap?.week_end);
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+    <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['top', 'left', 'right']}>
+      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
         <LinearGradient
           colors={cardGradient}
           start={{ x: 0, y: 0 }}
@@ -381,7 +383,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 32,
     gap: 20,
   },
   headerCard: {

@@ -12,6 +12,8 @@ import { useFoodyFinds } from '../../context/FoodyFindsContext';
 import { Restaurant, MacroSnapshot, ServiceStyle } from '../../types/foodyFinds';
 import { api } from '../../services/api';
 import { searchNearbyRestaurants } from '../../services/googlePlaces';
+import { formatServiceStyle } from '../../utils/foodyFinds';
+import { MACRO_META } from '../../utils/macros';
 
 type FoodyFindsStackParamList = {
   FoodyFindsMap: undefined;
@@ -35,12 +37,6 @@ const formatMealWindow = (mealWindow?: string) => {
   return `${mealWindow.charAt(0).toUpperCase()}${mealWindow.slice(1)}`;
 };
 
-const formatServiceStyle = (serviceStyle?: ServiceStyle) => {
-  if (serviceStyle === 'quick_bite') return 'Quick Bite';
-  if (serviceStyle === 'sit_down') return 'Sit-Down';
-  return null;
-};
-
 export default function FoodyFindsResultsScreen() {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavigationProp>();
@@ -58,6 +54,8 @@ export default function FoodyFindsResultsScreen() {
   });
   const [mealLabel, setMealLabel] = useState<string | null>(null);
   const [radiusLabel, setRadiusLabel] = useState<number | null>(null);
+  const [photoLoadFailed, setPhotoLoadFailed] = useState(false);
+  const [photoRetryToken, setPhotoRetryToken] = useState(0);
   const photoRequestedRef = useRef(new Set<string>());
 
   const { latitude, longitude, mealWindow, radiusMiles, serviceStyle } = route.params;
@@ -122,6 +120,7 @@ export default function FoodyFindsResultsScreen() {
 
   useEffect(() => {
     let cancelled = false;
+    const abortController = new AbortController();
 
     const loadPhotos = async () => {
       const targets = restaurants
@@ -132,6 +131,8 @@ export default function FoodyFindsResultsScreen() {
             !photoRequestedRef.current.has(restaurant.id)
         )
         .slice(0, 6);
+
+      setPhotoLoadFailed(false);
 
       if (!targets.length) {
         return;
@@ -150,7 +151,9 @@ export default function FoodyFindsResultsScreen() {
               return { id: restaurant.id, photo_url: cachedUrl };
             }
 
-            const response = await api.getFoodyFindsPhoto(restaurant.photo_reference || '');
+            const response = await api.getFoodyFindsPhoto(restaurant.photo_reference || '', 600, {
+              signal: abortController.signal,
+            });
             const dataUrl = response?.photo_data_url;
             if (!dataUrl) {
               return null;
@@ -161,19 +164,25 @@ export default function FoodyFindsResultsScreen() {
             return { id: restaurant.id, photo_url: dataUrl };
           } catch (error) {
             photoRequestedRef.current.delete(restaurant.id);
+            if (error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError') {
+              return null;
+            }
             console.warn('Foody Finds photo load failed:', error);
             return null;
           }
         })
       );
 
-      if (cancelled) {
+      if (cancelled || abortController.signal.aborted) {
         return;
       }
 
       const filteredUpdates = updates.filter(
         (update): update is { id: string; photo_url: string } => Boolean(update)
       );
+      if (targets.length && filteredUpdates.length === 0) {
+        setPhotoLoadFailed(true);
+      }
       const updateMap = new Map(filteredUpdates.map((update) => [update.id, update.photo_url]));
 
       if (!updateMap.size) {
@@ -206,6 +215,7 @@ export default function FoodyFindsResultsScreen() {
 
     return () => {
       cancelled = true;
+      abortController.abort();
     };
   }, [
     cachedSearch,
@@ -216,12 +226,18 @@ export default function FoodyFindsResultsScreen() {
     mealWindow,
     radiusLabel,
     radiusMiles,
+    photoRetryToken,
     remainingMacros,
     restaurants,
     serviceStyle,
     setCachedPhoto,
     setCachedSearch,
   ]);
+
+  const handleRetryPhotos = () => {
+    setPhotoLoadFailed(false);
+    setPhotoRetryToken((prev) => prev + 1);
+  };
 
   const featuredRestaurant = restaurants.length > 0 ? restaurants[0] : null;
 
@@ -309,7 +325,7 @@ export default function FoodyFindsResultsScreen() {
 
         <View style={styles.macroGrid}>
           <View style={[styles.macroCard, { backgroundColor: appColors.cardItem }]}>
-            <MaterialCommunityIcons name="fire" size={22} color="#FF6B35" />
+            <MaterialCommunityIcons name="fire" size={22} color={MACRO_META.calories.color} />
             <Text variant="headlineSmall" style={[styles.macroValue, { color: appColors.cardText }]}
             >
               {remainingMacros.calories}
@@ -320,7 +336,7 @@ export default function FoodyFindsResultsScreen() {
             </Text>
           </View>
           <View style={[styles.macroCard, { backgroundColor: appColors.cardItem }]}>
-            <MaterialCommunityIcons name="food-drumstick" size={22} color={theme.colors.primary} />
+            <MaterialCommunityIcons name="food-drumstick" size={22} color={MACRO_META.protein.color} />
             <Text variant="headlineSmall" style={[styles.macroValue, { color: appColors.cardText }]}
             >
               {remainingMacros.protein_g}g
@@ -331,7 +347,7 @@ export default function FoodyFindsResultsScreen() {
             </Text>
           </View>
           <View style={[styles.macroCard, { backgroundColor: appColors.cardItem }]}>
-            <MaterialCommunityIcons name="bread-slice" size={22} color="#FFC107" />
+            <MaterialCommunityIcons name="bread-slice" size={22} color={MACRO_META.carbs.color} />
             <Text variant="headlineSmall" style={[styles.macroValue, { color: appColors.cardText }]}
             >
               {remainingMacros.carbs_g}g
@@ -342,7 +358,7 @@ export default function FoodyFindsResultsScreen() {
             </Text>
           </View>
           <View style={[styles.macroCard, { backgroundColor: appColors.cardItem }]}>
-            <MaterialCommunityIcons name="water" size={22} color="#FF9800" />
+            <MaterialCommunityIcons name="water" size={22} color={MACRO_META.fat.color} />
             <Text variant="headlineSmall" style={[styles.macroValue, { color: appColors.cardText }]}
             >
               {remainingMacros.fat_g}g
@@ -353,6 +369,18 @@ export default function FoodyFindsResultsScreen() {
             </Text>
           </View>
         </View>
+
+        {photoLoadFailed ? (
+          <View style={[styles.photoErrorCard, { backgroundColor: appColors.cardItem }]}>
+            <MaterialCommunityIcons name="image-off-outline" size={22} color={appColors.textMuted} />
+            <Text variant="bodySmall" style={[styles.photoErrorText, { color: appColors.textMuted }]}>
+              Photos are unavailable right now.
+            </Text>
+            <TouchableOpacity onPress={handleRetryPhotos} style={styles.photoRetryButton}>
+              <Text style={[styles.photoRetryText, { color: theme.colors.primary }]}>Retry photos</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
 
         {featuredRestaurant && (
           <>
@@ -625,6 +653,24 @@ const styles = StyleSheet.create({
   },
   macroLabel: {
     marginTop: 4,
+  },
+  photoErrorCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: 14,
+    marginBottom: 20,
+  },
+  photoErrorText: {
+    flex: 1,
+  },
+  photoRetryButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  photoRetryText: {
+    fontWeight: '600',
   },
   sectionHeader: {
     flexDirection: 'row',

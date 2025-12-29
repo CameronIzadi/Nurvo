@@ -58,6 +58,8 @@ export interface UsageStats {
   photos_this_week: number;
   photos_today: number;
   foody_finds_used: number;
+  photos_reset_at?: number | null;
+  foody_finds_reset_at?: number | null;
 }
 
 interface UserContextType {
@@ -82,6 +84,8 @@ export function UserProvider({ children }: { children: ReactNode }) {
     photos_this_week: 0,
     photos_today: 0,
     foody_finds_used: 0,
+    photos_reset_at: null,
+    foody_finds_reset_at: null,
   });
   const [isLoading, setIsLoading] = useState(true);
   const minLaunchDurationMs = 3000;
@@ -95,6 +99,19 @@ export function UserProvider({ children }: { children: ReactNode }) {
     });
     checkAuthStatus();
   }, []);
+
+  useEffect(() => {
+    api.setUnauthorizedHandler(() => {
+      console.warn('Session expired. Redirecting to login.');
+      logout().catch((error) => {
+        console.error('Auto-logout error:', error);
+      });
+    });
+
+    return () => {
+      api.setUnauthorizedHandler(undefined);
+    };
+  }, [logout]);
 
   const checkAuthStatus = async () => {
     const startTime = Date.now();
@@ -112,6 +129,8 @@ export function UserProvider({ children }: { children: ReactNode }) {
             });
             // Also refresh usage stats
             refreshUsage();
+          } else if (response.offline) {
+            return;
           } else {
             // Token invalid, clear it
             await SecureStore.deleteItemAsync('auth_token');
@@ -135,6 +154,29 @@ export function UserProvider({ children }: { children: ReactNode }) {
       setIsLoading(false);
     }
   };
+
+  const logout = useCallback(async () => {
+    try {
+      await SecureStore.deleteItemAsync('auth_token');
+      api.clearCache();
+      try {
+        await logoutRevenueCat();
+      } catch (error) {
+        console.warn('RevenueCat logout error:', error);
+      }
+      setUser(null);
+      setUsage({
+        photos_this_week: 0,
+        photos_today: 0,
+        foody_finds_used: 0,
+        photos_reset_at: null,
+        foody_finds_reset_at: null,
+      });
+    } catch (error) {
+      console.error('Logout error:', error);
+      throw error;
+    }
+  }, []);
 
   const login = async (email: string, password: string) => {
     setIsLoading(true);
@@ -199,27 +241,6 @@ export function UserProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const logout = async () => {
-    try {
-      await SecureStore.deleteItemAsync('auth_token');
-      api.clearCache();
-      try {
-        await logoutRevenueCat();
-      } catch (error) {
-        console.warn('RevenueCat logout error:', error);
-      }
-      setUser(null);
-      setUsage({
-        photos_this_week: 0,
-        photos_today: 0,
-        foody_finds_used: 0,
-      });
-    } catch (error) {
-      console.error('Logout error:', error);
-      throw error;
-    }
-  };
-
   const updateProfile = async (profileData: Partial<UserProfile>) => {
     if (!user) return;
 
@@ -274,14 +295,12 @@ export function UserProvider({ children }: { children: ReactNode }) {
       }
     } catch (error) {
       const status = (error as any)?.response?.status;
-      const data = (error as any)?.response?.data;
-      const headers = (error as any)?.response?.headers;
-      console.error(
-        'Refresh usage error:',
-        status,
-        data || error,
-        headers?.['x-amzn-requestid'] || headers?.['x-amzn-request-id'] || headers?.['x-amzn-errortype']
-      );
+      const message =
+        (error as any)?.response?.data?.message ||
+        (error as any)?.response?.data?.error ||
+        (error as any)?.message ||
+        'Unknown error';
+      console.error('Refresh usage error:', { status, message, code: 'USAGE_REFRESH_FAILED' });
       // Don't throw - this is a background refresh
     }
   }, [user]);

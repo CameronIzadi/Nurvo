@@ -8,8 +8,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useFoodyFinds } from '../../context/FoodyFindsContext';
-import { MenuItem, Restaurant, ServiceStyle } from '../../types/foodyFinds';
+import { MenuItem, Restaurant } from '../../types/foodyFinds';
 import { api } from '../../services/api';
+import { formatServiceStyle } from '../../utils/foodyFinds';
+import { MACRO_META } from '../../utils/macros';
 
 type FoodyFindsStackParamList = {
   FoodyFindsMap: undefined;
@@ -26,15 +28,9 @@ type FoodyFindsStackParamList = {
 
 type RouteProps = RouteProp<FoodyFindsStackParamList, 'RestaurantDetail'>;
 
-const formatServiceStyle = (serviceStyle?: ServiceStyle | null) => {
-  if (serviceStyle === 'quick_bite') return 'Quick Bite';
-  if (serviceStyle === 'sit_down') return 'Sit-Down';
-  return null;
-};
-
 export default function RestaurantDetailScreen() {
   const route = useRoute<RouteProps>();
-  const { theme } = useTheme();
+  const { theme, appColors } = useTheme();
   const tabBarHeight = useBottomTabBarHeight();
   const { cachedSearch, getMenuRecommendations, setMenuRecommendations } = useFoodyFinds();
 
@@ -42,6 +38,11 @@ export default function RestaurantDetailScreen() {
 
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const cardGradient = appColors.cardGradient;
+  const cardGradientStrong = appColors.cardGradientStrong;
+  const cardText = appColors.cardText;
+  const cardTextMuted = appColors.textMuted;
+  const cardTextSoft = appColors.textSoft;
 
   const searchDetails = useMemo(() => {
     const parts = [];
@@ -106,7 +107,7 @@ export default function RestaurantDetailScreen() {
       <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
         {/* Restaurant Header */}
         <LinearGradient
-          colors={['#1E3A5F', '#2A4A6F']}
+          colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.headerCard}
@@ -118,20 +119,20 @@ export default function RestaurantDetailScreen() {
             </Text>
           </View>
 
-          <Text variant="headlineMedium" style={styles.restaurantName}>
+          <Text variant="headlineMedium" style={[styles.restaurantName, { color: cardText }]}>
             {restaurant.name}
           </Text>
 
           <View style={styles.restaurantInfo}>
-            <MaterialCommunityIcons name="silverware-fork-knife" size={18} color="#90CAF9" />
-            <Text variant="bodyMedium" style={styles.infoText}>
+            <MaterialCommunityIcons name="silverware-fork-knife" size={18} color={theme.colors.primary} />
+            <Text variant="bodyMedium" style={[styles.infoText, { color: cardTextMuted }]}>
               {restaurant.cuisine}
             </Text>
-            <MaterialCommunityIcons name="map-marker" size={18} color="#90CAF9" style={styles.infoSpacer} />
-            <Text variant="bodyMedium" style={styles.infoText}>
+            <MaterialCommunityIcons name="map-marker" size={18} color={theme.colors.primary} style={styles.infoSpacer} />
+            <Text variant="bodyMedium" style={[styles.infoText, { color: cardTextMuted }]}>
               {restaurant.distance_miles.toFixed(1)} mi
             </Text>
-            <Text variant="bodyMedium" style={[styles.priceLevel, styles.infoSpacer]}>
+            <Text variant="bodyMedium" style={[styles.priceLevel, styles.infoSpacer, { color: theme.colors.primary }]}>
               {'$'.repeat(restaurant.price_level)}
             </Text>
           </View>
@@ -139,24 +140,24 @@ export default function RestaurantDetailScreen() {
 
         {/* Recommendations Info */}
         <LinearGradient
-          colors={['#263238', '#2C3942']}
+          colors={cardGradientStrong}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.infoCard}
         >
           <View style={styles.infoHeader}>
-            <MaterialCommunityIcons name="star-four-points" size={20} color="#13c8ec" />
-            <Text variant="labelMedium" style={styles.infoBadge}>
+            <MaterialCommunityIcons name="star-four-points" size={20} color={theme.colors.primary} />
+            <Text variant="labelMedium" style={[styles.infoBadge, { color: theme.colors.primary }]}>
               AI-POWERED RECOMMENDATIONS
             </Text>
           </View>
-          <Text variant="bodyMedium" style={styles.infoDescription}>
+          <Text variant="bodyMedium" style={[styles.infoDescription, { color: cardTextMuted }]}>
             Based on your remaining macros, allergies, and dietary preferences
           </Text>
           {searchDetails ? (
             <View style={styles.searchDetailsRow}>
-              <MaterialCommunityIcons name="tune" size={16} color="#92c0c9" />
-              <Text variant="bodySmall" style={styles.searchDetailsText}>
+              <MaterialCommunityIcons name="tune" size={16} color={cardTextSoft} />
+              <Text variant="bodySmall" style={[styles.searchDetailsText, { color: cardTextSoft }]}>
                 {searchDetails}
               </Text>
             </View>
@@ -165,8 +166,8 @@ export default function RestaurantDetailScreen() {
 
         {/* Menu Items */}
         <View style={styles.sectionHeader}>
-          <MaterialCommunityIcons name="food" size={22} color="#13c8ec" />
-          <Text variant="titleLarge" style={styles.sectionTitle}>
+          <MaterialCommunityIcons name="food" size={22} color={theme.colors.primary} />
+          <Text variant="titleLarge" style={[styles.sectionTitle, { color: cardText }]}>
             Recommended for You
           </Text>
         </View>
@@ -174,25 +175,25 @@ export default function RestaurantDetailScreen() {
         {menuItems.map((item) => (
           <LinearGradient
             key={item.id}
-            colors={['#263238', '#2C3942']}
+            colors={cardGradientStrong}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.menuCard}
           >
             <View style={styles.menuHeader}>
               <View style={styles.menuLeft}>
-                <Text variant="titleMedium" style={styles.menuName}>
+                <Text variant="titleMedium" style={[styles.menuName, { color: cardText }]}>
                   {item.name}
                 </Text>
-                <Text variant="bodySmall" style={styles.menuDescription}>
+                <Text variant="bodySmall" style={[styles.menuDescription, { color: cardTextMuted }]}>
                   {item.description}
                 </Text>
               </View>
               <View style={styles.matchScore}>
-                <Text variant="headlineSmall" style={styles.scoreValue}>
+                <Text variant="headlineSmall" style={[styles.scoreValue, { color: theme.colors.primary }]}>
                   {item.match_score}%
                 </Text>
-                <Text variant="bodySmall" style={styles.scoreLabel}>
+                <Text variant="bodySmall" style={[styles.scoreLabel, { color: cardTextSoft }]}>
                   match
                 </Text>
               </View>
@@ -201,8 +202,11 @@ export default function RestaurantDetailScreen() {
             {/* Tags */}
             <View style={styles.tagsRow}>
               {item.tags.map((tag, index) => (
-                <View key={index} style={styles.tag}>
-                  <Text variant="labelSmall" style={styles.tagText}>
+                <View
+                  key={index}
+                  style={[styles.tag, { borderColor: theme.colors.primary, backgroundColor: `${theme.colors.primary}22` }]}
+                >
+                  <Text variant="labelSmall" style={[styles.tagText, { color: theme.colors.primary }]}>
                     {tag}
                   </Text>
                 </View>
@@ -212,26 +216,26 @@ export default function RestaurantDetailScreen() {
             {/* Macros */}
             <View style={styles.macrosRow}>
               <View style={styles.macroItem}>
-                <MaterialCommunityIcons name="fire" size={14} color="#FF6B35" />
-                <Text variant="bodySmall" style={styles.macroText}>
+                <MaterialCommunityIcons name="fire" size={14} color={MACRO_META.calories.color} />
+                <Text variant="bodySmall" style={[styles.macroText, { color: cardTextSoft }]}>
                   {item.calories} cal
                 </Text>
               </View>
               <View style={styles.macroItem}>
-                <MaterialCommunityIcons name="food-drumstick" size={14} color="#13c8ec" />
-                <Text variant="bodySmall" style={styles.macroText}>
+                <MaterialCommunityIcons name="food-drumstick" size={14} color={MACRO_META.protein.color} />
+                <Text variant="bodySmall" style={[styles.macroText, { color: cardTextSoft }]}>
                   {item.protein_g}g protein
                 </Text>
               </View>
               <View style={styles.macroItem}>
-                <MaterialCommunityIcons name="bread-slice" size={14} color="#FFC107" />
-                <Text variant="bodySmall" style={styles.macroText}>
+                <MaterialCommunityIcons name="bread-slice" size={14} color={MACRO_META.carbs.color} />
+                <Text variant="bodySmall" style={[styles.macroText, { color: cardTextSoft }]}>
                   {item.carbs_g}g carbs
                 </Text>
               </View>
               <View style={styles.macroItem}>
-                <MaterialCommunityIcons name="water" size={14} color="#FF9800" />
-                <Text variant="bodySmall" style={styles.macroText}>
+                <MaterialCommunityIcons name="water" size={14} color={MACRO_META.fat.color} />
+                <Text variant="bodySmall" style={[styles.macroText, { color: cardTextSoft }]}>
                   {item.fat_g}g fat
                 </Text>
               </View>
