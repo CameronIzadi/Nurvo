@@ -1,9 +1,46 @@
 const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
+const multipart = require('lambda-multipart-parser');
 const { analyzeFood } = require('../../shared/ai/geminiClient');
 const { verifyToken, unauthorizedResponse } = require('../../shared/auth/verifyToken');
 
 const lambda = new LambdaClient({ region: process.env.AWS_REGION || 'us-east-1' });
 const STAGE = process.env.STAGE || 'staging';
+
+const getHeader = (headers, name) => {
+  if (!headers) return undefined;
+  return headers[name] || headers[name.toLowerCase()] || headers[name.toUpperCase()];
+};
+
+const isMultipartRequest = (event) => {
+  const contentType = getHeader(event.headers, 'content-type');
+  return typeof contentType === 'string' && contentType.includes('multipart/form-data');
+};
+
+const parseImagePayload = async (event) => {
+  if (isMultipartRequest(event)) {
+    const result = await multipart.parse(event);
+    const file = result?.files?.[0];
+    if (!file || !file.content) {
+      throw new Error('Image file is required');
+    }
+    return {
+      imageBase64: file.content.toString('base64'),
+      mimeType: file.contentType || file.mimetype || 'image/jpeg',
+    };
+  }
+
+  const rawBody = event.isBase64Encoded
+    ? Buffer.from(event.body || '', 'base64').toString('utf8')
+    : event.body;
+  const body = rawBody ? JSON.parse(rawBody) : {};
+  if (!body.image) {
+    throw new Error('Image is required');
+  }
+  return {
+    imageBase64: body.image,
+    mimeType: body.mime_type || body.mimeType || 'image/jpeg',
+  };
+};
 
 /**
  * Orchestrator: Analyze food image using Gemini AI
@@ -23,14 +60,17 @@ exports.handler = async (event) => {
       return unauthorizedResponse(authError);
     }
 
-    const body = JSON.parse(event.body);
-    const { image } = body;
-
-    if (!image) {
+    let imageBase64;
+    let mimeType;
+    try {
+      const parsed = await parseImagePayload(event);
+      imageBase64 = parsed.imageBase64;
+      mimeType = parsed.mimeType;
+    } catch (parseError) {
       return {
         statusCode: 400,
         headers,
-        body: JSON.stringify({ error: 'Image is required' }),
+        body: JSON.stringify({ error: parseError.message || 'Image is required' }),
       };
     }
 
@@ -77,7 +117,7 @@ exports.handler = async (event) => {
     }
 
     // Analyze the food image using Gemini AI
-    const analysis = await analyzeFood(image, tier);
+    const analysis = await analyzeFood(imageBase64, tier, mimeType);
 
     return {
       statusCode: 200,

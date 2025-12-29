@@ -58,6 +58,8 @@ exports.handler = async (event) => {
     const photosKey = tier === 'pro' ? 'photos_per_day' : 'photos_per_week';
     const photosUsed = stats[photosKey]?.used || 0;
     const foodyFindsUsed = stats.foody_finds_per_month?.used || 0;
+    const photosResetAt = stats[photosKey]?.resetAt || null;
+    const foodyFindsResetAt = stats.foody_finds_per_month?.resetAt || null;
 
     return {
       statusCode: 200,
@@ -68,18 +70,19 @@ exports.handler = async (event) => {
           photos_this_week: tier === 'pro' ? 0 : photosUsed,
           photos_today: tier === 'pro' ? photosUsed : 0,
           foody_finds_used: foodyFindsUsed,
+          photos_reset_at: photosResetAt,
+          foody_finds_reset_at: foodyFindsResetAt,
         },
       }),
     };
   } catch (error) {
-    console.error('Get usage error:', error);
+    console.error('Get usage error', { code: 'GET_USAGE_FAILED' });
 
     return {
       statusCode: 500,
       headers,
       body: JSON.stringify({
         error: 'Failed to get usage',
-        message: error.message,
       }),
     };
   }

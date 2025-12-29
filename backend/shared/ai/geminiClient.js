@@ -13,7 +13,7 @@ const getModel = (tier) => {
 /**
  * Analyze food image and return nutritional information
  */
-async function analyzeFood(imageBase64, tier = 'free') {
+async function analyzeFood(imageBase64, tier = 'free', mimeType = 'image/jpeg') {
   const model = getModel(tier);
 
   const prompt = `Analyze this food image carefully. Provide accurate nutritional information.
@@ -40,7 +40,7 @@ Only return valid JSON, no other text.`;
   const image = {
     inlineData: {
       data: imageBase64,
-      mimeType: 'image/jpeg',
+      mimeType,
     },
   };
 

@@ -14,6 +14,12 @@ const getTimezoneOffsetMinutes = (event) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
+const getCheckOnly = (event) => {
+  const raw = event.queryStringParameters?.check_only;
+  if (!raw) return false;
+  return raw === 'true' || raw === '1';
+};
+
 const getLocalDateInfo = (date, offsetMinutes) => {
   const offsetMs = Number.isFinite(offsetMinutes) ? offsetMinutes * 60 * 1000 : 0;
   const local = new Date(date.getTime() - offsetMs);
@@ -66,6 +72,7 @@ exports.handler = async (event) => {
     const timezoneOffsetMinutes = getTimezoneOffsetMinutes(event);
     const query = event.queryStringParameters || {};
     const weekStartParam = query.week_start;
+    const checkOnly = getCheckOnly(event);
 
     let weekStartUtc;
     if (weekStartParam) {
@@ -102,6 +109,8 @@ exports.handler = async (event) => {
           success: true,
           week_start: weekStartKey,
           week_end: weekEndKey,
+          available: true,
+          cached: true,
           recap: cached,
           source: 'cache',
         }),
@@ -132,6 +141,21 @@ exports.handler = async (event) => {
         body: JSON.stringify({
           success: true,
           available: false,
+          cached: false,
+          week_start: weekStartKey,
+          week_end: weekEndKey,
+        }),
+      };
+    }
+
+    if (checkOnly) {
+      return {
+        statusCode: 200,
+        headers,
+        body: JSON.stringify({
+          success: true,
+          available: true,
+          cached: false,
           week_start: weekStartKey,
           week_end: weekEndKey,
         }),

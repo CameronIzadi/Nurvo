@@ -1,8 +1,16 @@
 // API Configuration
-// Using AWS API Gateway for both dev and prod since backend is deployed there
-export const API_URL =
-  process.env.EXPO_PUBLIC_API_URL ||
-  'https://6mq9m6raoe.execute-api.us-east-1.amazonaws.com/staging';
+const DEV_API_FALLBACK = 'https://6mq9m6raoe.execute-api.us-east-1.amazonaws.com/staging';
+const API_URL_ENV = process.env.EXPO_PUBLIC_API_URL;
+
+if (!API_URL_ENV) {
+  if (__DEV__) {
+    console.warn('EXPO_PUBLIC_API_URL is not set. Using dev fallback endpoint.');
+  } else {
+    throw new Error('EXPO_PUBLIC_API_URL is required in production.');
+  }
+}
+
+export const API_URL = API_URL_ENV || (__DEV__ ? DEV_API_FALLBACK : '');
 
 // Rate Limits
 export const RATE_LIMITS = {
@@ -67,6 +75,7 @@ export const COMMON_ALLERGENS = [
 
 // RevenueCat Configuration
 export const REVENUECAT_API_KEY = process.env.EXPO_PUBLIC_REVENUECAT_API_KEY || '';
+export const REVENUECAT_ENABLED = Boolean(REVENUECAT_API_KEY);
 
 // App Store Product IDs
 export const PRODUCT_IDS = {

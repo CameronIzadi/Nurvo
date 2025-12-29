@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, StyleSheet, ScrollView, Image } from 'react-native';
-import { Text, ActivityIndicator } from 'react-native-paper';
+import { Text, ActivityIndicator, Button } from 'react-native-paper';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -18,38 +19,104 @@ type Meal = {
   fat_g: number;
 };
 
+const PAGE_SIZE = 10;
+const MEAL_LOG_CACHE_KEY = 'meal_log_cache_v1';
+const MEAL_LOG_CACHE_TTL_MS = 5 * 60 * 1000;
+
 export default function MealLogScreen() {
   const { theme, isDark, appColors } = useTheme();
   const cardGradient = appColors.cardGradient;
   const infoGradient = isDark ? ['#1E3A5F', '#2A4A6F'] : ['#e3f2fd', '#f1f8ff'];
   const [meals, setMeals] = useState<Meal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
 
-  useEffect(() => {
-    const fetchMeals = async () => {
-      try {
-        const end = new Date();
-        const start = new Date();
-        start.setDate(end.getDate() - 30);
+  const cacheMeals = useCallback(async (nextMeals: Meal[], cursor: string | null) => {
+    try {
+      await AsyncStorage.setItem(
+        MEAL_LOG_CACHE_KEY,
+        JSON.stringify({
+          meals: nextMeals,
+          nextCursor: cursor,
+          timestamp: Date.now(),
+        })
+      );
+    } catch (error) {
+      console.warn('Meal log cache write failed:', error);
+    }
+  }, []);
 
-        const response = await api.getMeals(start.toISOString(), end.toISOString());
-        if (response.success && Array.isArray(response.meals)) {
-          const sorted = [...response.meals].sort(
-            (a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime()
-          );
-          setMeals(sorted.slice(0, 5));
-        } else {
-          setMeals([]);
-        }
-      } catch (err) {
-        console.error('Failed to fetch meals:', err);
+  const fetchMeals = useCallback(async (cursor?: string, replace = false) => {
+    const isLoadMore = Boolean(cursor) && !replace;
+    if (isLoadMore) {
+      setLoadingMore(true);
+    } else {
+      setLoading(true);
+    }
+    try {
+      const response = await api.getMeals(undefined, undefined, { limit: PAGE_SIZE, cursor });
+      if (response.success && Array.isArray(response.meals)) {
+        const fetchedMeals = response.meals as Meal[];
+        const next = response.next_cursor || null;
+        setNextCursor(next);
+        setMeals((prev) => {
+          const merged = replace ? fetchedMeals : [...prev, ...fetchedMeals];
+          cacheMeals(merged, next);
+          return merged;
+        });
+      } else if (replace) {
         setMeals([]);
-      } finally {
+        setNextCursor(null);
+      }
+    } catch (err) {
+      console.error('Failed to fetch meals:', err);
+      if (replace) {
+        setMeals([]);
+        setNextCursor(null);
+      }
+    } finally {
+      if (isLoadMore) {
+        setLoadingMore(false);
+      } else {
         setLoading(false);
       }
+    }
+  }, [cacheMeals]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const init = async () => {
+      try {
+        const cached = await AsyncStorage.getItem(MEAL_LOG_CACHE_KEY);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          const age = Date.now() - (parsed.timestamp || 0);
+          if (Array.isArray(parsed.meals) && age < MEAL_LOG_CACHE_TTL_MS) {
+            if (isMounted) {
+              setMeals(parsed.meals);
+              setNextCursor(parsed.nextCursor || null);
+              setLoading(false);
+            }
+            return;
+          }
+        }
+      } catch (error) {
+        console.warn('Meal log cache read failed:', error);
+      }
+
+      if (isMounted) {
+        fetchMeals(undefined, true);
+      }
     };
-    fetchMeals();
-  }, []);
+
+    init();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [fetchMeals]);
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
@@ -162,6 +229,18 @@ export default function MealLogScreen() {
           </LinearGradient>
         )}
 
+        {nextCursor ? (
+          <Button
+            mode="outlined"
+            onPress={() => fetchMeals(nextCursor)}
+            loading={loadingMore}
+            disabled={loadingMore}
+            style={styles.loadMoreButton}
+          >
+            {loadingMore ? 'Loading more...' : 'Load more'}
+          </Button>
+        ) : null}
+
         {/* Info Card */}
         <LinearGradient
           colors={infoGradient}
@@ -199,6 +278,10 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: 20,
     paddingBottom: 32,
+  },
+  loadMoreButton: {
+    alignSelf: 'center',
+    marginTop: 8,
   },
 
   // Header Card

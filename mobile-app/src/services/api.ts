@@ -1,11 +1,83 @@
-import axios, { AxiosInstance } from 'axios';
+import axios, { AxiosInstance, AxiosRequestConfig } from 'axios';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import NetInfo from '@react-native-community/netinfo';
 import * as SecureStore from 'expo-secure-store';
+import * as FileSystem from 'expo-file-system/legacy';
 import { API_URL } from '../config/constants';
+
+const IDEMPOTENT_METHODS = new Set(['get', 'head', 'options']);
+const RETRY_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
+const MAX_RETRIES = 3;
+const BASE_DELAY_MS = 300;
+const JITTER_MS = 200;
+const PERSISTED_CACHE_TTL_MS = 5 * 60 * 1000;
+const DASHBOARD_CACHE_KEY = 'dashboard_cache_v1';
+const PROFILE_CACHE_KEY = 'profile_cache_v1';
+const USAGE_CACHE_KEY = 'usage_cache_v1';
+const OFFLINE_QUEUE_KEY = 'offline_queue_v1';
+const OFFLINE_RETRY_BASE_MS = 2000;
+const OFFLINE_RETRY_MAX_MS = 60 * 1000;
+const OFFLINE_RETRY_JITTER_MS = 1000;
+
+type OfflineQueueItem = {
+  id: string;
+  type: 'saveMeal' | 'reportWeight';
+  payload: any;
+  createdAt: number;
+  retryCount: number;
+  nextAttemptAt: number | null;
+};
+
+type RequestConfig = AxiosRequestConfig & {
+  skipRetry?: boolean;
+  __retryCount?: number;
+};
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const isIdempotent = (method?: string) =>
+  method ? IDEMPOTENT_METHODS.has(method.toLowerCase()) : false;
+
+const shouldRetry = (error: any) => {
+  const status = error?.response?.status;
+  if (status && RETRY_STATUS_CODES.has(status)) {
+    return true;
+  }
+  if (!error?.response) {
+    const code = error?.code;
+    if (code === 'ECONNABORTED' || code === 'ERR_NETWORK') {
+      return true;
+    }
+  }
+  return false;
+};
+
+const getOfflineBackoffMs = (retryCount: number) => {
+  const exponent = Math.max(0, retryCount - 1);
+  const backoff = Math.min(OFFLINE_RETRY_MAX_MS, OFFLINE_RETRY_BASE_MS * 2 ** exponent);
+  const jitter = Math.floor(Math.random() * OFFLINE_RETRY_JITTER_MS);
+  return backoff + jitter;
+};
+
+const normalizeOfflineQueueItem = (item: any): OfflineQueueItem | null => {
+  if (!item || !item.type || !item.payload) {
+    return null;
+  }
+  return {
+    id: item.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    type: item.type,
+    payload: item.payload,
+    createdAt: item.createdAt || Date.now(),
+    retryCount: Number.isFinite(item.retryCount) ? item.retryCount : 0,
+    nextAttemptAt: Number.isFinite(item.nextAttemptAt) ? item.nextAttemptAt : null,
+  };
+};
 
 class ApiService {
   private client: AxiosInstance;
   private dashboardCache?: { data: any; timestamp: number };
   private dashboardTtlMs = 45 * 1000;
+  private onUnauthorized?: () => void;
 
   constructor() {
     this.client = axios.create({
@@ -31,11 +103,167 @@ class ApiService {
       async (error) => {
         if (error.response?.status === 401) {
           await SecureStore.deleteItemAsync('auth_token');
-          // TODO: Redirect to login
+          this.clearCache();
+          if (this.onUnauthorized) {
+            this.onUnauthorized();
+          }
         }
-        return Promise.reject(error);
+
+        const config: RequestConfig = error.config || {};
+        if (config.skipRetry || !isIdempotent(config.method) || !shouldRetry(error)) {
+          return Promise.reject(error);
+        }
+
+        config.__retryCount = config.__retryCount || 0;
+        if (config.__retryCount >= MAX_RETRIES) {
+          return Promise.reject(error);
+        }
+
+        config.__retryCount += 1;
+        const backoff = BASE_DELAY_MS * 2 ** (config.__retryCount - 1);
+        const jitter = Math.floor(Math.random() * JITTER_MS);
+        await delay(backoff + jitter);
+        return this.client(config);
       }
     );
+  }
+
+  setUnauthorizedHandler(handler?: () => void) {
+    this.onUnauthorized = handler;
+  }
+
+  private async isOnline() {
+    const state = await NetInfo.fetch();
+    return Boolean(state.isConnected && state.isInternetReachable !== false);
+  }
+
+  private async readCache(key: string, allowStale = false) {
+    try {
+      const raw = await AsyncStorage.getItem(key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!allowStale && parsed.timestamp && Date.now() - parsed.timestamp > PERSISTED_CACHE_TTL_MS) {
+        return null;
+      }
+      return parsed.data ?? null;
+    } catch (error) {
+      console.warn('Cache read failed:', error);
+      return null;
+    }
+  }
+
+  private async writeCache(key: string, data: any) {
+    try {
+      await AsyncStorage.setItem(
+        key,
+        JSON.stringify({ data, timestamp: Date.now() })
+      );
+    } catch (error) {
+      console.warn('Cache write failed:', error);
+    }
+  }
+
+  private async getOfflineQueue(): Promise<OfflineQueueItem[]> {
+    try {
+      const raw = await AsyncStorage.getItem(OFFLINE_QUEUE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+      return parsed
+        .map(normalizeOfflineQueueItem)
+        .filter((item): item is OfflineQueueItem => Boolean(item));
+    } catch (error) {
+      console.warn('Offline queue read failed:', error);
+      return [];
+    }
+  }
+
+  private async setOfflineQueue(queue: OfflineQueueItem[]) {
+    try {
+      await AsyncStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
+    } catch (error) {
+      console.warn('Offline queue write failed:', error);
+    }
+  }
+
+  private buildQueueItem(type: OfflineQueueItem['type'], payload: any): OfflineQueueItem {
+    return {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      type,
+      payload,
+      createdAt: Date.now(),
+      retryCount: 0,
+      nextAttemptAt: null,
+    };
+  }
+
+  async uploadMealImage(imageUri: string) {
+    const extension = imageUri.split('.').pop()?.toLowerCase() || 'jpg';
+    const contentType = extension === 'png' ? 'image/png' : 'image/jpeg';
+    const uploadResponse = await this.getFoodUploadUrl(contentType, extension);
+
+    if (!uploadResponse?.success || !uploadResponse.upload_url || !uploadResponse.file_url) {
+      throw new Error(uploadResponse?.error || 'Failed to get upload URL');
+    }
+
+    const uploadResult = await FileSystem.uploadAsync(
+      uploadResponse.upload_url,
+      imageUri,
+      {
+        httpMethod: 'PUT',
+        headers: { 'Content-Type': contentType },
+        uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+      }
+    );
+
+    if (uploadResult.status < 200 || uploadResult.status >= 300) {
+      throw new Error('Image upload failed');
+    }
+
+    return uploadResponse.file_url as string;
+  }
+
+  async flushOfflineQueue() {
+    const online = await this.isOnline();
+    if (!online) {
+      return;
+    }
+    const queue = await this.getOfflineQueue();
+    if (!queue.length) {
+      return;
+    }
+    const now = Date.now();
+    const remaining: OfflineQueueItem[] = [];
+    for (const item of queue) {
+      if (item.nextAttemptAt && now < item.nextAttemptAt) {
+        remaining.push(item);
+        continue;
+      }
+      try {
+        if (item.type === 'saveMeal') {
+          const payload = { ...item.payload };
+          if (payload.image_uri && !payload.image_url) {
+            const uploadedUrl = await this.uploadMealImage(payload.image_uri);
+            payload.image_url = uploadedUrl;
+          }
+          delete payload.image_uri;
+          await this.client.post('/food/log', payload, { skipRetry: true } as RequestConfig);
+        } else if (item.type === 'reportWeight') {
+          await this.client.post('/weight/feedback', item.payload, { skipRetry: true } as RequestConfig);
+        }
+      } catch (error) {
+        const nextRetry = item.retryCount + 1;
+        const delayMs = getOfflineBackoffMs(nextRetry);
+        remaining.push({
+          ...item,
+          retryCount: nextRetry,
+          nextAttemptAt: now + delayMs,
+        });
+      }
+    }
+    await this.setOfflineQueue(remaining);
   }
 
   // ============ AUTH ============
@@ -56,12 +284,31 @@ class ApiService {
 
   clearCache() {
     this.dashboardCache = undefined;
+    AsyncStorage.multiRemove([
+      DASHBOARD_CACHE_KEY,
+      PROFILE_CACHE_KEY,
+      USAGE_CACHE_KEY,
+      OFFLINE_QUEUE_KEY,
+    ]).catch((error) => {
+      console.warn('Cache clear failed:', error);
+    });
   }
 
   // ============ USER ============
 
   async getProfile() {
+    const online = await this.isOnline();
+    if (!online) {
+      const cached = await this.readCache(PROFILE_CACHE_KEY, true);
+      if (cached) {
+        return cached;
+      }
+      return { success: false, offline: true };
+    }
     const response = await this.client.get('/user/profile');
+    if (response.data?.success) {
+      await this.writeCache(PROFILE_CACHE_KEY, response.data);
+    }
     return response.data;
   }
 
@@ -71,7 +318,18 @@ class ApiService {
   }
 
   async getUsage() {
+    const online = await this.isOnline();
+    if (!online) {
+      const cached = await this.readCache(USAGE_CACHE_KEY, true);
+      if (cached) {
+        return cached;
+      }
+      return { success: false, offline: true };
+    }
     const response = await this.client.get('/user/usage');
+    if (response.data?.success) {
+      await this.writeCache(USAGE_CACHE_KEY, response.data);
+    }
     return response.data;
   }
 
@@ -79,9 +337,11 @@ class ApiService {
 
   // ============ FOOD ============
 
-  async analyzeFood(imageBase64: string) {
-    const response = await this.client.post('/food/analyze', {
-      image: imageBase64,
+  async analyzeFood(formData: FormData) {
+    const response = await this.client.post('/food/analyze', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
     });
     return response.data;
   }
@@ -94,15 +354,34 @@ class ApiService {
     return response.data;
   }
 
-  async saveMeal(mealData: any) {
-    const response = await this.client.post('/food/log', mealData);
+  async saveMeal(mealData: any, options?: { imageUri?: string }) {
+    const online = await this.isOnline();
+    if (!online) {
+      const queue = await this.getOfflineQueue();
+      queue.push(
+        this.buildQueueItem('saveMeal', {
+          ...mealData,
+          image_uri: options?.imageUri || null,
+        })
+      );
+      await this.setOfflineQueue(queue);
+      return { success: true, queued: true };
+    }
+    const payload = { ...mealData };
+    if (options?.imageUri && !payload.image_url) {
+      payload.image_url = await this.uploadMealImage(options.imageUri);
+    }
+    const response = await this.client.post('/food/log', payload, { skipRetry: true } as RequestConfig);
     return response.data;
   }
 
-  async getMeals(startDate: string, endDate: string) {
-    const response = await this.client.get('/food/meals', {
-      params: { startDate, endDate },
-    });
+  async getMeals(startDate?: string, endDate?: string, options?: { limit?: number; cursor?: string }) {
+    const params: Record<string, string | number | undefined> = {};
+    if (startDate) params.startDate = startDate;
+    if (endDate) params.endDate = endDate;
+    if (options?.limit) params.limit = options.limit;
+    if (options?.cursor) params.cursor = options.cursor;
+    const response = await this.client.get('/food/meals', { params });
     return response.data;
   }
 
@@ -156,9 +435,14 @@ class ApiService {
     return response.data;
   }
 
-  async getFoodyFindsPhoto(photoReference: string, maxWidth = 600) {
+  async getFoodyFindsPhoto(
+    photoReference: string,
+    maxWidth = 600,
+    options?: { signal?: AbortSignal }
+  ) {
     const response = await this.client.get('/foody-finds/photo', {
       params: { photo_reference: photoReference, max_width: maxWidth },
+      signal: options?.signal,
     });
     return response.data;
   }
@@ -172,22 +456,32 @@ class ApiService {
         return this.dashboardCache.data;
       }
     }
+    const online = await this.isOnline();
+    if (!online) {
+      const cached = await this.readCache(DASHBOARD_CACHE_KEY, true);
+      if (cached) {
+        return cached;
+      }
+      return { success: false, offline: true };
+    }
     const timezoneOffsetMinutes = new Date().getTimezoneOffset();
     const response = await this.client.get('/dashboard', {
       params: { timezone_offset_minutes: timezoneOffsetMinutes },
     });
     if (response.data?.success) {
       this.dashboardCache = { data: response.data, timestamp: Date.now() };
+      await this.writeCache(DASHBOARD_CACHE_KEY, response.data);
     }
     return response.data;
   }
 
-  async getWeeklyRecap(weekStart?: string) {
+  async getWeeklyRecap(weekStart?: string, options?: { checkOnly?: boolean }) {
     const timezoneOffsetMinutes = new Date().getTimezoneOffset();
     const response = await this.client.get('/dashboard/weekly-recap', {
       params: {
         week_start: weekStart,
         timezone_offset_minutes: timezoneOffsetMinutes,
+        check_only: options?.checkOnly ? 'true' : undefined,
       },
     });
     return response.data;
@@ -202,9 +496,15 @@ class ApiService {
   }
 
   async reportWeight(weightKg: number) {
-    const response = await this.client.post('/weight/feedback', {
-      reported_weight_kg: weightKg,
-    });
+    const online = await this.isOnline();
+    const payload = { reported_weight_kg: weightKg };
+    if (!online) {
+      const queue = await this.getOfflineQueue();
+      queue.push(this.buildQueueItem('reportWeight', payload));
+      await this.setOfflineQueue(queue);
+      return { success: true, queued: true };
+    }
+    const response = await this.client.post('/weight/feedback', payload, { skipRetry: true } as RequestConfig);
     return response.data;
   }
 

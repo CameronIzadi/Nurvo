@@ -65,6 +65,28 @@ const sumMealRatios = (mealTypes, ratios) => {
   return Math.min(1, Math.max(0, ratioSum));
 };
 
+const getCompletedMealWindowsForHour = (hour) => {
+  if (!Number.isFinite(hour)) return new Set();
+  if (hour >= 16) return new Set(['breakfast', 'lunch']);
+  if (hour >= 11) return new Set(['breakfast']);
+  return new Set();
+};
+
+const getExpectedMealWindowsForToday = (stats, currentMealWindow, hour) => {
+  const expected = getCompletedMealWindowsForHour(hour);
+  if (currentMealWindow && stats?.mealTypes?.has(currentMealWindow)) {
+    expected.add(currentMealWindow);
+  }
+  return expected;
+};
+
+const getEstimatedTodayCalories = (stats, targetCalories, mealRatios, expectedMealTypes) => {
+  const totalCalories = toNumber(stats?.totalCalories);
+  const ratioSum = sumMealRatios(expectedMealTypes, mealRatios);
+  const expectedLoggedCalories = ratioSum > 0 ? targetCalories * ratioSum : totalCalories;
+  return targetCalories + (totalCalories - expectedLoggedCalories);
+};
+
 /**
  * Get dashboard data including projected weight and daily summary
  * GET /dashboard
@@ -133,8 +155,9 @@ exports.handler = async (event, context) => {
     const now = new Date();
     const offsetMs = Number.isFinite(timezoneOffsetMinutes) ? timezoneOffsetMinutes * 60 * 1000 : 0;
     const localNow = new Date(now.getTime() - offsetMs);
+    const localHour = localNow.getUTCHours();
     const localInfo = getLocalDateInfo(now, timezoneOffsetMinutes);
-    const currentMealWindow = getMealWindowForHour(localNow.getUTCHours());
+    const currentMealWindow = getMealWindowForHour(localHour);
 
     // Get today's meals (local midnight boundaries)
     const startOfToday = getUtcBoundaryForLocalDate(
@@ -217,9 +240,17 @@ exports.handler = async (event, context) => {
     // today's deviation is scaled by expected meal ratios to avoid over-skewing early in the day.
     dayStats.forEach((stats, dayKey) => {
       if (dayKey === todayKey) {
-        const ratioSum = sumMealRatios(stats.mealTypes, mealRatios);
-        const expectedLoggedCalories = ratioSum > 0 ? targetCalories * ratioSum : stats.totalCalories;
-        const estimatedTodayCalories = targetCalories + (stats.totalCalories - expectedLoggedCalories);
+        const expectedMealTypes = getExpectedMealWindowsForToday(
+          stats,
+          currentMealWindow,
+          localHour
+        );
+        const estimatedTodayCalories = getEstimatedTodayCalories(
+          stats,
+          targetCalories,
+          mealRatios,
+          expectedMealTypes
+        );
         totalDeviation += estimatedTodayCalories - targetCalories;
       } else {
         totalDeviation += stats.totalCalories - targetCalories;
@@ -257,11 +288,17 @@ exports.handler = async (event, context) => {
       const stats = dayStats.get(dayKey) || { totalCalories: 0, mealTypes: new Set(), mealsCount: 0 };
       let effectiveCalories = stats.totalCalories;
       if (dayKey === todayKey && stats.mealTypes?.size) {
-        const ratioSum = sumMealRatios(stats.mealTypes, mealRatios);
-        if (ratioSum > 0) {
-          const expectedLoggedCalories = targetCalories * ratioSum;
-          effectiveCalories = targetCalories + (stats.totalCalories - expectedLoggedCalories);
-        }
+        const expectedMealTypes = getExpectedMealWindowsForToday(
+          stats,
+          currentMealWindow,
+          localHour
+        );
+        effectiveCalories = getEstimatedTodayCalories(
+          stats,
+          targetCalories,
+          mealRatios,
+          expectedMealTypes
+        );
       }
       const dailyDeviation = effectiveCalories - targetCalories;
       const dailyProjected =

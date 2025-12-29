@@ -3,6 +3,7 @@ import { View, StyleSheet, ScrollView, Dimensions, TouchableOpacity } from 'reac
 import { Text, ActivityIndicator, Button } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -44,6 +45,7 @@ type WeeklyRecapSummary = {
   weekEnd?: string;
   range?: string;
   available: boolean;
+  generated?: boolean;
   rating?: number;
 };
 
@@ -222,6 +224,7 @@ export default function TrendsScreen() {
   const { user } = useUser();
   const navigation = useNavigation<NativeStackNavigationProp<TrendsStackParamList, 'TrendsMain'>>();
   const openUpgrade = useUpgradeNavigation();
+  const tabBarHeight = useBottomTabBarHeight();
   const isPro = user?.tier === 'pro';
   const [trends, setTrends] = useState<TrendsData | null>(null);
   const [projection, setProjection] = useState<ProjectionData | null>(null);
@@ -279,15 +282,26 @@ export default function TrendsScreen() {
                 available: false,
               } as WeeklyRecapSummary;
             }
-            endDate.setHours(23, 59, 59, 999);
-            const response = await api.getMeals(startDate.toISOString(), endDate.toISOString());
-            const meals = Array.isArray(response?.meals) ? response.meals : [];
+            const response = await api.getWeeklyRecap(weekStart, { checkOnly: true });
+            if (response?.success === false) {
+              return {
+                label,
+                weekStart,
+                weekEnd: weekEndKey,
+                range: formatDateRange(weekStart, weekEndKey),
+                available: false,
+                generated: false,
+              } as WeeklyRecapSummary;
+            }
+            const cached = response?.cached === true;
+            const available = cached || response?.available === true;
             return {
               label,
               weekStart,
               weekEnd: weekEndKey,
               range: formatDateRange(weekStart, weekEndKey),
-              available: meals.length > 0,
+              available,
+              generated: cached,
             } as WeeklyRecapSummary;
           } catch (err) {
             console.error('Weekly recap fetch error:', err);
@@ -295,6 +309,7 @@ export default function TrendsScreen() {
               label,
               weekStart,
               available: false,
+              generated: false,
             } as WeeklyRecapSummary;
           }
         })
@@ -427,7 +442,7 @@ export default function TrendsScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['bottom']}>
+      <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['top', 'left', 'right']}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
           <Text variant="bodyLarge" style={[styles.loadingText, { color: theme.colors.onSurfaceVariant }]}>
@@ -439,8 +454,8 @@ export default function TrendsScreen() {
   }
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+    <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['top', 'left', 'right']}>
+      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
         <LinearGradient
           colors={cardGradient}
           start={{ x: 0, y: 0 }}
@@ -557,7 +572,7 @@ export default function TrendsScreen() {
                               variant="bodySmall"
                               style={[styles.weeklyRecapAction, { color: appColors.textSoft }]}
                             >
-                              Generate weekly recap!
+                              {recap.generated ? 'View weekly recap' : 'Generate weekly recap!'}
                             </Text>
                           ) : null}
                         </View>
@@ -917,7 +932,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 32,
     gap: 20,
   },
   headerCard: {

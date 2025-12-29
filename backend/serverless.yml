@@ -9,6 +9,9 @@ provider:
   runtime: nodejs20.x
   region: us-east-1
   stage: ${opt:stage, 'staging'}
+  apiGateway:
+    binaryMediaTypes:
+      - 'multipart/form-data'
   environment:
     STAGE: ${self:provider.stage}
     DB_HOST: ${env:DB_HOST}

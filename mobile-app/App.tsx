@@ -6,6 +6,8 @@ import { NavigationContainer } from '@react-navigation/native';
 import { UserProvider } from './src/context/UserContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { FoodyFindsProvider } from './src/context/FoodyFindsContext';
+import { NetworkProvider } from './src/context/NetworkContext';
+import OfflineBanner from './src/components/OfflineBanner';
 import RootNavigator from './src/navigation/RootNavigator';
 
 function AppContent() {
@@ -13,14 +15,17 @@ function AppContent() {
 
   return (
     <PaperProvider theme={theme}>
-      <UserProvider>
-        <FoodyFindsProvider>
-          <NavigationContainer theme={navigationTheme}>
-            <RootNavigator />
-            <StatusBar style={isDark ? 'light' : 'dark'} />
-          </NavigationContainer>
-        </FoodyFindsProvider>
-      </UserProvider>
+      <NetworkProvider>
+        <UserProvider>
+          <FoodyFindsProvider>
+            <NavigationContainer theme={navigationTheme}>
+              <OfflineBanner />
+              <RootNavigator />
+              <StatusBar style={isDark ? 'light' : 'dark'} />
+            </NavigationContainer>
+          </FoodyFindsProvider>
+        </UserProvider>
+      </NetworkProvider>
     </PaperProvider>
   );
 }

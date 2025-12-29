@@ -1,17 +1,20 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, LayoutAnimation, Platform, UIManager, Dimensions } from 'react-native';
-import { Text, Button, ActivityIndicator } from 'react-native-paper';
+import { Text, Button, ActivityIndicator, Snackbar } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as Localization from 'expo-localization';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { api } from '../../services/api';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
 import InteractiveLineGraph from '../../components/InteractiveLineGraph';
 import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
+import { MACRO_META, MacroMeta } from '../../utils/macros';
+import { MainTabParamList } from '../../navigation/MainTabNavigator';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -71,36 +74,6 @@ const MEAL_WINDOW_LABELS: Record<MealWindow, string> = {
   dinner: 'Dinner',
 };
 
-const MACRO_META = {
-  calories: {
-    label: 'Calories',
-    icon: 'fire',
-    color: '#FF6B35',
-    track: 'rgba(255, 107, 53, 0.2)',
-    gradient: ['#FF6B35', '#FF9A54'],
-  },
-  protein: {
-    label: 'Protein',
-    icon: 'egg',
-    color: '#13c8ec',
-    track: 'rgba(19, 200, 236, 0.2)',
-    gradient: ['#13c8ec', '#6FE3FF'],
-  },
-  carbs: {
-    label: 'Carbs',
-    icon: 'bread-slice',
-    color: '#8BC34A',
-    track: 'rgba(139, 195, 74, 0.2)',
-    gradient: ['#8BC34A', '#C5E1A5'],
-  },
-  fat: {
-    label: 'Fat',
-    icon: 'cheese',
-    color: '#FFC107',
-    track: 'rgba(255, 193, 7, 0.2)',
-    gradient: ['#FFC107', '#FFE082'],
-  },
-} as const;
 
 const getMealWindowForHour = (hour: number): MealWindow => {
   if (hour >= 5 && hour < 11) return 'breakfast';
@@ -108,24 +81,70 @@ const getMealWindowForHour = (hour: number): MealWindow => {
   return 'dinner';
 };
 
+const toPounds = (kg?: number | null) => (kg ? Number((kg * 2.205).toFixed(1)) : 0);
+
+type MacroBarProps = {
+  macro: MacroMeta;
+  current: number;
+  target: number;
+  cardText: string;
+  cardTextMuted: string;
+};
+
+const MacroBar = React.memo(function MacroBar({
+  macro,
+  current,
+  target,
+  cardText,
+  cardTextMuted,
+}: MacroBarProps) {
+  const progress = target > 0 ? Math.min(current / target, 1) : 0;
+  return (
+    <View style={styles.macroRow}>
+      <View style={styles.macroLabelRow}>
+        <View style={styles.macroLabelGroup}>
+          <View style={[styles.macroIconWrap, { backgroundColor: `${macro.color}22` }]}>
+            <MaterialCommunityIcons name={macro.icon} size={14} color={macro.color} />
+          </View>
+          <Text variant="bodyMedium" style={[styles.macroLabel, { color: cardText }]}>
+            {macro.label}
+          </Text>
+        </View>
+        <Text variant="bodySmall" style={[styles.macroValue, { color: cardTextMuted }]}>
+          {current}/{target}
+        </Text>
+      </View>
+      <View style={[styles.macroTrack, { backgroundColor: macro.track }]}>
+        <LinearGradient
+          colors={macro.gradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={[styles.macroBar, { width: `${progress * 100}%` }]}
+        />
+      </View>
+    </View>
+  );
+});
+
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
 export default function HomeScreen() {
-  const { user, refreshUsage } = useUser();
+  const { user } = useUser();
   const { theme, isDark, appColors } = useTheme();
   const isFree = user?.tier === 'free';
   const isPro = user?.tier === 'pro';
   const navigation = useNavigation();
+  const route = useRoute<RouteProp<MainTabParamList, 'Home'>>();
   const openUpgrade = useUpgradeNavigation();
   const tabBarHeight = useBottomTabBarHeight();
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [showMealTargets, setShowMealTargets] = useState(false);
+  const [toastVisible, setToastVisible] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const hasFetchedRef = useRef(false);
-  const lastDashboardFetchRef = useRef(0);
-  const dashboardTtlMs = 45 * 1000;
   const cardGradient = appColors.cardGradientStrong;
   const upgradeGradient = appColors.cardGradient;
   const cardText = appColors.cardText;
@@ -139,17 +158,15 @@ export default function HomeScreen() {
   const upgradeTitleColor = appColors.cardText;
   const upgradeSubtitleColor = appColors.cardTextMuted;
   const tipBadgeColor = isDark ? '#13c8ec' : appColors.cardText;
+  const locale = Localization.getLocales?.()?.[0]?.languageTag || Localization.locale || 'en-US';
+  const shortDateFormatter = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
+  const weekdayFormatter = new Intl.DateTimeFormat(locale, { weekday: 'short' });
 
   const fetchDashboard = useCallback(async () => {
     const showLoading = !hasFetchedRef.current;
     if (showLoading) setLoading(true);
 
     try {
-      const now = Date.now();
-      if (!showLoading && dashboardData && now - lastDashboardFetchRef.current < dashboardTtlMs) {
-        return;
-      }
-
       const response = await api.getDashboard();
       if (response.success && response.dashboard) {
         const d = response.dashboard;
@@ -159,9 +176,7 @@ export default function HomeScreen() {
           avg_daily_protein: d.today?.protein_g || 0,
           avg_daily_fat: d.today?.fat_g || 0,
           days_tracked: d.weekly?.days_logged || 0,
-          current_weight: d.projection?.current_weight_kg
-            ? Math.round(d.projection.current_weight_kg * 2.205)
-            : 0,
+          current_weight: toPounds(d.projection?.current_weight_kg),
           target_calories: d.targets?.daily?.calories || d.today?.target_calories || 2000,
           target_protein: d.targets?.daily?.protein_g || d.today?.target_protein_g || 150,
           target_fat: d.targets?.daily?.fat_g || d.today?.target_fat_g || 70,
@@ -170,9 +185,7 @@ export default function HomeScreen() {
           trends: d.trends || null,
           weekly_recap: d.weekly_recap || null,
         });
-        lastDashboardFetchRef.current = now;
       }
-      await refreshUsage();
     } catch (err) {
       console.error('Dashboard fetch error:', err);
     } finally {
@@ -181,13 +194,22 @@ export default function HomeScreen() {
         hasFetchedRef.current = true;
       }
     }
-  }, [dashboardData, refreshUsage]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
       fetchDashboard();
     }, [fetchDashboard])
   );
+
+  useEffect(() => {
+    const toast = route.params?.toast;
+    if (toast) {
+      setToastMessage(toast);
+      setToastVisible(true);
+      navigation.setParams({ toast: undefined } as never);
+    }
+  }, [navigation, route.params?.toast]);
 
   const isLosingWeight = user?.profile?.goal === 'lose_weight';
   const getWeekDateRange = () => {
@@ -197,9 +219,7 @@ export default function HomeScreen() {
     start.setDate(now.getDate() - dayOfWeek);
     const end = new Date(start);
     end.setDate(start.getDate() + 6);
-    const formatDate = (d: Date) =>
-      d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    return `${formatDate(start)}-${formatDate(end).split(' ')[1]}`;
+    return `${shortDateFormatter.format(start)}-${shortDateFormatter.format(end)}`;
   };
 
   const formatDateRange = (startKey?: string, endKey?: string) => {
@@ -207,9 +227,7 @@ export default function HomeScreen() {
     const startDate = new Date(`${startKey}T00:00:00`);
     const endDate = new Date(`${endKey}T00:00:00`);
     if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return '';
-    const formatDate = (d: Date) =>
-      d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    return `${formatDate(startDate)}-${formatDate(endDate).split(' ')[1]}`;
+    return `${shortDateFormatter.format(startDate)}-${shortDateFormatter.format(endDate)}`;
   };
 
   const data = dashboardData || {
@@ -218,7 +236,7 @@ export default function HomeScreen() {
     avg_daily_protein: 0,
     avg_daily_fat: 0,
     days_tracked: 0,
-    current_weight: user?.profile?.weight_kg ? Math.round(user.profile.weight_kg * 2.205) : 0,
+    current_weight: toPounds(user?.profile?.weight_kg),
     target_calories: 2000,
     target_protein: 150,
     target_fat: 70,
@@ -257,22 +275,19 @@ export default function HomeScreen() {
   const trendRange = formatDateRange(data.trends?.week_start, data.trends?.week_end);
   const weeklyRecap = data.weekly_recap;
   const weeklyRecapRange = formatDateRange(weeklyRecap?.week_start, weeklyRecap?.week_end);
-  const dayLabels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   const targetWeeklyChange = data.trends?.target_weekly_change_lbs ?? 0;
   const todayProjection =
     data.trends?.days?.[data.trends?.today_index ?? 0]?.projected_change_lbs ?? null;
 
-  const graphData = useMemo(() => {
-    return trendDays.map((day, index) => {
-      const dateObj = new Date(`${day.date}T00:00:00`);
-      const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
-      return {
-        date: day.date,
-        label: dayLabels[index] || dayName.charAt(0),
-        value: day.projected_change_lbs,
-      };
-    });
-  }, [trendDays]);
+  const graphData = trendDays.map((day) => {
+    const dateObj = new Date(`${day.date}T00:00:00`);
+    const dayName = weekdayFormatter.format(dateObj);
+    return {
+      date: day.date,
+      label: dayName,
+      value: day.projected_change_lbs,
+    };
+  });
 
   if (loading) {
     return (
@@ -290,40 +305,7 @@ export default function HomeScreen() {
     );
   }
 
-  const renderMacroBar = (
-    macro: { label: string; icon: string; color: string; track: string; gradient: string[] },
-    current: number,
-    target: number
-  ) => {
-    const progress = target > 0 ? Math.min(current / target, 1) : 0;
-    return (
-      <View style={styles.macroRow}>
-        <View style={styles.macroLabelRow}>
-          <View style={styles.macroLabelGroup}>
-            <View style={[styles.macroIconWrap, { backgroundColor: `${macro.color}22` }]}>
-              <MaterialCommunityIcons name={macro.icon} size={14} color={macro.color} />
-            </View>
-            <Text variant="bodyMedium" style={[styles.macroLabel, { color: cardText }]}>
-              {macro.label}
-            </Text>
-          </View>
-          <Text variant="bodySmall" style={[styles.macroValue, { color: cardTextMuted }]}>
-            {current}/{target}
-          </Text>
-        </View>
-        <View style={[styles.macroTrack, { backgroundColor: macro.track }]}>
-          <LinearGradient
-            colors={macro.gradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={[styles.macroBar, { width: `${progress * 100}%` }]}
-          />
-        </View>
-      </View>
-    );
-  };
-
-  const renderUpNextItem = (macro: { label: string; icon: string; color: string }, value: string) => (
+  const renderUpNextItem = (macro: MacroMeta, value: string) => (
     <View style={[styles.upNextItem, { backgroundColor: cardItemBackground }]}>
       <View style={styles.upNextLabelRow}>
         <View style={[styles.upNextIconWrap, { backgroundColor: `${macro.color}22` }]}>
@@ -435,9 +417,27 @@ export default function HomeScreen() {
           end={{ x: 1, y: 1 }}
           style={styles.macroCard}
         >
-          {renderMacroBar(MACRO_META.calories, data.avg_daily_calories, data.target_calories)}
-          {renderMacroBar(MACRO_META.protein, data.avg_daily_protein, data.target_protein)}
-          {renderMacroBar(MACRO_META.fat, data.avg_daily_fat, data.target_fat)}
+          <MacroBar
+            macro={MACRO_META.calories}
+            current={data.avg_daily_calories}
+            target={data.target_calories}
+            cardText={cardText}
+            cardTextMuted={cardTextMuted}
+          />
+          <MacroBar
+            macro={MACRO_META.protein}
+            current={data.avg_daily_protein}
+            target={data.target_protein}
+            cardText={cardText}
+            cardTextMuted={cardTextMuted}
+          />
+          <MacroBar
+            macro={MACRO_META.fat}
+            current={data.avg_daily_fat}
+            target={data.target_fat}
+            cardText={cardText}
+            cardTextMuted={cardTextMuted}
+          />
         </LinearGradient>
 
         {/* Secondary Cards */}
@@ -684,6 +684,14 @@ export default function HomeScreen() {
           </LinearGradient>
         </TouchableOpacity>
       </ScrollView>
+      <Snackbar
+        visible={toastVisible}
+        onDismiss={() => setToastVisible(false)}
+        duration={3000}
+        style={styles.toast}
+      >
+        {toastMessage || ''}
+      </Snackbar>
     </SafeAreaView>
   );
 }
@@ -699,6 +707,10 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     marginTop: 16,
+  },
+  toast: {
+    marginHorizontal: 16,
+    marginBottom: 12,
   },
   scrollContent: {
     padding: 20,

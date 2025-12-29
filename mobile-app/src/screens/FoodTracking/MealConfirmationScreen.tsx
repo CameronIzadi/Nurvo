@@ -69,25 +69,30 @@ export default function MealConfirmationScreen({
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const totalCalories = Math.round(analysisResult.calories);
+  const mainCalories = Math.round(totalCalories * 0.6);
+  const sideCalories = Math.round(totalCalories * 0.3);
+  const otherCalories = Math.max(0, totalCalories - mainCalories - sideCalories);
+
   // Generate mock ingredients if not provided
   const ingredients: Ingredient[] = analysisResult.ingredients || [
     {
       name: 'Main Item',
-      calories: Math.round(analysisResult.calories * 0.6),
+      calories: mainCalories,
       amount: '1 serving',
       icon: 'food',
       iconColor: '#f97316',
     },
     {
       name: 'Side',
-      calories: Math.round(analysisResult.calories * 0.3),
+      calories: sideCalories,
       amount: '1/2 cup',
       icon: 'food-variant',
       iconColor: '#22c55e',
     },
     {
       name: 'Other',
-      calories: Math.round(analysisResult.calories * 0.1),
+      calories: otherCalories,
       amount: '1 tbsp',
       icon: 'food-drumstick',
       iconColor: '#eab308',
