@@ -5,7 +5,12 @@ const toNumber = (value) => {
   return Number.isFinite(numberValue) ? numberValue : 0;
 };
 
-const { computeMacroTargets, MEAL_WINDOWS, getMealWindowForHour } = require('../../shared/nutrition/targets');
+const {
+  computeMacroTargets,
+  MEAL_WINDOWS,
+  getMealRatios,
+  getMealWindowForHour,
+} = require('../../shared/nutrition/targets');
 
 const normalizeMealType = (mealType, loggedAt, offsetMinutes) => {
   if (mealType && MEAL_WINDOWS.includes(mealType)) {
@@ -59,7 +64,8 @@ exports.handler = async (event) => {
       }
     }
 
-    const computedTargets = mealTargets || computeMacroTargets(user)?.meal_targets || null;
+    const computedMacroTargets = computeMacroTargets(user);
+    const computedTargets = mealTargets || computedMacroTargets?.meal_targets || null;
 
     const timezoneOffsetMinutes = toNumber(event.timezone_offset_minutes);
     const offsetMs = Number.isFinite(timezoneOffsetMinutes) ? timezoneOffsetMinutes * 60 * 1000 : 0;
@@ -112,19 +118,71 @@ exports.handler = async (event) => {
       };
     }, { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 });
 
-    const windowTargets = computedTargets?.windows?.[mealWindow] || {
-      calories: 0,
-      protein_g: 0,
-      carbs_g: 0,
-      fat_g: 0,
+    const dailyTargets = {
+      calories: toNumber(user.daily_calories) || computedMacroTargets?.daily_calories || 0,
+      protein_g: toNumber(user.daily_protein_g) || computedMacroTargets?.daily_protein_g || 0,
+      carbs_g: toNumber(user.daily_carbs_g) || computedMacroTargets?.daily_carbs_g || 0,
+      fat_g: toNumber(user.daily_fat_g) || computedMacroTargets?.daily_fat_g || 0,
     };
 
-    const remainingMacros = {
-      calories: Math.max(0, toNumber(windowTargets.calories) - mealTotals.calories),
-      protein_g: Math.max(0, toNumber(windowTargets.protein_g) - mealTotals.protein_g),
-      carbs_g: Math.max(0, toNumber(windowTargets.carbs_g) - mealTotals.carbs_g),
-      fat_g: Math.max(0, toNumber(windowTargets.fat_g) - mealTotals.fat_g),
+    const dailyRemaining = {
+      calories: Math.max(0, dailyTargets.calories - totals.calories),
+      protein_g: Math.max(0, dailyTargets.protein_g - totals.protein_g),
+      carbs_g: Math.max(0, dailyTargets.carbs_g - totals.carbs_g),
+      fat_g: Math.max(0, dailyTargets.fat_g - totals.fat_g),
     };
+
+    const mealRatios = getMealRatios(user.goal);
+    const ratio = mealRatios?.[mealWindow] || 0.35;
+    const fallbackMealTargets = {
+      calories: dailyTargets.calories * ratio,
+      protein_g: dailyTargets.protein_g * ratio,
+      carbs_g: dailyTargets.carbs_g * ratio,
+      fat_g: dailyTargets.fat_g * ratio,
+    };
+    const rawMealTargets = computedTargets?.windows?.[mealWindow] || {};
+    const mealCapTargets = {
+      calories: toNumber(rawMealTargets.calories) || fallbackMealTargets.calories,
+      protein_g: toNumber(rawMealTargets.protein_g) || fallbackMealTargets.protein_g,
+      carbs_g: toNumber(rawMealTargets.carbs_g) || fallbackMealTargets.carbs_g,
+      fat_g: toNumber(rawMealTargets.fat_g) || fallbackMealTargets.fat_g,
+    };
+    const bufferedMealCaps = {
+      calories: mealCapTargets.calories * 1.2,
+      protein_g: mealCapTargets.protein_g * 1.2,
+      carbs_g: mealCapTargets.carbs_g * 1.2,
+      fat_g: mealCapTargets.fat_g * 1.2,
+    };
+    const hardLimitTargets = {
+      calories: Math.max(0, Math.min(dailyRemaining.calories, bufferedMealCaps.calories)),
+      protein_g: Math.max(0, Math.min(dailyRemaining.protein_g, bufferedMealCaps.protein_g)),
+      carbs_g: Math.max(0, Math.min(dailyRemaining.carbs_g, bufferedMealCaps.carbs_g)),
+      fat_g: Math.max(0, Math.min(dailyRemaining.fat_g, bufferedMealCaps.fat_g)),
+    };
+    const idealMealTargets = {
+      calories: Math.max(0, Math.min(dailyRemaining.calories, mealCapTargets.calories)),
+      protein_g: Math.max(0, Math.min(dailyRemaining.protein_g, mealCapTargets.protein_g)),
+      carbs_g: Math.max(0, Math.min(dailyRemaining.carbs_g, mealCapTargets.carbs_g)),
+      fat_g: Math.max(0, Math.min(dailyRemaining.fat_g, mealCapTargets.fat_g)),
+    };
+
+    const constraints = {
+      daily_remaining_calories: Math.round(hardLimitTargets.calories),
+      daily_remaining_protein_g: Math.round(hardLimitTargets.protein_g),
+      daily_remaining_carbs_g: Math.round(hardLimitTargets.carbs_g),
+      daily_remaining_fat_g: Math.round(hardLimitTargets.fat_g),
+      ideal_meal_calories: Math.round(idealMealTargets.calories),
+      ideal_meal_protein_g: Math.round(idealMealTargets.protein_g),
+      min_protein_grams: Math.round(idealMealTargets.protein_g),
+    };
+
+    const restrictions = [
+      ...(user.allergies || []),
+      ...(user.medical_conditions || []),
+      ...(user.dietary_preference && user.dietary_preference !== 'none'
+        ? [user.dietary_preference]
+        : []),
+    ];
 
     return {
       success: true,
@@ -157,8 +215,24 @@ exports.handler = async (event) => {
       totals,
       mealWindow,
       mealTotals,
-      mealTargets: windowTargets,
-      remainingMacros,
+      mealTargets: {
+        calories: Math.round(mealCapTargets.calories),
+        protein_g: Math.round(mealCapTargets.protein_g),
+        carbs_g: Math.round(mealCapTargets.carbs_g),
+        fat_g: Math.round(mealCapTargets.fat_g),
+      },
+      remainingMacros: dailyRemaining,
+      mealBudget: {
+        calories: Math.round(idealMealTargets.calories),
+        protein_g: Math.round(idealMealTargets.protein_g),
+        carbs_g: Math.round(idealMealTargets.carbs_g),
+        fat_g: Math.round(idealMealTargets.fat_g),
+      },
+      constraints,
+      user_preferences: {
+        restrictions,
+        goal: user.goal || 'maintain',
+      },
     };
   } catch (error) {
     console.error('getFoodyFindsContext error:', error);

@@ -95,7 +95,11 @@ export default function FoodTrackingScreen() {
   const analyzeImage = async (uri: string) => {
     setIsAnalyzing(true);
     try {
-      const extension = uri.split('.').pop()?.toLowerCase() || 'jpg';
+      // Extract extension robustly, handling query params and HEIC
+      const uriWithoutQuery = uri.split('?')[0];
+      const lastDotIndex = uriWithoutQuery.lastIndexOf('.');
+      const rawExtension = lastDotIndex > 0 ? uriWithoutQuery.slice(lastDotIndex + 1).toLowerCase() : 'jpg';
+      const extension = rawExtension === 'png' ? 'png' : 'jpg';
       const contentType = extension === 'png' ? 'image/png' : 'image/jpeg';
       const formData = new FormData();
       formData.append('image', {
@@ -150,9 +154,10 @@ export default function FoodTrackingScreen() {
       setAnalysisResult(null);
     } catch (error: any) {
       console.error('Save meal error:', error);
+      const serverMessage = error?.response?.data?.message || error?.response?.data?.error;
       Alert.alert(
         'Error',
-        error.response?.data?.message || 'Failed to save meal. Please try again.'
+        serverMessage || 'Failed to save meal. Please try again.'
       );
     }
   };

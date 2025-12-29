@@ -57,10 +57,19 @@ exports.handler = async (event) => {
     }
 
     const width = Math.min(Math.max(maxWidth, 100), MAX_WIDTH_LIMIT);
-    const url = new URL(PLACES_PHOTO_BASE);
-    url.searchParams.set('maxwidth', String(width));
-    url.searchParams.set('photo_reference', photoReference);
-    url.searchParams.set('key', apiKey);
+    const isV1Photo = photoReference.startsWith('places/');
+    const url = isV1Photo
+      ? new URL(`https://places.googleapis.com/v1/${photoReference}/media`)
+      : new URL(PLACES_PHOTO_BASE);
+
+    if (isV1Photo) {
+      url.searchParams.set('maxWidthPx', String(width));
+      url.searchParams.set('key', apiKey);
+    } else {
+      url.searchParams.set('maxwidth', String(width));
+      url.searchParams.set('photo_reference', photoReference);
+      url.searchParams.set('key', apiKey);
+    }
 
     const response = await fetch(url.toString());
     if (!response.ok) {

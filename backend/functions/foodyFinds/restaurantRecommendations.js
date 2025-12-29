@@ -1,139 +1,82 @@
 const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
-const { recommendRestaurantMenu } = require('../../shared/ai/geminiClient');
+const crypto = require('crypto');
+const { retrieveMenuText, analyzeMenuText } = require('../../shared/ai/vertexClient');
 const { verifyToken, unauthorizedResponse } = require('../../shared/auth/verifyToken');
-const { getTopRestaurant, getCachedMenu, setCachedMenu } = require('../../shared/middleware/foodyFindsCache');
+const { getMenuText, setMenuText, getRecResult, setRecResult } = require('../../shared/middleware/foodyFindsCache');
 
 const lambda = new LambdaClient({ region: process.env.AWS_REGION || 'us-east-1' });
 const STAGE = process.env.STAGE || 'staging';
-const RECOMMENDATION_TIMEOUT_MS = 12000;
 
 const toNumber = (value) => {
   const numberValue = Number(value);
   return Number.isFinite(numberValue) ? numberValue : 0;
 };
 
-const withTimeout = (promise, ms) =>
-  new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Recommendation timeout')), ms);
-    promise
-      .then((value) => {
-        clearTimeout(timer);
-        resolve(value);
-      })
-      .catch((error) => {
-        clearTimeout(timer);
-        reject(error);
-      });
-  });
-
-const fallbackMenuByMeal = {
-  breakfast: [
-    {
-      name: 'Veggie omelet + toast',
-      description: 'Eggs with veggies and whole-grain toast',
-      tags: ['Breakfast pick', 'Protein'],
-    },
-    {
-      name: 'Greek yogurt parfait',
-      description: 'Yogurt with berries and granola',
-      tags: ['Breakfast pick', 'Balanced'],
-    },
-    {
-      name: 'Avocado toast + egg',
-      description: 'Avocado toast with a poached egg',
-      tags: ['Breakfast pick', 'Healthy fats'],
-    },
-  ],
-  lunch: [
-    {
-      name: 'Grilled chicken salad',
-      description: 'Greens with grilled chicken and vinaigrette',
-      tags: ['Lunch pick', 'Lean'],
-    },
-    {
-      name: 'Turkey veggie wrap',
-      description: 'Whole-grain wrap with turkey and veggies',
-      tags: ['Lunch pick', 'Balanced'],
-    },
-    {
-      name: 'Protein grain bowl',
-      description: 'Lean protein, grains, and veggies',
-      tags: ['Lunch pick', 'Balanced'],
-    },
-  ],
-  dinner: [
-    {
-      name: 'Salmon with veggies',
-      description: 'Baked salmon with roasted vegetables',
-      tags: ['Dinner pick', 'Omega-3'],
-    },
-    {
-      name: 'Lean steak plate',
-      description: 'Lean steak with greens and potatoes',
-      tags: ['Dinner pick', 'Protein'],
-    },
-    {
-      name: 'Chicken grain bowl',
-      description: 'Grilled chicken, grains, and veggies',
-      tags: ['Dinner pick', 'Balanced'],
-    },
-  ],
-};
-
-const defaultMacroTargets = {
-  breakfast: { calories: 400, protein_g: 25, carbs_g: 40, fat_g: 14 },
-  lunch: { calories: 550, protein_g: 35, carbs_g: 50, fat_g: 18 },
-  dinner: { calories: 600, protein_g: 40, carbs_g: 55, fat_g: 20 },
-};
-
-const getFallbackMenuItems = (mealWindow, remainingMacros, restaurantId) => {
-  const windowKey = mealWindow && fallbackMenuByMeal[mealWindow] ? mealWindow : 'lunch';
-  const defaults = defaultMacroTargets[windowKey];
-  const base = {
-    calories: toNumber(remainingMacros?.calories) || defaults.calories,
-    protein_g: toNumber(remainingMacros?.protein_g) || defaults.protein_g,
-    carbs_g: toNumber(remainingMacros?.carbs_g) || defaults.carbs_g,
-    fat_g: toNumber(remainingMacros?.fat_g) || defaults.fat_g,
+const buildConstraintsHash = (constraints, restrictions, mealWindow) => {
+  const payload = {
+    constraints: constraints || {},
+    restrictions: restrictions || [],
+    meal_window: mealWindow || null,
   };
-  const multipliers = [0.45, 0.35, 0.3];
+  return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 16);
+};
 
-  return fallbackMenuByMeal[windowKey].map((item, index) => {
-    const multiplier = multipliers[index] || 0.3;
-    return {
-      id: `${restaurantId}-fallback-${index + 1}`,
-      name: item.name,
-      description: item.description,
-      calories: Math.max(0, Math.round(base.calories * multiplier)),
-      protein_g: Math.max(0, Math.round(base.protein_g * multiplier)),
-      carbs_g: Math.max(0, Math.round(base.carbs_g * multiplier)),
-      fat_g: Math.max(0, Math.round(base.fat_g * multiplier)),
-      match_score: 72,
-      tags: item.tags,
-    };
-  });
+const buildFallbackRecommendation = (placeId) => ({
+  place_id: placeId,
+  match_score: 0,
+  recommended_item: 'View Menu',
+  modification_instruction: null,
+  estimated_macros: {
+    calories: 0,
+    protein: 0,
+    fat: 0,
+    carbs: 0,
+  },
+  reliability_label: 'LOW',
+});
+
+const normalizeRecResult = (recResult, placeId) => {
+  if (!recResult) return buildFallbackRecommendation(placeId);
+  const estimated = recResult.estimated_macros || {};
+  return {
+    place_id: recResult.place_id || placeId,
+    match_score: toNumber(recResult.match_score),
+    recommended_item: recResult.recommended_item || 'View Menu',
+    modification_instruction: recResult.modification_instruction || null,
+    estimated_macros: {
+      calories: toNumber(estimated.calories),
+      protein: toNumber(estimated.protein ?? estimated.protein_g),
+      fat: toNumber(estimated.fat ?? estimated.fat_g),
+      carbs: toNumber(estimated.carbs ?? estimated.carbs_g),
+    },
+    reliability_label: recResult.reliability_label || 'LOW',
+  };
 };
 
 /**
- * Orchestrator: Get menu recommendations for a restaurant using Gemini Flash
+ * Orchestrator: Get recommendation for a restaurant using cached recs or grounding
  * POST /foody-finds/restaurant-recommendations
  */
-exports.handler = async (event, context) => {
+exports.handler = async (event) => {
   const headers = {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': '*',
   };
 
   try {
-    if (context) {
-      context.callbackWaitsForEmptyEventLoop = false;
-    }
     const { userId, error: authError } = verifyToken(event);
     if (authError || !userId) {
       return unauthorizedResponse(authError);
     }
 
     const body = JSON.parse(event.body || '{}');
-    const { restaurant_id, restaurant_name, timezone_offset_minutes, meal_window } = body;
+    const {
+      restaurant_id,
+      restaurant_name,
+      formatted_address,
+      timezone_offset_minutes,
+      meal_window,
+    } = body;
 
     if (!restaurant_id || !restaurant_name) {
       return {
@@ -171,80 +114,63 @@ exports.handler = async (event, context) => {
       };
     }
 
-    const topPlaceId = await getTopRestaurant(userId);
-    if (!topPlaceId) {
-      return {
-        statusCode: 400,
-        headers,
-        body: JSON.stringify({ error: 'Foody Finds top match not found. Run a search first.' }),
-      };
-    }
+    const constraints = contextResponse.constraints || {};
+    const restrictions = contextResponse.user_preferences?.restrictions || [];
+    const effectiveMealWindow = meal_window || contextResponse.mealWindow || null;
+    const constraintsHash = buildConstraintsHash(constraints, restrictions, effectiveMealWindow);
 
-    if (topPlaceId !== restaurant_id) {
-      return {
-        statusCode: 403,
-        headers,
-        body: JSON.stringify({ error: 'Recommendations are only available for your top match.' }),
-      };
-    }
-
-    // Check menu cache first
-    const cachedMenu = await getCachedMenu(userId, restaurant_id);
-    if (cachedMenu && cachedMenu.length > 0) {
+    const cachedRec = await getRecResult(restaurant_id, constraintsHash);
+    if (cachedRec) {
       return {
         statusCode: 200,
         headers,
         body: JSON.stringify({
           success: true,
-          menu_items: cachedMenu,
+          rec_result: cachedRec,
           source: 'cache',
         }),
       };
     }
 
-    const effectiveMealWindow = meal_window || contextResponse.mealWindow;
-    const fallbackMenuItems = getFallbackMenuItems(
-      effectiveMealWindow,
-      contextResponse.remainingMacros,
-      restaurant_id
-    );
+    let menuText = await getMenuText(restaurant_id, effectiveMealWindow);
+    if (!menuText) {
+      try {
+        menuText = await retrieveMenuText({
+          restaurantName: restaurant_name,
+          formattedAddress: formatted_address,
+          mealType: effectiveMealWindow,
+        });
+        if (menuText) {
+          await setMenuText(restaurant_id, effectiveMealWindow, menuText);
+        }
+      } catch (error) {
+        console.warn('Menu retrieval failed:', error.message);
+      }
+    }
 
-    let menuItems = [];
+    let recResult;
     try {
-      menuItems = await withTimeout(
-        recommendRestaurantMenu(restaurant_name, contextResponse, tier),
-        RECOMMENDATION_TIMEOUT_MS
-      );
+      const recList = await analyzeMenuText({
+        menuText,
+        constraints,
+        restrictions,
+        placeId: restaurant_id,
+        restaurantName: restaurant_name,
+      });
+      recResult = normalizeRecResult(Array.isArray(recList) ? recList[0] : recList, restaurant_id);
     } catch (error) {
-      console.warn('Menu recommendation failed:', error.message);
-      menuItems = fallbackMenuItems;
+      console.warn('Recommendation generation failed:', error.message);
+      recResult = buildFallbackRecommendation(restaurant_id);
     }
 
-    if (!menuItems || menuItems.length === 0) {
-      menuItems = fallbackMenuItems;
-    }
-
-    const normalizedItems = (menuItems || []).map((item, index) => ({
-      id: item.id ? String(item.id) : `${restaurant_id}-${index + 1}`,
-      name: item.name || 'Recommended Item',
-      description: item.description || 'Suggested option tailored to your goals.',
-      calories: toNumber(item.calories),
-      protein_g: toNumber(item.protein_g),
-      carbs_g: toNumber(item.carbs_g),
-      fat_g: toNumber(item.fat_g),
-      match_score: Math.max(0, Math.min(100, toNumber(item.match_score) || 0)),
-      tags: Array.isArray(item.tags) ? item.tags.slice(0, 4) : [],
-    })).slice(0, 3);
-
-    // Cache the menu recommendations
-    await setCachedMenu(userId, restaurant_id, normalizedItems);
+    await setRecResult(restaurant_id, constraintsHash, recResult);
 
     return {
       statusCode: 200,
       headers,
       body: JSON.stringify({
         success: true,
-        menu_items: normalizedItems,
+        rec_result: recResult,
       }),
     };
   } catch (error) {

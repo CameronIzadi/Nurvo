@@ -200,8 +200,27 @@ class ApiService {
   }
 
   async uploadMealImage(imageUri: string) {
-    const extension = imageUri.split('.').pop()?.toLowerCase() || 'jpg';
-    const contentType = extension === 'png' ? 'image/png' : 'image/jpeg';
+    // Extract extension from URI, handling query params and edge cases
+    const uriWithoutQuery = imageUri.split('?')[0];
+    const lastDotIndex = uriWithoutQuery.lastIndexOf('.');
+    let rawExtension = lastDotIndex > 0 ? uriWithoutQuery.slice(lastDotIndex + 1).toLowerCase() : '';
+
+    // Normalize extension - HEIC/HEIF should be treated as JPEG (iOS converts on upload)
+    // Only allow jpg, jpeg, png - default to jpg for anything else
+    let extension: string;
+    let contentType: string;
+    if (rawExtension === 'png') {
+      extension = 'png';
+      contentType = 'image/png';
+    } else if (rawExtension === 'jpg' || rawExtension === 'jpeg') {
+      extension = 'jpg';
+      contentType = 'image/jpeg';
+    } else {
+      // HEIC, HEIF, or unknown - default to jpg (expo handles conversion)
+      extension = 'jpg';
+      contentType = 'image/jpeg';
+    }
+
     const uploadResponse = await this.getFoodUploadUrl(contentType, extension);
 
     if (!uploadResponse?.success || !uploadResponse.upload_url || !uploadResponse.file_url) {
@@ -419,7 +438,7 @@ class ApiService {
   async getRestaurantRecommendations(
     restaurantId: string,
     restaurantName: string,
-    options?: { mealWindow?: string }
+    options?: { mealWindow?: string; formattedAddress?: string }
   ) {
     const timezoneOffsetMinutes = new Date().getTimezoneOffset();
     // Calls backend which uses Gemini Flash to:
@@ -430,6 +449,7 @@ class ApiService {
       restaurant_id: restaurantId,
       restaurant_name: restaurantName,
       meal_window: options?.mealWindow,
+      formatted_address: options?.formattedAddress,
       timezone_offset_minutes: timezoneOffsetMinutes,
     });
     return response.data;

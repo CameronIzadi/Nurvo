@@ -30,7 +30,7 @@ export async function searchNearbyRestaurants(
     });
 
     const restaurants: Restaurant[] = response?.restaurants || [];
-    const remainingMacros: MacroSnapshot = response?.remaining_macros || response?.remainingMacros || {
+    const remainingMacros: MacroSnapshot = response?.meal_budget_macros || response?.budget_macros || response?.remaining_macros || response?.remainingMacros || {
       calories: 0,
       protein_g: 0,
       carbs_g: 0,
@@ -55,4 +55,3 @@ export async function searchNearbyRestaurants(
     };
   }
 }
-

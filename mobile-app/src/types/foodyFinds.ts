@@ -7,16 +7,19 @@ export type MacroSnapshot = {
 
 export type ServiceStyle = 'quick_bite' | 'sit_down';
 
-export type MenuItem = {
-  id: string;
-  name: string;
-  description: string;
-  calories: number;
-  protein_g: number;
-  carbs_g: number;
-  fat_g: number;
+export type RecommendationResult = {
   match_score: number;
-  tags: string[];
+  recommended_item: string;
+  modification_instruction?: string | null;
+  estimated_macros?: EstimatedMacros;
+  reliability_label?: 'HIGH' | 'MEDIUM' | 'LOW';
+};
+
+export type EstimatedMacros = {
+  calories: number;
+  protein: number;
+  fat?: number;
+  carbs?: number;
 };
 
 export type Restaurant = {
@@ -32,9 +35,12 @@ export type Restaurant = {
   photo_url?: string | null;
   photo_reference?: string | null;
   match_score: number; // 0-100 percentage
-  estimated_macros?: MacroSnapshot;
+  estimated_macros?: EstimatedMacros;
   tags?: string[];
   summary?: string;
+  recommended_item?: string;
+  modification_instruction?: string | null;
+  reliability_label?: 'HIGH' | 'MEDIUM' | 'LOW';
 };
 
 export type PlaceResult = {

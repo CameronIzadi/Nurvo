@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   StyleSheet,
@@ -63,13 +63,40 @@ export default function MealConfirmationScreen({
   const insets = useSafeAreaInsets();
   const { theme, isDark, appColors } = useTheme();
   const { user } = useUser();
-  const [mealName, setMealName] = useState(analysisResult.food_name);
+  const [mealName, setMealName] = useState(analysisResult.food_name?.trim() || 'Meal');
   const [mealType, setMealType] = useState<MealType>(
     getMealWindowForHour(new Date().getHours())
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const totalCalories = Math.round(analysisResult.calories);
+  const normalizedMacros = useMemo(() => {
+    const toFiniteNumber = (value: unknown) => {
+      if (value === null || value === undefined) return null;
+      const cleaned = typeof value === 'string' ? value.replace(/[^\d.-]/g, '') : value;
+      const numeric = Number(cleaned);
+      return Number.isFinite(numeric) ? numeric : null;
+    };
+
+    const protein = toFiniteNumber(analysisResult.protein_g);
+    const carbs = toFiniteNumber(analysisResult.carbs_g);
+    const fat = toFiniteNumber(analysisResult.fat_g);
+    let calories = toFiniteNumber(analysisResult.calories);
+
+    if (!Number.isFinite(calories) && [protein, carbs, fat].every((val) => Number.isFinite(val))) {
+      calories = (protein as number) * 4 + (carbs as number) * 4 + (fat as number) * 9;
+    }
+
+    return {
+      calories,
+      protein,
+      carbs,
+      fat,
+    };
+  }, [analysisResult]);
+
+  const totalCalories = Number.isFinite(normalizedMacros.calories)
+    ? Math.round(normalizedMacros.calories as number)
+    : 0;
   const mainCalories = Math.round(totalCalories * 0.6);
   const sideCalories = Math.round(totalCalories * 0.3);
   const otherCalories = Math.max(0, totalCalories - mainCalories - sideCalories);
@@ -101,15 +128,25 @@ export default function MealConfirmationScreen({
   ];
 
   const handleConfirm = async () => {
+    const trimmedName = mealName.trim();
+    const caloriesValue = normalizedMacros.calories;
+    if (!trimmedName) {
+      Alert.alert('Missing meal name', 'Please enter a meal name before saving.');
+      return;
+    }
+    if (!Number.isFinite(caloriesValue)) {
+      Alert.alert('Missing calories', 'Please re-run the analysis before saving.');
+      return;
+    }
     setIsSubmitting(true);
     try {
       await onConfirm({
-        food_name: mealName,
+        food_name: trimmedName,
         meal_type: mealType,
-        calories: analysisResult.calories,
-        protein_g: analysisResult.protein_g,
-        carbs_g: analysisResult.carbs_g,
-        fat_g: analysisResult.fat_g,
+        calories: caloriesValue,
+        protein_g: normalizedMacros.protein,
+        carbs_g: normalizedMacros.carbs,
+        fat_g: normalizedMacros.fat,
         confidence: analysisResult.confidence,
       });
     } finally {
@@ -142,10 +179,22 @@ export default function MealConfirmationScreen({
     };
   };
 
-  const calorieDelta = mealTargets ? buildDelta(analysisResult.calories, mealTargets.calories) : null;
-  const proteinDelta = mealTargets ? buildDelta(analysisResult.protein_g, mealTargets.protein_g) : null;
-  const carbsDelta = mealTargets ? buildDelta(analysisResult.carbs_g, mealTargets.carbs_g) : null;
-  const fatDelta = mealTargets ? buildDelta(analysisResult.fat_g, mealTargets.fat_g) : null;
+  const calorieDelta =
+    mealTargets && Number.isFinite(normalizedMacros.calories)
+      ? buildDelta(normalizedMacros.calories as number, mealTargets.calories)
+      : null;
+  const proteinDelta =
+    mealTargets && Number.isFinite(normalizedMacros.protein)
+      ? buildDelta(normalizedMacros.protein as number, mealTargets.protein_g)
+      : null;
+  const carbsDelta =
+    mealTargets && Number.isFinite(normalizedMacros.carbs)
+      ? buildDelta(normalizedMacros.carbs as number, mealTargets.carbs_g)
+      : null;
+  const fatDelta =
+    mealTargets && Number.isFinite(normalizedMacros.fat)
+      ? buildDelta(normalizedMacros.fat as number, mealTargets.fat_g)
+      : null;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -198,7 +247,7 @@ export default function MealConfirmationScreen({
                 Total Energy
               </Text>
               <Text style={[styles.caloriesValue, { color: theme.colors.onSurface }]}>
-                {analysisResult.calories}{' '}
+                {Number.isFinite(normalizedMacros.calories) ? Math.round(normalizedMacros.calories as number) : '--'}{' '}
                 <Text style={[styles.caloriesUnit, { color: theme.colors.onSurfaceVariant }]}>
                   kcal
                 </Text>
@@ -219,7 +268,7 @@ export default function MealConfirmationScreen({
                 </Text>
               </View>
               <Text style={[styles.macroValue, { color: theme.colors.onSurface }]}>
-                {analysisResult.protein_g}g
+                {Number.isFinite(normalizedMacros.protein) ? `${Math.round(normalizedMacros.protein as number)}g` : '--'}
               </Text>
             </View>
             <View style={styles.macroItem}>
@@ -230,7 +279,7 @@ export default function MealConfirmationScreen({
                 </Text>
               </View>
               <Text style={[styles.macroValue, { color: theme.colors.onSurface }]}>
-                {analysisResult.carbs_g}g
+                {Number.isFinite(normalizedMacros.carbs) ? `${Math.round(normalizedMacros.carbs as number)}g` : '--'}
               </Text>
             </View>
             <View style={styles.macroItem}>
@@ -241,7 +290,7 @@ export default function MealConfirmationScreen({
                 </Text>
               </View>
               <Text style={[styles.macroValue, { color: theme.colors.onSurface }]}>
-                {analysisResult.fat_g}g
+                {Number.isFinite(normalizedMacros.fat) ? `${Math.round(normalizedMacros.fat as number)}g` : '--'}
               </Text>
             </View>
           </View>

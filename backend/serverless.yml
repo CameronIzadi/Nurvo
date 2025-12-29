@@ -20,9 +20,13 @@ provider:
     DB_PASSWORD: ${env:DB_PASSWORD}
     GEMINI_API_KEY: ${env:GEMINI_API_KEY}
     GOOGLE_PLACES_API_KEY: ${env:GOOGLE_PLACES_API_KEY}
+    GOOGLE_CLOUD_PROJECT: ${env:GOOGLE_CLOUD_PROJECT}
+    GOOGLE_APPLICATION_CREDENTIALS_JSON: ${env:GOOGLE_APPLICATION_CREDENTIALS_JSON}
+    VERTEX_LOCATION: ${env:VERTEX_LOCATION, 'us-central1'}
     JWT_SECRET: ${env:JWT_SECRET}
     S3_BUCKET: ophem-food-photos-${self:provider.stage}
     REVENUECAT_WEBHOOK_SECRET: ${env:REVENUECAT_WEBHOOK_SECRET}
+    FOODY_FINDS_CACHE_TABLE: ophem-foody-finds-cache-${self:provider.stage}
 
   iam:
     role:
@@ -40,6 +44,13 @@ provider:
             - dynamodb:UpdateItem
             - dynamodb:Query
           Resource: arn:aws:dynamodb:${self:provider.region}:*:table/ophem-rate-limits-${self:provider.stage}
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:Query
+          Resource: arn:aws:dynamodb:${self:provider.region}:*:table/ophem-foody-finds-cache-${self:provider.stage}
         # VPC permissions for Lambda to create network interfaces
         - Effect: Allow
           Action:
@@ -394,6 +405,21 @@ resources:
           - AttributeName: feature
             KeyType: RANGE
         BillingMode: PAY_PER_REQUEST
+
+    FoodyFindsCacheTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ophem-foody-finds-cache-${self:provider.stage}
+        AttributeDefinitions:
+          - AttributeName: pk
+            AttributeType: S
+        KeySchema:
+          - AttributeName: pk
+            KeyType: HASH
+        BillingMode: PAY_PER_REQUEST
+        TimeToLiveSpecification:
+          AttributeName: expires_at
+          Enabled: true
 
 plugins:
   - serverless-offline

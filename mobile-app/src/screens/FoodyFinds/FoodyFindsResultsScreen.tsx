@@ -20,7 +20,7 @@ type FoodyFindsStackParamList = {
   FoodyFindsResults: {
     latitude: number;
     longitude: number;
-  mealWindow?: 'breakfast' | 'lunch' | 'dinner';
+    mealWindow?: 'breakfast' | 'lunch' | 'dinner';
     radiusMiles?: number;
     serviceStyle?: ServiceStyle;
   };
@@ -46,6 +46,7 @@ export default function FoodyFindsResultsScreen() {
 
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingStage, setLoadingStage] = useState<'finding' | 'checking'>('finding');
   const [remainingMacros, setRemainingMacros] = useState<MacroSnapshot>({
     calories: 0,
     protein_g: 0,
@@ -59,6 +60,12 @@ export default function FoodyFindsResultsScreen() {
   const photoRequestedRef = useRef(new Set<string>());
 
   const { latitude, longitude, mealWindow, radiusMiles, serviceStyle } = route.params;
+
+  const getEstimatedCaloriesLabel = (restaurant?: Restaurant | null) => {
+    const calories = restaurant?.estimated_macros?.calories;
+    if (!Number.isFinite(calories) || calories <= 0) return null;
+    return `Est. ~${Math.round(calories)} cals`;
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -119,18 +126,27 @@ export default function FoodyFindsResultsScreen() {
   }, [cachedSearch, latitude, longitude, mealWindow, radiusMiles, serviceStyle, setCachedSearch]);
 
   useEffect(() => {
+    if (!loading) return undefined;
+    setLoadingStage('finding');
+    const timer = setTimeout(() => {
+      setLoadingStage('checking');
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [loading]);
+
+  useEffect(() => {
     let cancelled = false;
     const abortController = new AbortController();
 
     const loadPhotos = async () => {
       const targets = restaurants
+        .slice(0, 5)
         .filter(
           (restaurant) =>
             restaurant.photo_reference &&
             !restaurant.photo_url &&
             !photoRequestedRef.current.has(restaurant.id)
-        )
-        .slice(0, 6);
+        );
 
       setPhotoLoadFailed(false);
 
@@ -240,13 +256,21 @@ export default function FoodyFindsResultsScreen() {
   };
 
   const featuredRestaurant = restaurants.length > 0 ? restaurants[0] : null;
+  const featuredEstimate = getEstimatedCaloriesLabel(featuredRestaurant);
+  const budgetLabel = mealLabel ? `${mealLabel} Budget` : 'Meal Budget';
+  const budgetCalories = Number.isFinite(remainingMacros.calories)
+    ? Math.round(remainingMacros.calories)
+    : 0;
 
   const subtitle = useMemo(() => {
     if (mealLabel) {
-      return `Based on your ${mealLabel.toLowerCase()} macros`;
+      if (budgetCalories > 0) {
+        return `${mealLabel} budget: ~${budgetCalories} cals`;
+      }
+      return `${mealLabel} budget`;
     }
-    return 'Based on your remaining macros for today';
-  }, [mealLabel]);
+    return 'Based on your meal budget';
+  }, [budgetCalories, mealLabel]);
 
   const searchMeta = useMemo(() => {
     const parts = [];
@@ -277,7 +301,7 @@ export default function FoodyFindsResultsScreen() {
             variant="bodyLarge"
             style={[styles.loadingText, { color: appColors.textMuted }]}
           >
-            Finding your perfect matches...
+            {loadingStage === 'finding' ? 'Finding restaurants...' : 'Checking menus...'}
           </Text>
         </View>
       </SafeAreaView>
@@ -328,11 +352,11 @@ export default function FoodyFindsResultsScreen() {
             <MaterialCommunityIcons name="fire" size={22} color={MACRO_META.calories.color} />
             <Text variant="headlineSmall" style={[styles.macroValue, { color: appColors.cardText }]}
             >
-              {remainingMacros.calories}
+              ~{budgetCalories}
             </Text>
             <Text variant="bodySmall" style={[styles.macroLabel, { color: appColors.textMuted }]}
             >
-              Calories Left
+              {budgetLabel}
             </Text>
           </View>
           <View style={[styles.macroCard, { backgroundColor: appColors.cardItem }]}>
@@ -343,7 +367,7 @@ export default function FoodyFindsResultsScreen() {
             </Text>
             <Text variant="bodySmall" style={[styles.macroLabel, { color: appColors.textMuted }]}
             >
-              Protein Left
+              Protein Budget
             </Text>
           </View>
           <View style={[styles.macroCard, { backgroundColor: appColors.cardItem }]}>
@@ -354,7 +378,7 @@ export default function FoodyFindsResultsScreen() {
             </Text>
             <Text variant="bodySmall" style={[styles.macroLabel, { color: appColors.textMuted }]}
             >
-              Carbs Left
+              Carbs Budget
             </Text>
           </View>
           <View style={[styles.macroCard, { backgroundColor: appColors.cardItem }]}>
@@ -365,7 +389,7 @@ export default function FoodyFindsResultsScreen() {
             </Text>
             <Text variant="bodySmall" style={[styles.macroLabel, { color: appColors.textMuted }]}
             >
-              Fat Left
+              Fat Budget
             </Text>
           </View>
         </View>
@@ -439,9 +463,19 @@ export default function FoodyFindsResultsScreen() {
                       </Text>
                     </View>
 
-                    {featuredRestaurant.summary ? (
-                      <Text variant="bodySmall" style={styles.topMatchSummary}>
-                        {featuredRestaurant.summary}
+                    {featuredRestaurant.recommended_item ? (
+                      <Text variant="bodySmall" style={styles.topMatchPick}>
+                        Best Pick: {featuredRestaurant.recommended_item}
+                      </Text>
+                    ) : null}
+                    {featuredEstimate ? (
+                      <Text variant="bodySmall" style={styles.topMatchEstimate}>
+                        {featuredEstimate}
+                      </Text>
+                    ) : null}
+                    {featuredRestaurant.reliability_label === 'LOW' ? (
+                      <Text variant="bodySmall" style={styles.lowReliabilityText}>
+                        Menu vague - best guess.
                       </Text>
                     ) : null}
                   </LinearGradient>
@@ -483,9 +517,19 @@ export default function FoodyFindsResultsScreen() {
                       </Text>
                     </View>
 
-                    {featuredRestaurant.summary ? (
-                      <Text variant="bodySmall" style={styles.topMatchSummary}>
-                        {featuredRestaurant.summary}
+                    {featuredRestaurant.recommended_item ? (
+                      <Text variant="bodySmall" style={styles.topMatchPick}>
+                        Best Pick: {featuredRestaurant.recommended_item}
+                      </Text>
+                    ) : null}
+                    {featuredEstimate ? (
+                      <Text variant="bodySmall" style={styles.topMatchEstimate}>
+                        {featuredEstimate}
+                      </Text>
+                    ) : null}
+                    {featuredRestaurant.reliability_label === 'LOW' ? (
+                      <Text variant="bodySmall" style={styles.lowReliabilityText}>
+                        Menu vague - best guess.
                       </Text>
                     ) : null}
                   </LinearGradient>
@@ -506,68 +550,76 @@ export default function FoodyFindsResultsScreen() {
                 All Matches
               </Text>
             </View>
-            <View style={styles.sectionNoteRow}>
-              <MaterialCommunityIcons name="lock" size={14} color={appColors.textMuted} />
-              <Text
-                variant="bodySmall"
-                style={[styles.sectionNoteText, { color: appColors.textMuted }]}
-              >
-                Menu recommendations are available for the top match only.
-              </Text>
-            </View>
 
             {restaurants.slice(1).map((restaurant) => (
-              <LinearGradient
+              <TouchableOpacity
                 key={restaurant.id}
-                colors={cardGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.restaurantCard}
+                activeOpacity={0.85}
+                onPress={() => navigation.navigate('RestaurantDetail', { restaurant })}
               >
-                {restaurant.photo_url ? (
-                  <ImageBackground
-                    source={{ uri: restaurant.photo_url }}
-                    style={styles.restaurantImage}
-                    imageStyle={styles.restaurantImageStyle}
-                  />
-                ) : (
-                  <View style={[styles.restaurantImage, { backgroundColor: appColors.cardItem }]}>
-                    <View style={styles.imagePlaceholder}>
-                      <MaterialCommunityIcons
-                        name="image-off-outline"
-                        size={26}
-                        color={appColors.textMuted}
-                      />
+                <LinearGradient
+                  colors={cardGradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.restaurantCard}
+                >
+                  {restaurant.photo_url ? (
+                    <ImageBackground
+                      source={{ uri: restaurant.photo_url }}
+                      style={styles.restaurantImage}
+                      imageStyle={styles.restaurantImageStyle}
+                    />
+                  ) : (
+                    <View style={[styles.restaurantImage, { backgroundColor: appColors.cardItem }]}>
+                      <View style={styles.imagePlaceholder}>
+                        <MaterialCommunityIcons
+                          name="image-off-outline"
+                          size={26}
+                          color={appColors.textMuted}
+                        />
+                      </View>
                     </View>
-                  </View>
-                )}
-                <View style={styles.restaurantInfo}>
-                  <Text variant="titleMedium" style={[styles.restaurantName, { color: appColors.cardText }]}
-                  >
-                    {restaurant.name}
-                  </Text>
-                  <Text variant="bodySmall" style={[styles.restaurantMeta, { color: appColors.textMuted }]}
-                  >
-                    {restaurant.cuisine} • {restaurant.distance_miles.toFixed(1)} mi • {'$'.repeat(restaurant.price_level)}
-                  </Text>
-                  {restaurant.summary ? (
-                    <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.textMuted }]}
+                  )}
+                  <View style={styles.restaurantInfo}>
+                    <Text variant="titleMedium" style={[styles.restaurantName, { color: appColors.cardText }]}
                     >
-                      {restaurant.summary}
+                      {restaurant.name}
                     </Text>
-                  ) : null}
-                </View>
-                <View style={styles.restaurantScore}>
-                  <Text variant="titleMedium" style={[styles.scoreValue, { color: theme.colors.primary }]}
-                  >
-                    {restaurant.match_score}%
-                  </Text>
-                  <Text variant="bodySmall" style={[styles.scoreLabel, { color: appColors.textMuted }]}
-                  >
-                    match
-                  </Text>
-                </View>
-              </LinearGradient>
+                    <Text variant="bodySmall" style={[styles.restaurantMeta, { color: appColors.textMuted }]}
+                    >
+                      {restaurant.cuisine} • {restaurant.distance_miles.toFixed(1)} mi • {'$'.repeat(restaurant.price_level)}
+                    </Text>
+                    {restaurant.recommended_item ? (
+                      <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.cardText }]}
+                      >
+                        Best Pick: {restaurant.recommended_item}
+                      </Text>
+                    ) : null}
+                    {getEstimatedCaloriesLabel(restaurant) ? (
+                      <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.textMuted }]}
+                      >
+                        {getEstimatedCaloriesLabel(restaurant)}
+                      </Text>
+                    ) : null}
+                    {restaurant.reliability_label === 'LOW' ? (
+                      <Text variant="bodySmall" style={[styles.lowReliabilityText, { color: appColors.textMuted }]}
+                      >
+                        Menu vague - best guess.
+                      </Text>
+                    ) : null}
+                  </View>
+                  <View style={styles.restaurantScore}>
+                    <Text variant="titleMedium" style={[styles.scoreValue, { color: theme.colors.primary }]}
+                    >
+                      {restaurant.match_score}%
+                    </Text>
+                    <Text variant="bodySmall" style={[styles.scoreLabel, { color: appColors.textMuted }]}
+                    >
+                      match
+                    </Text>
+                  </View>
+                </LinearGradient>
+              </TouchableOpacity>
             ))}
           </>
         )}
@@ -742,6 +794,14 @@ const styles = StyleSheet.create({
     color: '#E3F2FD',
     marginTop: 8,
   },
+  topMatchPick: {
+    color: '#E3F2FD',
+    marginTop: 8,
+  },
+  topMatchEstimate: {
+    color: '#E3F2FD',
+    marginTop: 4,
+  },
   restaurantCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -776,6 +836,10 @@ const styles = StyleSheet.create({
   },
   restaurantSummary: {
     marginTop: 6,
+  },
+  lowReliabilityText: {
+    marginTop: 4,
+    fontStyle: 'italic',
   },
   restaurantScore: {
     alignItems: 'center',
