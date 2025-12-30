@@ -35,7 +35,24 @@ export function FoodyFindsProvider({ children }: { children: ReactNode }) {
   const photoCache = useRef<Record<string, CachedPhoto>>({});
 
   const setCachedSearch = (search: CachedSearch) => {
-    setCachedSearchState(search);
+    setCachedSearchState((prev) => {
+      // If this is a different search location, replace entirely
+      if (!prev || prev.latitude !== search.latitude || prev.longitude !== search.longitude) {
+        return search;
+      }
+
+      // Same location - preserve progressively loaded recommendations
+      const mergedRestaurants = search.restaurants.map((newR) => {
+        const existingR = prev.restaurants.find((r) => r.id === newR.id);
+        // If existing has recommendation but new one doesn't, keep the existing one
+        if (existingR?.recommended_item && !newR.recommended_item) {
+          return existingR;
+        }
+        return newR;
+      });
+
+      return { ...search, restaurants: mergedRestaurants };
+    });
   };
 
   const resetSearch = () => {

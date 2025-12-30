@@ -27,6 +27,7 @@ provider:
     S3_BUCKET: ophem-food-photos-${self:provider.stage}
     REVENUECAT_WEBHOOK_SECRET: ${env:REVENUECAT_WEBHOOK_SECRET}
     FOODY_FINDS_CACHE_TABLE: ophem-foody-finds-cache-${self:provider.stage}
+    FOODY_FINDS_DEBUG: 'true'
 
   iam:
     role:
@@ -201,7 +202,7 @@ functions:
 
   analyzeFoodyFinds:
     handler: functions/foodyFinds/analyzeFoodyFinds.handler
-    timeout: 30
+    timeout: 45
     # NO VPC - needs internet for Gemini + Google Places API
     events:
       - http:

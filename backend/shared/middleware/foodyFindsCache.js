@@ -4,7 +4,7 @@ const dynamodb = new AWS.DynamoDB.DocumentClient();
 const TABLE_NAME =
   process.env.FOODY_FINDS_CACHE_TABLE || `ophem-foody-finds-cache-${process.env.STAGE || 'staging'}`;
 const PHOTO_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const MENU_TEXT_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
+const MENU_TEXT_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 days - menus rarely change
 const REC_RESULT_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 // Photo cache - keyed by photo reference (global, not per-user)
@@ -49,17 +49,16 @@ async function setCachedPhoto(photoReference, photoDataUrl) {
   }
 }
 
-const buildMenuTextKey = (placeId, mealType) =>
-  `MENU_TEXT#${placeId}#${mealType || 'any'}`;
+const buildMenuTextKey = (placeId) => `MENU_TEXT#${placeId}`;
 
 const buildRecResultKey = (placeId, constraintsHash) =>
   `REC_RESULT#${placeId}#${constraintsHash}`;
 
-async function getMenuText(placeId, mealType) {
+async function getMenuText(placeId) {
   try {
     const result = await dynamodb.get({
       TableName: TABLE_NAME,
-      Key: { pk: buildMenuTextKey(placeId, mealType) },
+      Key: { pk: buildMenuTextKey(placeId) },
     }).promise();
 
     const item = result.Item;
@@ -78,13 +77,13 @@ async function getMenuText(placeId, mealType) {
   }
 }
 
-async function setMenuText(placeId, mealType, textSummary) {
+async function setMenuText(placeId, textSummary) {
   try {
     const expiresAt = Date.now() + MENU_TEXT_TTL_MS;
     await dynamodb.put({
       TableName: TABLE_NAME,
       Item: {
-        pk: buildMenuTextKey(placeId, mealType),
+        pk: buildMenuTextKey(placeId),
         text_summary: textSummary,
         expires_at: expiresAt,
       },

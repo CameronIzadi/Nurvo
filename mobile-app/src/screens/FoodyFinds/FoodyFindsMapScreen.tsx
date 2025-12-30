@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, Alert, Platform, Modal, TouchableOpacity } from 'react-native';
+import Slider from '@react-native-community/slider';
 import { Text, Button, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
@@ -31,7 +32,7 @@ type NavigationProp = NativeStackNavigationProp<FoodyFindsStackParamList, 'Foody
 
 export default function FoodyFindsMapScreen() {
   const navigation = useNavigation<NavigationProp>();
-  const { theme, appColors } = useTheme();
+  const { theme, appColors, isDark } = useTheme();
   const { user, usage } = useUser();
   const { resetSearch } = useFoodyFinds();
   const openUpgrade = useUpgradeNavigation();
@@ -50,7 +51,6 @@ export default function FoodyFindsMapScreen() {
     { value: 'lunch', label: 'Lunch' },
     { value: 'dinner', label: 'Dinner' },
   ] as const;
-  const radiusOptions = [1, 2, 5, 10];
   const serviceStyleOptions = [
     { value: 'quick_bite', label: 'Quick Bite' },
     { value: 'sit_down', label: 'Sit-Down' },
@@ -58,6 +58,9 @@ export default function FoodyFindsMapScreen() {
   const selectedMealLabel =
     mealOptions.find((option) => option.value === selectedMeal)?.label || 'Lunch';
   const selectedServiceLabel = selectedServiceStyle === 'quick_bite' ? 'Quick Bite' : 'Sit-Down';
+
+  const buttonColor = isDark ? '#FFFFFF' : '#000000';
+  const buttonTextColor = isDark ? '#000000' : '#FFFFFF';
 
   useEffect(() => {
     getLocation();
@@ -127,17 +130,21 @@ export default function FoodyFindsMapScreen() {
 
     setSearching(true);
     setShowOptions(false);
-    resetSearch();
 
-    navigation.navigate('FoodyFindsResults', {
-      latitude: location.coords.latitude,
-      longitude: location.coords.longitude,
-      mealWindow: selectedMeal,
-      radiusMiles: selectedRadius,
-      serviceStyle: selectedServiceStyle,
-    });
+    // Wait for modal slide-down animation to complete before navigating
+    setTimeout(() => {
+      resetSearch();
 
-    setSearching(false);
+      navigation.navigate('FoodyFindsResults', {
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude,
+        mealWindow: selectedMeal,
+        radiusMiles: selectedRadius,
+        serviceStyle: selectedServiceStyle,
+      });
+
+      setSearching(false);
+    }, 300);
   };
 
   if (loading) {
@@ -210,7 +217,7 @@ export default function FoodyFindsMapScreen() {
         >
           <View style={styles.headerRow}>
             <View style={[styles.iconBadge, { backgroundColor: appColors.cardItem }]}>
-              <MaterialCommunityIcons name="food" size={22} color={theme.colors.primary} />
+              <MaterialCommunityIcons name="food" size={22} color={buttonColor} />
             </View>
             <View style={styles.headerText}>
               <Text variant="bodyMedium" style={[styles.subtitle, { color: appColors.textMuted }]}>
@@ -248,8 +255,8 @@ export default function FoodyFindsMapScreen() {
             style={styles.searchButton}
             contentStyle={styles.searchButtonContent}
             labelStyle={styles.searchButtonLabel}
-            buttonColor={theme.colors.primary}
-            textColor={theme.colors.onPrimary}
+            buttonColor={buttonColor}
+            textColor={buttonTextColor}
           >
             {searching ? 'Searching...' : 'Find Foodys'}
           </Button>
@@ -263,6 +270,11 @@ export default function FoodyFindsMapScreen() {
         onRequestClose={() => setShowOptions(false)}
       >
         <View style={styles.modalOverlay}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => setShowOptions(false)}
+          />
           <LinearGradient colors={cardGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.modalCard}>
             <Text variant="titleLarge" style={[styles.modalTitle, { color: appColors.cardText }]}>
               Find Foodys
@@ -330,38 +342,30 @@ export default function FoodyFindsMapScreen() {
             <Text variant="bodyMedium" style={[styles.modalSubtitle, { color: appColors.textMuted }]}>
               How far should we search?
             </Text>
-            <View style={styles.optionsWrap}>
-              {radiusOptions.map((radius) => {
-                const isSelected = selectedRadius === radius;
-                return (
-                  <TouchableOpacity
-                    key={radius}
-                    style={[
-                      styles.optionChip,
-                      {
-                        backgroundColor: isSelected ? appColors.surface : appColors.cardItem,
-                        borderColor: isSelected ? appColors.textMuted : appColors.cardItem,
-                      },
-                    ]}
-                    onPress={() => setSelectedRadius(radius)}
-                    activeOpacity={0.8}
-                  >
-                    <Text
-                      variant="labelMedium"
-                      style={{ color: isSelected ? appColors.text : appColors.cardText }}
-                    >
-                      {radius} mi
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
+            <View style={styles.sliderContainer}>
+              <View style={styles.sliderLabelRow}>
+                <Text variant="labelSmall" style={{ color: appColors.textMuted }}>1 mi</Text>
+                <Text variant="titleMedium" style={{ color: appColors.text }}>{selectedRadius} mi</Text>
+                <Text variant="labelSmall" style={{ color: appColors.textMuted }}>10 mi</Text>
+              </View>
+              <Slider
+                style={styles.slider}
+                minimumValue={1}
+                maximumValue={10}
+                step={1}
+                value={selectedRadius}
+                onValueChange={setSelectedRadius}
+                minimumTrackTintColor={buttonColor}
+                maximumTrackTintColor={appColors.cardItem}
+                thumbTintColor={buttonColor}
+              />
             </View>
 
             <View style={styles.modalActions}>
               <Button mode="text" onPress={() => setShowOptions(false)} textColor={appColors.textMuted}>
                 Cancel
               </Button>
-              <Button mode="contained" onPress={handleConfirmSearch} buttonColor={theme.colors.primary} textColor={theme.colors.onPrimary}>
+              <Button mode="contained" onPress={handleConfirmSearch} buttonColor={buttonColor} textColor={buttonTextColor}>
                 Search
               </Button>
             </View>
@@ -480,7 +484,7 @@ const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    backgroundColor: 'transparent',
   },
   modalCard: {
     padding: 20,
@@ -494,6 +498,19 @@ const styles = StyleSheet.create({
   modalSubtitle: {
     marginTop: 8,
     marginBottom: 12,
+  },
+  sliderContainer: {
+    marginBottom: 16,
+  },
+  sliderLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  slider: {
+    width: '100%',
+    height: 40,
   },
   optionsWrap: {
     flexDirection: 'row',

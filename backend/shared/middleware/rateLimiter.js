@@ -136,30 +136,41 @@ async function incrementUsage(userId, feature, tier) {
  * Get all usage stats for a user
  */
 async function getUsageStats(userId, tier) {
+  const now = Date.now();
   const tierKey = tier === 'pro' ? 'pro' : 'free';
   const features = Object.keys(RATE_LIMITS[tierKey]);
 
   const stats = {};
 
   for (const feature of features) {
+    const period = PERIODS[feature];
+    const limit = RATE_LIMITS[tierKey][feature];
+
     try {
       const result = await dynamodb.get({
         TableName: TABLE_NAME,
         Key: { userId, feature },
       }).promise();
 
-      const usage = result.Item || { count: 0 };
+      let usage = result.Item || { count: 0, resetAt: now + period };
+
+      // Reset count if period expired (consistent with checkAndIncrement)
+      if (period && period !== Infinity && usage.resetAt && now > usage.resetAt) {
+        usage = { count: 0, resetAt: now + period };
+      }
+
       stats[feature] = {
         used: usage.count,
-        limit: RATE_LIMITS[tierKey][feature],
-        remaining: Math.max(0, RATE_LIMITS[tierKey][feature] - usage.count),
+        limit,
+        remaining: Math.max(0, limit - usage.count),
         resetAt: usage.resetAt,
       };
     } catch (error) {
+      console.error('getUsageStats error for', feature, ':', error.message);
       stats[feature] = {
         used: 0,
-        limit: RATE_LIMITS[tierKey][feature],
-        remaining: RATE_LIMITS[tierKey][feature],
+        limit,
+        remaining: limit,
         resetAt: null,
       };
     }

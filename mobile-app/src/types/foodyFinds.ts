@@ -41,6 +41,19 @@ export type Restaurant = {
   recommended_item?: string;
   modification_instruction?: string | null;
   reliability_label?: 'HIGH' | 'MEDIUM' | 'LOW';
+  menu_search_url?: string | null;
+  fallback_reason?: string | null;
+  needs_recommendation?: boolean; // Backend flag - needs progressive load
+  recommendation_loading?: boolean; // Client state - currently loading
+  recommendation_error?: boolean; // Client state - load failed
+  // Tier 1 Atmosphere Fields (from Google Places API)
+  primary_type?: string | null;
+  serves_breakfast?: boolean | null;
+  serves_lunch?: boolean | null;
+  serves_dinner?: boolean | null;
+  serves_brunch?: boolean | null;
+  reservable?: boolean | null;
+  takeout?: boolean | null;
 };
 
 export type PlaceResult = {

@@ -58,6 +58,7 @@ export default function FoodyFindsResultsScreen() {
   const [photoLoadFailed, setPhotoLoadFailed] = useState(false);
   const [photoRetryToken, setPhotoRetryToken] = useState(0);
   const photoRequestedRef = useRef(new Set<string>());
+  const recLoadingRef = useRef(new Set<string>());
 
   const { latitude, longitude, mealWindow, radiusMiles, serviceStyle } = route.params;
 
@@ -81,6 +82,7 @@ export default function FoodyFindsResultsScreen() {
 
       if (hasCache && cachedSearch) {
         photoRequestedRef.current.clear();
+        recLoadingRef.current.clear();
         setRestaurants(cachedSearch.restaurants);
         setRemainingMacros(cachedSearch.remainingMacros);
         setMealLabel(cachedSearch.mealLabel || null);
@@ -101,6 +103,7 @@ export default function FoodyFindsResultsScreen() {
       const formattedMeal = formatMealWindow(effectiveMealWindow) || null;
       setRestaurants(result.restaurants);
       photoRequestedRef.current.clear();
+      recLoadingRef.current.clear();
       setRemainingMacros(result.remainingMacros);
       setMealLabel(formattedMeal);
       setRadiusLabel(radiusMiles ?? null);
@@ -133,6 +136,81 @@ export default function FoodyFindsResultsScreen() {
     }, 1200);
     return () => clearTimeout(timer);
   }, [loading]);
+
+  // Progressive recommendation loading
+  useEffect(() => {
+    if (loading || restaurants.length === 0) return undefined;
+
+    const restaurantsNeedingRecs = restaurants.filter(
+      (r) => r.needs_recommendation && !recLoadingRef.current.has(r.id)
+    );
+
+    if (restaurantsNeedingRecs.length === 0) return undefined;
+
+    let cancelled = false;
+
+    const loadNext = async () => {
+      for (const restaurant of restaurantsNeedingRecs) {
+        if (cancelled) break;
+
+        // Track that we're loading this restaurant
+        recLoadingRef.current.add(restaurant.id);
+
+        // Mark as loading in UI
+        setRestaurants((prev) =>
+          prev.map((r) => (r.id === restaurant.id ? { ...r, recommendation_loading: true } : r))
+        );
+
+        try {
+          const response = await api.getRestaurantRecommendations(restaurant.id, restaurant.name, {
+            mealWindow: mealWindow || cachedSearch?.mealWindow || undefined,
+            formattedAddress: restaurant.address,
+          });
+
+          if (cancelled) break;
+
+          const rec = response?.rec_result;
+          if (rec) {
+            // Update with recommendation
+            setRestaurants((prev) =>
+              prev.map((r) =>
+                r.id === restaurant.id
+                  ? {
+                      ...r,
+                      match_score: rec.match_score,
+                      recommended_item: rec.recommended_item,
+                      modification_instruction: rec.modification_instruction,
+                      estimated_macros: rec.estimated_macros,
+                      reliability_label: rec.reliability_label,
+                      needs_recommendation: false,
+                      recommendation_loading: false,
+                    }
+                  : r
+              )
+            );
+          }
+        } catch (error) {
+          console.error('Progressive recommendation load failed:', error);
+          setRestaurants((prev) =>
+            prev.map((r) =>
+              r.id === restaurant.id
+                ? { ...r, recommendation_loading: false, recommendation_error: true }
+                : r
+            )
+          );
+        }
+
+        // Small delay between requests
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    };
+
+    loadNext();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, restaurants.length, mealWindow, cachedSearch?.mealWindow]);
 
   useEffect(() => {
     let cancelled = false;
@@ -205,25 +283,23 @@ export default function FoodyFindsResultsScreen() {
         return;
       }
 
-      setRestaurants((prev) => {
-        const next = prev.map((restaurant) => {
-          const photoUrl = updateMap.get(restaurant.id);
-          return photoUrl ? { ...restaurant, photo_url: photoUrl } : restaurant;
-        });
+      const updatedRestaurants = restaurants.map((restaurant) => {
+        const photoUrl = updateMap.get(restaurant.id);
+        return photoUrl ? { ...restaurant, photo_url: photoUrl } : restaurant;
+      });
 
-        setCachedSearch({
-          latitude,
-          longitude,
-          restaurants: next,
-          remainingMacros,
-          mealLabel,
-          mealWindow: mealWindow || cachedSearch?.mealWindow || null,
-          radiusMiles: radiusMiles ?? cachedSearch?.radiusMiles ?? radiusLabel ?? null,
-          serviceStyle: serviceStyle ?? cachedSearch?.serviceStyle ?? null,
-          fetchedAt: cachedSearch?.fetchedAt || Date.now(),
-        });
+      setRestaurants(updatedRestaurants);
 
-        return next;
+      setCachedSearch({
+        latitude,
+        longitude,
+        restaurants: updatedRestaurants,
+        remainingMacros,
+        mealLabel,
+        mealWindow: mealWindow || cachedSearch?.mealWindow || null,
+        radiusMiles: radiusMiles ?? cachedSearch?.radiusMiles ?? radiusLabel ?? null,
+        serviceStyle: serviceStyle ?? cachedSearch?.serviceStyle ?? null,
+        fetchedAt: cachedSearch?.fetchedAt || Date.now(),
       });
     };
 
@@ -589,19 +665,32 @@ export default function FoodyFindsResultsScreen() {
                     >
                       {restaurant.cuisine} • {restaurant.distance_miles.toFixed(1)} mi • {'$'.repeat(restaurant.price_level)}
                     </Text>
-                    {restaurant.recommended_item ? (
+                    {restaurant.recommendation_loading ? (
+                      <View style={styles.recLoadingOverlay}>
+                        <ActivityIndicator size="small" color={theme.colors.primary} />
+                        <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.textMuted }]}
+                        >
+                          Analyzing menu...
+                        </Text>
+                      </View>
+                    ) : restaurant.recommended_item ? (
                       <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.cardText }]}
                       >
                         Best Pick: {restaurant.recommended_item}
                       </Text>
-                    ) : null}
-                    {getEstimatedCaloriesLabel(restaurant) ? (
+                    ) : (
+                      <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.textMuted }]}
+                      >
+                        {restaurant.fallback_reason || 'Checking menu...'}
+                      </Text>
+                    )}
+                    {getEstimatedCaloriesLabel(restaurant) && !restaurant.recommendation_loading ? (
                       <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.textMuted }]}
                       >
                         {getEstimatedCaloriesLabel(restaurant)}
                       </Text>
                     ) : null}
-                    {restaurant.reliability_label === 'LOW' ? (
+                    {restaurant.reliability_label === 'LOW' && !restaurant.recommendation_loading ? (
                       <Text variant="bodySmall" style={[styles.lowReliabilityText, { color: appColors.textMuted }]}
                       >
                         Menu vague - best guess.
@@ -840,6 +929,12 @@ const styles = StyleSheet.create({
   lowReliabilityText: {
     marginTop: 4,
     fontStyle: 'italic',
+  },
+  recLoadingOverlay: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
   },
   restaurantScore: {
     alignItems: 'center',

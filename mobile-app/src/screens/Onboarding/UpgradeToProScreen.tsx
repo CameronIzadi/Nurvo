@@ -200,7 +200,7 @@ export default function UpgradeToProScreen() {
                     const title = plan === 'monthly' ? 'Monthly' : 'Annual';
                     const subtitle =
                       plan === 'monthly'
-                        ? '1 week free, then $19.99/mo'
+                        ? '1 week free, then $14.99/mo'
                         : '1 week free, then $99.99/yr ($8.33/mo)';
 
                     return (
@@ -253,7 +253,7 @@ export default function UpgradeToProScreen() {
                     const title = plan === 'monthly' ? 'Monthly' : 'Annual';
                     const subtitle =
                       plan === 'monthly'
-                        ? '1 week free, then $19.99/mo'
+                        ? '1 week free, then $14.99/mo'
                         : '1 week free, then $99.99/yr ($8.33/mo)';
 
                     return (

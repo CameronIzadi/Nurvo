@@ -132,16 +132,15 @@ exports.handler = async (event) => {
       };
     }
 
-    let menuText = await getMenuText(restaurant_id, effectiveMealWindow);
+    let menuText = await getMenuText(restaurant_id);
     if (!menuText) {
       try {
         menuText = await retrieveMenuText({
           restaurantName: restaurant_name,
           formattedAddress: formatted_address,
-          mealType: effectiveMealWindow,
         });
         if (menuText) {
-          await setMenuText(restaurant_id, effectiveMealWindow, menuText);
+          await setMenuText(restaurant_id, menuText);
         }
       } catch (error) {
         console.warn('Menu retrieval failed:', error.message);
@@ -156,6 +155,7 @@ exports.handler = async (event) => {
         restrictions,
         placeId: restaurant_id,
         restaurantName: restaurant_name,
+        mealType: effectiveMealWindow,
       });
       recResult = normalizeRecResult(Array.isArray(recList) ? recList[0] : recList, restaurant_id);
     } catch (error) {

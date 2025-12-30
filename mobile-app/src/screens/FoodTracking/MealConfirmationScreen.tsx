@@ -196,6 +196,9 @@ export default function MealConfirmationScreen({
       ? buildDelta(normalizedMacros.fat as number, mealTargets.fat_g)
       : null;
 
+  const buttonColor = isDark ? '#FFFFFF' : '#000000';
+  const buttonTextColor = isDark ? '#000000' : '#FFFFFF';
+
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <ScrollView
@@ -538,13 +541,13 @@ export default function MealConfirmationScreen({
             <IconButton icon="camera" iconColor={theme.colors.onSurface} size={24} />
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.confirmButton, { backgroundColor: theme.colors.primary }]}
+            style={[styles.confirmButton, { backgroundColor: buttonColor }]}
             onPress={handleConfirmPress}
             activeOpacity={0.8}
             disabled={isSubmitting}
           >
-            <IconButton icon="check" iconColor={isDark ? theme.colors.background : appColors.text} size={24} />
-            <Text style={[styles.confirmText, { color: isDark ? theme.colors.background : appColors.text }]}>
+            <IconButton icon="check" iconColor={buttonTextColor} size={24} />
+            <Text style={[styles.confirmText, { color: buttonTextColor }]}>
               {isSubmitting ? 'Saving...' : 'Confirm & Log Meal'}
             </Text>
           </TouchableOpacity>

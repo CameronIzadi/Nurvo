@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Linking, Platform } from 'react-native';
 import { Text, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRoute, RouteProp } from '@react-navigation/native';
@@ -72,6 +72,17 @@ export default function RestaurantDetailScreen() {
     return parts.length ? parts.join(' • ') : null;
   }, [cachedSearch?.mealLabel, cachedSearch?.radiusMiles, cachedSearch?.serviceStyle]);
 
+  const openDirections = () => {
+    const { latitude, longitude, name } = restaurant;
+    const encodedName = encodeURIComponent(name);
+    const url = Platform.select({
+      ios: `maps://app?daddr=${latitude},${longitude}&q=${encodedName}`,
+      android: `geo:${latitude},${longitude}?q=${latitude},${longitude}(${encodedName})`,
+      default: `https://maps.apple.com/?daddr=${latitude},${longitude}&q=${encodedName}`,
+    });
+    Linking.openURL(url);
+  };
+
   useEffect(() => {
     if (recommendation) {
       return;
@@ -142,6 +153,16 @@ export default function RestaurantDetailScreen() {
               {'$'.repeat(restaurant.price_level)}
             </Text>
           </View>
+
+          <TouchableOpacity
+            style={[styles.directionsButton, { backgroundColor: appColors.primary }]}
+            onPress={openDirections}
+          >
+            <MaterialCommunityIcons name="directions" size={18} color="#fff" />
+            <Text variant="labelMedium" style={styles.directionsButtonText}>
+              Get Directions
+            </Text>
+          </TouchableOpacity>
         </LinearGradient>
 
         <LinearGradient
@@ -232,9 +253,22 @@ export default function RestaurantDetailScreen() {
             ) : null}
 
             {recommendation.reliability_label === 'LOW' ? (
-              <Text variant="bodySmall" style={[styles.lowReliabilityText, { color: cardTextMuted }]}>
-                Exact menu unavailable - based on cuisine averages.
-              </Text>
+              <View style={styles.lowReliabilityContainer}>
+                <Text variant="bodySmall" style={[styles.lowReliabilityText, { color: cardTextMuted }]}>
+                  {restaurant.fallback_reason || 'Menu unavailable'} - estimates based on cuisine averages.
+                </Text>
+                {restaurant.menu_search_url ? (
+                  <TouchableOpacity
+                    style={[styles.searchMenuButton, { backgroundColor: appColors.primary }]}
+                    onPress={() => Linking.openURL(restaurant.menu_search_url!)}
+                  >
+                    <MaterialCommunityIcons name="magnify" size={16} color="#fff" />
+                    <Text variant="labelMedium" style={styles.searchMenuButtonText}>
+                      Search Menu
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
             ) : null}
           </LinearGradient>
         ) : (
@@ -299,6 +333,21 @@ const styles = StyleSheet.create({
     marginLeft: 6,
   },
   priceLevel: {
+    fontWeight: '600',
+  },
+  directionsButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 20,
+    marginTop: 16,
+    alignSelf: 'flex-start',
+  },
+  directionsButtonText: {
+    color: '#fff',
+    marginLeft: 8,
     fontWeight: '600',
   },
   infoCard: {
@@ -386,9 +435,26 @@ const styles = StyleSheet.create({
   modificationText: {
     fontWeight: '600',
   },
-  lowReliabilityText: {
+  lowReliabilityContainer: {
     marginTop: 10,
+  },
+  lowReliabilityText: {
     fontStyle: 'italic',
+  },
+  searchMenuButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    marginTop: 10,
+    alignSelf: 'flex-start',
+  },
+  searchMenuButtonText: {
+    color: '#fff',
+    marginLeft: 6,
+    fontWeight: '600',
   },
   emptyText: {
     marginTop: 8,

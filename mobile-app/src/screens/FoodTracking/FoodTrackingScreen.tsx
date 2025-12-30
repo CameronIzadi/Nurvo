@@ -16,7 +16,7 @@ import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
 export default function FoodTrackingScreen() {
   const navigation = useNavigation();
   const { user, usage, refreshUsage } = useUser();
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<CameraType>('back');
   const [flashEnabled, setFlashEnabled] = useState(false);
@@ -36,6 +36,9 @@ export default function FoodTrackingScreen() {
   const resetLabel = photoResetAt
     ? new Date(photoResetAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
     : null;
+
+  const buttonColor = isDark ? '#FFFFFF' : '#000000';
+  const buttonTextColor = isDark ? '#000000' : '#FFFFFF';
 
   const toggleFlash = () => {
     setFlashEnabled(!flashEnabled);
@@ -198,11 +201,11 @@ export default function FoodTrackingScreen() {
             <Text style={styles.previewButtonText}>Retake</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.previewButton, styles.analyzeButton]}
+            style={[styles.previewButton, styles.analyzeButton, { backgroundColor: buttonColor }]}
             onPress={() => analyzeImage(imageUri)}
             disabled={isAnalyzing}
           >
-            <Text style={styles.analyzeButtonText}>
+            <Text style={[styles.analyzeButtonText, { color: buttonTextColor }]}>
               {isAnalyzing ? 'Analyzing...' : 'Analyze Meal'}
             </Text>
           </TouchableOpacity>
