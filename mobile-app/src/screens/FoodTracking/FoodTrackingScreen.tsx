@@ -16,7 +16,7 @@ import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
 export default function FoodTrackingScreen() {
   const navigation = useNavigation();
   const { user, usage, refreshUsage } = useUser();
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<CameraType>('back');
   const [flashEnabled, setFlashEnabled] = useState(false);
@@ -36,6 +36,9 @@ export default function FoodTrackingScreen() {
   const resetLabel = photoResetAt
     ? new Date(photoResetAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
     : null;
+
+  const buttonColor = isDark ? '#FFFFFF' : '#000000';
+  const buttonTextColor = isDark ? '#000000' : '#FFFFFF';
 
   const toggleFlash = () => {
     setFlashEnabled(!flashEnabled);
@@ -95,7 +98,11 @@ export default function FoodTrackingScreen() {
   const analyzeImage = async (uri: string) => {
     setIsAnalyzing(true);
     try {
-      const extension = uri.split('.').pop()?.toLowerCase() || 'jpg';
+      // Extract extension robustly, handling query params and HEIC
+      const uriWithoutQuery = uri.split('?')[0];
+      const lastDotIndex = uriWithoutQuery.lastIndexOf('.');
+      const rawExtension = lastDotIndex > 0 ? uriWithoutQuery.slice(lastDotIndex + 1).toLowerCase() : 'jpg';
+      const extension = rawExtension === 'png' ? 'png' : 'jpg';
       const contentType = extension === 'png' ? 'image/png' : 'image/jpeg';
       const formData = new FormData();
       formData.append('image', {
@@ -150,9 +157,10 @@ export default function FoodTrackingScreen() {
       setAnalysisResult(null);
     } catch (error: any) {
       console.error('Save meal error:', error);
+      const serverMessage = error?.response?.data?.message || error?.response?.data?.error;
       Alert.alert(
         'Error',
-        error.response?.data?.message || 'Failed to save meal. Please try again.'
+        serverMessage || 'Failed to save meal. Please try again.'
       );
     }
   };
@@ -193,11 +201,11 @@ export default function FoodTrackingScreen() {
             <Text style={styles.previewButtonText}>Retake</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.previewButton, styles.analyzeButton]}
+            style={[styles.previewButton, styles.analyzeButton, { backgroundColor: buttonColor }]}
             onPress={() => analyzeImage(imageUri)}
             disabled={isAnalyzing}
           >
-            <Text style={styles.analyzeButtonText}>
+            <Text style={[styles.analyzeButtonText, { color: buttonTextColor }]}>
               {isAnalyzing ? 'Analyzing...' : 'Analyze Meal'}
             </Text>
           </TouchableOpacity>

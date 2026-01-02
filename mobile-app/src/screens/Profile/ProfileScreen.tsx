@@ -132,7 +132,7 @@ export default function ProfileScreen() {
               buttonColor="#FFFFFF"
               textColor={theme.colors.primary}
             >
-              $19.99/month
+              $14.99/month
             </Button>
           </Surface>
         )}

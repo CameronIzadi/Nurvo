@@ -1,52 +1,20 @@
 const AWS = require('aws-sdk');
 
 const dynamodb = new AWS.DynamoDB.DocumentClient();
-const TABLE_NAME = `ophem-rate-limits-${process.env.STAGE || 'staging'}`;
-const TOP_MATCH_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const TABLE_NAME =
+  process.env.FOODY_FINDS_CACHE_TABLE || `ophem-foody-finds-cache-${process.env.STAGE || 'staging'}`;
 const PHOTO_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const MENU_TTL_MS = 60 * 60 * 1000; // 1 hour
-const TOP_MATCH_FEATURE_KEY = 'foody_finds_top';
-
-async function setTopRestaurant(userId, placeId) {
-  const expiresAt = Date.now() + TOP_MATCH_TTL_MS;
-
-  await dynamodb.put({
-    TableName: TABLE_NAME,
-    Item: {
-      userId,
-      feature: TOP_MATCH_FEATURE_KEY,
-      place_id: placeId,
-      expiresAt,
-    },
-  }).promise();
-}
-
-async function getTopRestaurant(userId) {
-  const result = await dynamodb.get({
-    TableName: TABLE_NAME,
-    Key: { userId, feature: TOP_MATCH_FEATURE_KEY },
-  }).promise();
-
-  const item = result.Item;
-  if (!item || !item.place_id) {
-    return null;
-  }
-
-  if (item.expiresAt && Date.now() > item.expiresAt) {
-    return null;
-  }
-
-  return item.place_id;
-}
+const MENU_TEXT_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 days - menus rarely change
+const REC_RESULT_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 // Photo cache - keyed by photo reference (global, not per-user)
-const buildPhotoKey = (photoReference) => `photo_${photoReference.substring(0, 50)}`;
+const buildPhotoKey = (photoReference) => `PHOTO#${photoReference.substring(0, 50)}`;
 
 async function getCachedPhoto(photoReference) {
   try {
     const result = await dynamodb.get({
       TableName: TABLE_NAME,
-      Key: { userId: 'global', feature: buildPhotoKey(photoReference) },
+      Key: { pk: buildPhotoKey(photoReference) },
     }).promise();
 
     const item = result.Item;
@@ -54,7 +22,7 @@ async function getCachedPhoto(photoReference) {
       return null;
     }
 
-    if (item.expiresAt && Date.now() > item.expiresAt) {
+    if (item.expires_at && Date.now() > item.expires_at) {
       return null;
     }
 
@@ -71,10 +39,9 @@ async function setCachedPhoto(photoReference, photoDataUrl) {
     await dynamodb.put({
       TableName: TABLE_NAME,
       Item: {
-        userId: 'global',
-        feature: buildPhotoKey(photoReference),
+        pk: buildPhotoKey(photoReference),
         photo_data_url: photoDataUrl,
-        expiresAt,
+        expires_at: expiresAt,
       },
     }).promise();
   } catch (error) {
@@ -82,54 +49,94 @@ async function setCachedPhoto(photoReference, photoDataUrl) {
   }
 }
 
-// Menu recommendations cache - keyed by user + restaurant
-const buildMenuKey = (restaurantId) => `menu_${restaurantId}`;
+const buildMenuTextKey = (placeId) => `MENU_TEXT#${placeId}`;
 
-async function getCachedMenu(userId, restaurantId) {
+const buildRecResultKey = (placeId, constraintsHash) =>
+  `REC_RESULT#${placeId}#${constraintsHash}`;
+
+async function getMenuText(placeId) {
   try {
     const result = await dynamodb.get({
       TableName: TABLE_NAME,
-      Key: { userId, feature: buildMenuKey(restaurantId) },
+      Key: { pk: buildMenuTextKey(placeId) },
     }).promise();
 
     const item = result.Item;
-    if (!item || !item.menu_items) {
+    if (!item || !item.text_summary) {
       return null;
     }
 
-    if (item.expiresAt && Date.now() > item.expiresAt) {
+    if (item.expires_at && Date.now() > item.expires_at) {
       return null;
     }
 
-    return item.menu_items;
+    return item.text_summary;
   } catch (error) {
-    console.warn('Menu cache get error:', error.message);
+    console.warn('Menu text cache get error:', error.message);
     return null;
   }
 }
 
-async function setCachedMenu(userId, restaurantId, menuItems) {
+async function setMenuText(placeId, textSummary) {
   try {
-    const expiresAt = Date.now() + MENU_TTL_MS;
+    const expiresAt = Date.now() + MENU_TEXT_TTL_MS;
     await dynamodb.put({
       TableName: TABLE_NAME,
       Item: {
-        userId,
-        feature: buildMenuKey(restaurantId),
-        menu_items: menuItems,
-        expiresAt,
+        pk: buildMenuTextKey(placeId),
+        text_summary: textSummary,
+        expires_at: expiresAt,
       },
     }).promise();
   } catch (error) {
-    console.warn('Menu cache set error:', error.message);
+    console.warn('Menu text cache set error:', error.message);
+  }
+}
+
+async function getRecResult(placeId, constraintsHash) {
+  try {
+    const result = await dynamodb.get({
+      TableName: TABLE_NAME,
+      Key: { pk: buildRecResultKey(placeId, constraintsHash) },
+    }).promise();
+
+    const item = result.Item;
+    if (!item || !item.rec_result) {
+      return null;
+    }
+
+    if (item.expires_at && Date.now() > item.expires_at) {
+      return null;
+    }
+
+    return item.rec_result;
+  } catch (error) {
+    console.warn('Rec result cache get error:', error.message);
+    return null;
+  }
+}
+
+async function setRecResult(placeId, constraintsHash, recResult) {
+  try {
+    const expiresAt = Date.now() + REC_RESULT_TTL_MS;
+    await dynamodb.put({
+      TableName: TABLE_NAME,
+      Item: {
+        pk: buildRecResultKey(placeId, constraintsHash),
+        rec_result: recResult,
+        expires_at: expiresAt,
+      },
+    }).promise();
+  } catch (error) {
+    console.warn('Rec result cache set error:', error.message);
   }
 }
 
 module.exports = {
-  setTopRestaurant,
-  getTopRestaurant,
   getCachedPhoto,
   setCachedPhoto,
-  getCachedMenu,
-  setCachedMenu,
+  getMenuText,
+  setMenuText,
+  getRecResult,
+  setRecResult,
 };

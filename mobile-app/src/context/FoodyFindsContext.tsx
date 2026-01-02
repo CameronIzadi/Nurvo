@@ -1,5 +1,5 @@
 import React, { createContext, ReactNode, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { MacroSnapshot, MenuItem, Restaurant, ServiceStyle } from '../types/foodyFinds';
+import { MacroSnapshot, Restaurant, ServiceStyle } from '../types/foodyFinds';
 
 type CachedSearch = {
   latitude: number;
@@ -22,11 +22,8 @@ const PHOTO_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 type FoodyFindsContextType = {
   cachedSearch: CachedSearch | null;
-  menuRecommendations: Record<string, MenuItem[]>;
   setCachedSearch: (search: CachedSearch) => void;
   resetSearch: () => void;
-  setMenuRecommendations: (restaurantId: string, items: MenuItem[]) => void;
-  getMenuRecommendations: (restaurantId: string) => MenuItem[] | undefined;
   getCachedPhoto: (photoReference: string) => string | undefined;
   setCachedPhoto: (photoReference: string, url: string) => void;
 };
@@ -35,26 +32,32 @@ const FoodyFindsContext = createContext<FoodyFindsContextType | undefined>(undef
 
 export function FoodyFindsProvider({ children }: { children: ReactNode }) {
   const [cachedSearch, setCachedSearchState] = useState<CachedSearch | null>(null);
-  const [menuRecommendations, setMenuRecommendationsState] = useState<Record<string, MenuItem[]>>({});
   const photoCache = useRef<Record<string, CachedPhoto>>({});
 
   const setCachedSearch = (search: CachedSearch) => {
-    setCachedSearchState(search);
+    setCachedSearchState((prev) => {
+      // If this is a different search location, replace entirely
+      if (!prev || prev.latitude !== search.latitude || prev.longitude !== search.longitude) {
+        return search;
+      }
+
+      // Same location - preserve progressively loaded recommendations
+      const mergedRestaurants = search.restaurants.map((newR) => {
+        const existingR = prev.restaurants.find((r) => r.id === newR.id);
+        // If existing has recommendation but new one doesn't, keep the existing one
+        if (existingR?.recommended_item && !newR.recommended_item) {
+          return existingR;
+        }
+        return newR;
+      });
+
+      return { ...search, restaurants: mergedRestaurants };
+    });
   };
 
   const resetSearch = () => {
     setCachedSearchState(null);
-    setMenuRecommendationsState({});
   };
-
-  const setMenuRecommendations = (restaurantId: string, items: MenuItem[]) => {
-    setMenuRecommendationsState((prev) => ({
-      ...prev,
-      [restaurantId]: items,
-    }));
-  };
-
-  const getMenuRecommendations = (restaurantId: string) => menuRecommendations[restaurantId];
 
   const getCachedPhoto = useCallback((photoReference: string) => {
     const cached = photoCache.current[photoReference];
@@ -73,15 +76,12 @@ export function FoodyFindsProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       cachedSearch,
-      menuRecommendations,
       setCachedSearch,
       resetSearch,
-      setMenuRecommendations,
-      getMenuRecommendations,
       getCachedPhoto,
       setCachedPhoto,
     }),
-    [cachedSearch, menuRecommendations, getCachedPhoto, setCachedPhoto]
+    [cachedSearch, getCachedPhoto, setCachedPhoto]
   );
 
   return <FoodyFindsContext.Provider value={value}>{children}</FoodyFindsContext.Provider>;
