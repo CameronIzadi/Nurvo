@@ -1,4 +1,5 @@
 import { AppTheme } from './theme';
+import { colors } from './designSystem';
 
 export type OnboardingColors = {
   background: string;
@@ -20,18 +21,18 @@ export const getOnboardingColors = (theme: AppTheme): OnboardingColors => {
   const isDark = theme.dark;
 
   return {
-    background: isDark ? '#000000' : '#FFFFFF',
-    surface: isDark ? '#1C1C1E' : '#F2F2F7',
-    surfaceAlt: isDark ? '#2C2C2E' : '#E5E5EA',
-    border: isDark ? '#3A3A3C' : '#D1D1D6',
-    text: isDark ? '#FFFFFF' : '#000000',
-    textMuted: isDark ? '#8E8E93' : '#6E6E73',
-    placeholder: isDark ? '#8E8E93' : '#C7C7CC',
-    accent: theme.colors.primary,
-    accentSoft: isDark ? 'rgba(19, 200, 236, 0.2)' : 'rgba(19, 200, 236, 0.15)',
-    buttonDisabled: isDark ? '#3A3A3C' : '#E5E5EA',
-    buttonEnabled: isDark ? '#FFFFFF' : '#000000',
-    buttonTextDisabled: isDark ? '#8E8E93' : '#6E6E73',
-    buttonTextEnabled: isDark ? '#000000' : '#FFFFFF',
+    background: isDark ? colors.base.background : colors.baseLight.background,
+    surface: isDark ? colors.base.surface : colors.baseLight.surface,
+    surfaceAlt: isDark ? colors.base.surfaceAlt : colors.baseLight.surfaceAlt,
+    border: isDark ? colors.base.border : colors.baseLight.border,
+    text: isDark ? colors.text.primary : colors.textLight.primary,
+    textMuted: isDark ? colors.text.muted : colors.textLight.muted,
+    placeholder: isDark ? colors.text.soft : colors.textLight.soft,
+    accent: colors.accent.primary,
+    accentSoft: colors.accent.primarySoft,
+    buttonDisabled: isDark ? colors.base.border : colors.baseLight.border,
+    buttonEnabled: isDark ? colors.text.primary : colors.textLight.primary,
+    buttonTextDisabled: isDark ? colors.text.soft : colors.textLight.soft,
+    buttonTextEnabled: isDark ? colors.base.background : colors.baseLight.background,
   };
 };

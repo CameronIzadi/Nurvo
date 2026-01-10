@@ -17,6 +17,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { api } from '../../services/api';
+import { Card } from '../../components';
+import { colors } from '../../config/designSystem';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -88,10 +90,10 @@ const customLayoutAnimation = {
 };
 
 export default function MealPhotoGalleryScreen() {
-  const { theme, isDark } = useTheme();
-  const cardGradient = isDark ? ['#263238', '#2C3942'] : ['#ffffff', '#f1f7f8'];
-  const envelopeGradient = isDark ? ['#1E2A30', '#263238'] : ['#f8fafc', '#ffffff'];
-  const envelopeFlapGradient = isDark ? ['#37474F', '#455A64'] : ['#e8eef2', '#f1f7f8'];
+  const { theme, appColors } = useTheme();
+  // Keep envelope-specific gradients for the unique envelope UI metaphor
+  const envelopeGradient = appColors.cardGradient;
+  const envelopeFlapGradient = appColors.elevatedGradient;
   const [meals, setMeals] = useState<Meal[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedMeal, setSelectedMeal] = useState<Meal | null>(null);
@@ -171,20 +173,15 @@ export default function MealPhotoGalleryScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <LinearGradient
-          colors={cardGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.headerCard}
-        >
-          <MaterialCommunityIcons name="image-multiple" size={48} color="#13c8ec" />
-          <Text variant="headlineMedium" style={[styles.headerTitle, { color: theme.colors.onSurface }]}>
+        <Card variant="hero" style={styles.headerCard}>
+          <MaterialCommunityIcons name="image-multiple" size={48} color={appColors.primary} />
+          <Text variant="headlineMedium" style={[styles.headerTitle, { color: appColors.cardText }]}>
             Meal Gallery
           </Text>
-          <Text variant="bodyMedium" style={[styles.headerSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+          <Text variant="bodyMedium" style={[styles.headerSubtitle, { color: appColors.textMuted }]}>
             {totalPhotos > 0 ? `${totalPhotos} photos from the last ${DAYS_TO_SHOW} days` : 'No photos yet'}
           </Text>
-        </LinearGradient>
+        </Card>
 
         {groupedMeals.length > 0 ? (
           groupedMeals.map((group) => {
@@ -217,16 +214,16 @@ export default function MealPhotoGalleryScreen() {
                     >
                       <View style={styles.envelopeClosedContent}>
                         <View style={styles.envelopeInfo}>
-                          <MaterialCommunityIcons name="email" size={20} color="#13c8ec" />
-                          <Text variant="titleSmall" style={[styles.envelopeLabel, { color: theme.colors.onSurface }]}>
+                          <MaterialCommunityIcons name="email" size={20} color={appColors.primary} />
+                          <Text variant="titleSmall" style={[styles.envelopeLabel, { color: appColors.cardText }]}>
                             {group.label}
                           </Text>
                         </View>
                         <View style={styles.envelopeMeta}>
-                          <Text variant="bodySmall" style={[styles.envelopeCount, { color: theme.colors.onSurfaceVariant }]}>
+                          <Text variant="bodySmall" style={[styles.envelopeCount, { color: appColors.textMuted }]}>
                             {group.meals.length} {group.meals.length === 1 ? 'photo' : 'photos'}
                           </Text>
-                          <MaterialCommunityIcons name="chevron-down" size={20} color={theme.colors.onSurfaceVariant} />
+                          <MaterialCommunityIcons name="chevron-down" size={20} color={appColors.textMuted} />
                         </View>
                       </View>
 
@@ -260,8 +257,8 @@ export default function MealPhotoGalleryScreen() {
                   >
                     <View style={styles.envelopeOpenHeader}>
                       <View style={styles.envelopeInfo}>
-                        <MaterialCommunityIcons name="email-open" size={20} color="#13c8ec" />
-                        <Text variant="titleSmall" style={[styles.envelopeLabel, { color: theme.colors.onSurface }]}>
+                        <MaterialCommunityIcons name="email-open" size={20} color={appColors.primary} />
+                        <Text variant="titleSmall" style={[styles.envelopeLabel, { color: appColors.cardText }]}>
                           {group.label}
                         </Text>
                       </View>
@@ -270,7 +267,7 @@ export default function MealPhotoGalleryScreen() {
                         style={styles.closeButton}
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                       >
-                        <MaterialCommunityIcons name="close" size={22} color={theme.colors.onSurfaceVariant} />
+                        <MaterialCommunityIcons name="close" size={22} color={appColors.textMuted} />
                       </TouchableOpacity>
                     </View>
 
@@ -295,20 +292,15 @@ export default function MealPhotoGalleryScreen() {
             );
           })
         ) : (
-          <LinearGradient
-            colors={cardGradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.emptyCard}
-          >
-            <MaterialCommunityIcons name="camera-off" size={64} color="#546E7A" />
-            <Text variant="titleMedium" style={[styles.emptyTitle, { color: theme.colors.onSurface }]}>
+          <Card variant="hero" style={styles.emptyCard}>
+            <MaterialCommunityIcons name="camera-off" size={64} color={appColors.textMuted} />
+            <Text variant="titleMedium" style={[styles.emptyTitle, { color: appColors.cardText }]}>
               No Photos Yet
             </Text>
-            <Text variant="bodyMedium" style={[styles.emptyText, { color: theme.colors.onSurfaceVariant }]}>
+            <Text variant="bodyMedium" style={[styles.emptyText, { color: appColors.textMuted }]}>
               Take photos of your meals to see them here!
             </Text>
-          </LinearGradient>
+          </Card>
         )}
       </ScrollView>
 
@@ -316,30 +308,30 @@ export default function MealPhotoGalleryScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text variant="titleLarge" style={styles.modalTitle} numberOfLines={1}>
+              <Text variant="titleLarge" style={[styles.modalTitle, { color: appColors.cardText }]} numberOfLines={1}>
                 {selectedMeal?.food_name}
               </Text>
-              <IconButton icon="close" iconColor="#fff" size={24} onPress={() => setSelectedMeal(null)} />
+              <IconButton icon="close" iconColor={appColors.cardText} size={24} onPress={() => setSelectedMeal(null)} />
             </View>
             {selectedMeal?.image_url && (
               <Image source={{ uri: selectedMeal.image_url }} style={styles.modalImage} resizeMode="contain" />
             )}
             <View style={styles.modalMacros}>
               <View style={styles.macroItem}>
-                <MaterialCommunityIcons name="fire" size={18} color="#FF6B35" />
-                <Text style={styles.macroText}>{selectedMeal?.calories} cal</Text>
+                <MaterialCommunityIcons name="fire" size={18} color={colors.macros.calories} />
+                <Text style={[styles.macroText, { color: appColors.cardText }]}>{selectedMeal?.calories} cal</Text>
               </View>
               <View style={styles.macroItem}>
-                <MaterialCommunityIcons name="food-drumstick" size={18} color="#13c8ec" />
-                <Text style={styles.macroText}>{selectedMeal?.protein_g}g protein</Text>
+                <MaterialCommunityIcons name="food-drumstick" size={18} color={colors.macros.protein} />
+                <Text style={[styles.macroText, { color: appColors.cardText }]}>{selectedMeal?.protein_g}g protein</Text>
               </View>
               <View style={styles.macroItem}>
-                <MaterialCommunityIcons name="bread-slice" size={18} color="#FFC107" />
-                <Text style={styles.macroText}>{selectedMeal?.carbs_g}g carbs</Text>
+                <MaterialCommunityIcons name="bread-slice" size={18} color={colors.macros.carbs} />
+                <Text style={[styles.macroText, { color: appColors.cardText }]}>{selectedMeal?.carbs_g}g carbs</Text>
               </View>
               <View style={styles.macroItem}>
-                <MaterialCommunityIcons name="water" size={18} color="#FF9800" />
-                <Text style={styles.macroText}>{selectedMeal?.fat_g}g fat</Text>
+                <MaterialCommunityIcons name="water" size={18} color={colors.macros.fat} />
+                <Text style={[styles.macroText, { color: appColors.cardText }]}>{selectedMeal?.fat_g}g fat</Text>
               </View>
             </View>
           </View>
@@ -537,7 +529,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   modalTitle: {
-    color: '#fff',
     fontWeight: '600',
     flex: 1,
   },
@@ -559,7 +550,6 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   macroText: {
-    color: '#fff',
     fontSize: 14,
   },
 });

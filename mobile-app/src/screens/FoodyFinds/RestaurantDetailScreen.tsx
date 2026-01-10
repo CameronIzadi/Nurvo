@@ -12,6 +12,8 @@ import { RecommendationResult, Restaurant } from '../../types/foodyFinds';
 import { api } from '../../services/api';
 import { formatServiceStyle } from '../../utils/foodyFinds';
 import { MACRO_META } from '../../utils/macros';
+import { Card } from '../../components';
+import { haptics } from '../../utils/haptics';
 
 type FoodyFindsStackParamList = {
   FoodyFindsMap: undefined;
@@ -51,11 +53,6 @@ export default function RestaurantDetailScreen() {
     buildRecommendation(restaurant)
   );
   const [loading, setLoading] = useState(!restaurant.recommended_item);
-  const cardGradient = appColors.cardGradient;
-  const cardGradientStrong = appColors.cardGradientStrong;
-  const cardText = appColors.cardText;
-  const cardTextMuted = appColors.textMuted;
-  const cardTextSoft = appColors.textSoft;
 
   const searchDetails = useMemo(() => {
     const parts = [];
@@ -73,6 +70,7 @@ export default function RestaurantDetailScreen() {
   }, [cachedSearch?.mealLabel, cachedSearch?.radiusMiles, cachedSearch?.serviceStyle]);
 
   const openDirections = () => {
+    haptics.tap();
     const { latitude, longitude, name } = restaurant;
     const encodedName = encodeURIComponent(name);
     const url = Platform.select({
@@ -122,34 +120,29 @@ export default function RestaurantDetailScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
-      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}> 
-        <LinearGradient
-          colors={cardGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.headerCard}
-        >
+      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
+        <Card variant="primary" style={styles.headerCard}>
           <View style={styles.matchBadge}>
-            <MaterialCommunityIcons name="check-circle" size={16} color="#4CAF50" />
-            <Text variant="labelMedium" style={styles.matchText}>
+            <MaterialCommunityIcons name="check-circle" size={16} color={appColors.success} />
+            <Text variant="labelMedium" style={[styles.matchText, { color: appColors.success }]}>
               {restaurant.match_score}% Match
             </Text>
           </View>
 
-          <Text variant="headlineMedium" style={[styles.restaurantName, { color: cardText }]}>
+          <Text variant="headlineMedium" style={[styles.restaurantName, { color: appColors.cardText }]}>
             {restaurant.name}
           </Text>
 
           <View style={styles.restaurantInfo}>
-            <MaterialCommunityIcons name="silverware-fork-knife" size={18} color={theme.colors.primary} />
-            <Text variant="bodyMedium" style={[styles.infoText, { color: cardTextMuted }]}>
+            <MaterialCommunityIcons name="silverware-fork-knife" size={18} color={appColors.primary} />
+            <Text variant="bodyMedium" style={[styles.infoText, { color: appColors.textMuted }]}>
               {restaurant.cuisine}
             </Text>
-            <MaterialCommunityIcons name="map-marker" size={18} color={theme.colors.primary} style={styles.infoSpacer} />
-            <Text variant="bodyMedium" style={[styles.infoText, { color: cardTextMuted }]}>
+            <MaterialCommunityIcons name="map-marker" size={18} color={appColors.primary} style={styles.infoSpacer} />
+            <Text variant="bodyMedium" style={[styles.infoText, { color: appColors.textMuted }]}>
               {restaurant.distance_miles.toFixed(1)} mi
             </Text>
-            <Text variant="bodyMedium" style={[styles.priceLevel, styles.infoSpacer, { color: theme.colors.primary }]}>
+            <Text variant="bodyMedium" style={[styles.priceLevel, styles.infoSpacer, { color: appColors.primary }]}>
               {'$'.repeat(restaurant.price_level)}
             </Text>
           </View>
@@ -163,61 +156,51 @@ export default function RestaurantDetailScreen() {
               Get Directions
             </Text>
           </TouchableOpacity>
-        </LinearGradient>
+        </Card>
 
-        <LinearGradient
-          colors={cardGradientStrong}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.infoCard}
-        >
+        <Card variant="primary" style={styles.infoCard}>
           <View style={styles.infoHeader}>
-            <MaterialCommunityIcons name="star-four-points" size={20} color={theme.colors.primary} />
-            <Text variant="labelMedium" style={[styles.infoBadge, { color: theme.colors.primary }]}>
+            <MaterialCommunityIcons name="star-four-points" size={20} color={appColors.primary} />
+            <Text variant="labelMedium" style={[styles.infoBadge, { color: appColors.primary }]}>
               AI-POWERED RECOMMENDATIONS
             </Text>
           </View>
-          <Text variant="bodyMedium" style={[styles.infoDescription, { color: cardTextMuted }]}>
+          <Text variant="bodyMedium" style={[styles.infoDescription, { color: appColors.textMuted }]}>
             Based on your remaining macros, allergies, and dietary preferences
           </Text>
           {searchDetails ? (
             <View style={styles.searchDetailsRow}>
-              <MaterialCommunityIcons name="tune" size={16} color={cardTextSoft} />
-              <Text variant="bodySmall" style={[styles.searchDetailsText, { color: cardTextSoft }]}>
+              <MaterialCommunityIcons name="tune" size={16} color={appColors.textSoft} />
+              <Text variant="bodySmall" style={[styles.searchDetailsText, { color: appColors.textSoft }]}>
                 {searchDetails}
               </Text>
             </View>
           ) : null}
-        </LinearGradient>
+        </Card>
 
         <View style={styles.sectionHeader}>
-          <MaterialCommunityIcons name="food" size={22} color={theme.colors.primary} />
-          <Text variant="titleLarge" style={[styles.sectionTitle, { color: cardText }]}>
+          <MaterialCommunityIcons name="food" size={22} color={appColors.primary} />
+          <Text variant="titleLarge" style={[styles.sectionTitle, { color: appColors.cardText }]}>
             Best Pick for You
           </Text>
         </View>
 
         {recommendation ? (
-          <LinearGradient
-            colors={cardGradientStrong}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.menuCard}
-          >
+          <Card variant="primary" style={styles.menuCard}>
             <View style={styles.menuHeader}>
               <View style={styles.menuLeft}>
-                <Text variant="titleMedium" style={[styles.menuName, { color: cardText }]}>
+                <Text variant="titleMedium" style={[styles.menuName, { color: appColors.cardText }]}>
                   {recommendation.recommended_item}
                 </Text>
-                <Text variant="bodySmall" style={[styles.menuDescription, { color: cardTextMuted }]}>
+                <Text variant="bodySmall" style={[styles.menuDescription, { color: appColors.textMuted }]}>
                   Est. ~{recommendation.estimated_macros?.calories || 0} cals
                 </Text>
               </View>
               <View style={styles.matchScore}>
-                <Text variant="headlineSmall" style={[styles.scoreValue, { color: theme.colors.primary }]}>
+                <Text variant="headlineSmall" style={[styles.scoreValue, { color: appColors.primary }]}>
                   {recommendation.match_score}%
                 </Text>
-                <Text variant="bodySmall" style={[styles.scoreLabel, { color: cardTextSoft }]}>
+                <Text variant="bodySmall" style={[styles.scoreLabel, { color: appColors.textSoft }]}>
                   match
                 </Text>
               </View>
@@ -226,26 +209,26 @@ export default function RestaurantDetailScreen() {
             <View style={styles.macrosRow}>
               <View style={styles.macroItem}>
                 <MaterialCommunityIcons name="food-drumstick" size={14} color={MACRO_META.protein.color} />
-                <Text variant="bodySmall" style={[styles.macroText, { color: cardTextSoft }]}>
+                <Text variant="bodySmall" style={[styles.macroText, { color: appColors.textSoft }]}>
                   {recommendation.estimated_macros?.protein ?? 0}g protein
                 </Text>
               </View>
               <View style={styles.macroItem}>
                 <MaterialCommunityIcons name="bread-slice" size={14} color={MACRO_META.carbs.color} />
-                <Text variant="bodySmall" style={[styles.macroText, { color: cardTextSoft }]}>
+                <Text variant="bodySmall" style={[styles.macroText, { color: appColors.textSoft }]}>
                   {recommendation.estimated_macros?.carbs ?? 0}g carbs
                 </Text>
               </View>
               <View style={styles.macroItem}>
                 <MaterialCommunityIcons name="water" size={14} color={MACRO_META.fat.color} />
-                <Text variant="bodySmall" style={[styles.macroText, { color: cardTextSoft }]}>
+                <Text variant="bodySmall" style={[styles.macroText, { color: appColors.textSoft }]}>
                   {recommendation.estimated_macros?.fat ?? 0}g fat
                 </Text>
               </View>
             </View>
 
             {recommendation.modification_instruction ? (
-              <View style={[styles.modificationBox, { backgroundColor: appColors.surface }]}> 
+              <View style={[styles.modificationBox, { backgroundColor: appColors.surface }]}>
                 <Text variant="bodySmall" style={[styles.modificationText, { color: appColors.text }]}>
                   Tip: Ask for {recommendation.modification_instruction} to hit your targets.
                 </Text>
@@ -254,7 +237,7 @@ export default function RestaurantDetailScreen() {
 
             {recommendation.reliability_label === 'LOW' ? (
               <View style={styles.lowReliabilityContainer}>
-                <Text variant="bodySmall" style={[styles.lowReliabilityText, { color: cardTextMuted }]}>
+                <Text variant="bodySmall" style={[styles.lowReliabilityText, { color: appColors.textMuted }]}>
                   {restaurant.fallback_reason || 'Menu unavailable'} - estimates based on cuisine averages.
                 </Text>
                 {restaurant.menu_search_url ? (
@@ -270,9 +253,9 @@ export default function RestaurantDetailScreen() {
                 ) : null}
               </View>
             ) : null}
-          </LinearGradient>
+          </Card>
         ) : (
-          <Text variant="bodyMedium" style={[styles.emptyText, { color: cardTextMuted }]}>
+          <Text variant="bodyMedium" style={[styles.emptyText, { color: appColors.textMuted }]}>
             Recommendation unavailable right now. Try again later.
           </Text>
         )}
@@ -314,7 +297,6 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   matchText: {
-    color: '#4CAF50',
     fontWeight: '600',
   },
   restaurantName: {

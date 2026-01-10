@@ -13,6 +13,8 @@ import { showRevenueCatPaywall } from '../../services/revenuecat';
 import { TrendsStackParamList } from '../../navigation/TrendsNavigator';
 import { RouteProp } from '@react-navigation/native';
 import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
+import { Card } from '../../components';
+import { colors } from '../../config/designSystem';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -105,8 +107,6 @@ export default function WeeklyRecapScreen() {
     }
   };
 
-  const cardGradient = appColors.cardGradient;
-
   if (loading) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['top', 'left', 'right']}>
@@ -124,12 +124,7 @@ export default function WeeklyRecapScreen() {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['top', 'left', 'right']}>
         <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
-          <LinearGradient
-            colors={cardGradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.lockedCard}
-          >
+          <Card variant="hero" style={styles.lockedCard}>
             <MaterialCommunityIcons name="lock" size={36} color={appColors.textMuted} />
             <Text variant="titleLarge" style={[styles.lockedTitle, { color: appColors.cardText }]}>
               Weekly Recap is Pro
@@ -146,7 +141,7 @@ export default function WeeklyRecapScreen() {
             >
               Upgrade
             </Button>
-          </LinearGradient>
+          </Card>
         </ScrollView>
       </SafeAreaView>
     );
@@ -157,56 +152,36 @@ export default function WeeklyRecapScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
-        <LinearGradient
-          colors={cardGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.headerCard}
-        >
-          <MaterialCommunityIcons name="star-outline" size={44} color="#13c8ec" />
+        <Card variant="hero" style={styles.headerCard}>
+          <MaterialCommunityIcons name="star-outline" size={44} color={appColors.primary} />
           <Text variant="headlineSmall" style={[styles.headerTitle, { color: appColors.cardText }]}>
             Weekly Recap
           </Text>
           <Text variant="bodySmall" style={[styles.headerSubtitle, { color: appColors.textSoft }]}>
             {recapWeekRange ? `Week of ${recapWeekRange}` : 'Last week'}
           </Text>
-        </LinearGradient>
+        </Card>
 
         {error ? (
-          <LinearGradient
-            colors={cardGradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.errorCard}
-          >
-            <MaterialCommunityIcons name="alert-circle" size={28} color="#FF6B6B" />
+          <Card variant="primary" style={styles.errorCard}>
+            <MaterialCommunityIcons name="alert-circle" size={28} color={appColors.error} />
             <Text variant="bodyMedium" style={[styles.errorText, { color: appColors.textMuted }]}>
               {error}
             </Text>
-          </LinearGradient>
+          </Card>
         ) : !available ? (
-          <LinearGradient
-            colors={cardGradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.emptyCard}
-          >
-            <MaterialCommunityIcons name="calendar-remove" size={40} color="#546E7A" />
+          <Card variant="hero" style={styles.emptyCard}>
+            <MaterialCommunityIcons name="calendar-remove" size={40} color={appColors.textMuted} />
             <Text variant="titleMedium" style={[styles.emptyTitle, { color: appColors.cardText }]}>
               No Recap Yet
             </Text>
             <Text variant="bodyMedium" style={[styles.emptyText, { color: appColors.textSoft }]}>
               Log meals this week to unlock your recap next week.
             </Text>
-          </LinearGradient>
+          </Card>
         ) : (
           <>
-            <LinearGradient
-              colors={cardGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.ratingCard}
-            >
+            <Card variant="primary" style={styles.ratingCard}>
               <Text variant="labelSmall" style={[styles.ratingLabel, { color: appColors.textSoft }]}>
                 WEEKLY RATING
               </Text>
@@ -219,20 +194,15 @@ export default function WeeklyRecapScreen() {
                   {recap.summary}
                 </Text>
               ) : null}
-            </LinearGradient>
+            </Card>
 
             <TouchableOpacity
               activeOpacity={recap?.best_meal?.image_url ? 0.8 : 1}
               onPress={() => recap?.best_meal?.image_url && setSelectedMeal(recap.best_meal)}
             >
-              <LinearGradient
-                colors={cardGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.mealCard}
-              >
+              <Card variant="primary" style={styles.mealCard}>
                 <View style={styles.mealHeader}>
-                  <MaterialCommunityIcons name="star" size={18} color="#FFC107" />
+                  <MaterialCommunityIcons name="star" size={18} color={appColors.warning} />
                   <Text variant="titleMedium" style={[styles.mealTitle, { color: appColors.cardText }]}>
                     Best Meal
                   </Text>
@@ -256,21 +226,16 @@ export default function WeeklyRecapScreen() {
                     {recap.best_meal.reason}
                   </Text>
                 ) : null}
-              </LinearGradient>
+              </Card>
             </TouchableOpacity>
 
             <TouchableOpacity
               activeOpacity={recap?.worst_meal?.image_url ? 0.8 : 1}
               onPress={() => recap?.worst_meal?.image_url && setSelectedMeal(recap.worst_meal)}
             >
-              <LinearGradient
-                colors={cardGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.mealCard}
-              >
+              <Card variant="primary" style={styles.mealCard}>
                 <View style={styles.mealHeader}>
-                  <MaterialCommunityIcons name="alert-circle" size={18} color="#FF6B6B" />
+                  <MaterialCommunityIcons name="alert-circle" size={18} color={appColors.error} />
                   <Text variant="titleMedium" style={[styles.mealTitle, { color: appColors.cardText }]}>
                     Toughest Meal
                   </Text>
@@ -294,19 +259,19 @@ export default function WeeklyRecapScreen() {
                     {recap.worst_meal.reason}
                   </Text>
                 ) : null}
-              </LinearGradient>
+              </Card>
             </TouchableOpacity>
 
             {recap?.notes?.length ? (
               <LinearGradient
-                colors={['#1E3A5F', '#2A4A6F']}
+                colors={appColors.aiGradient}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.notesCard}
               >
                 <View style={styles.notesHeader}>
-                  <MaterialCommunityIcons name="clipboard-text-outline" size={18} color="#64B5F6" />
-                  <Text variant="labelMedium" style={[styles.notesBadge, { color: theme.colors.primary }]}>
+                  <MaterialCommunityIcons name="clipboard-text-outline" size={18} color={appColors.primary} />
+                  <Text variant="labelMedium" style={[styles.notesBadge, { color: appColors.primary }]}>
                     NOTES
                   </Text>
                 </View>
@@ -325,10 +290,10 @@ export default function WeeklyRecapScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text variant="titleLarge" style={styles.modalTitle} numberOfLines={1}>
+              <Text variant="titleLarge" style={[styles.modalTitle, { color: appColors.cardText }]} numberOfLines={1}>
                 {selectedMeal?.name}
               </Text>
-              <IconButton icon="close" iconColor="#fff" size={24} onPress={() => setSelectedMeal(null)} />
+              <IconButton icon="close" iconColor={appColors.cardText} size={24} onPress={() => setSelectedMeal(null)} />
             </View>
             {selectedMeal?.image_url && (
               <Image source={{ uri: selectedMeal.image_url }} style={styles.modalImage} resizeMode="contain" />
@@ -336,31 +301,31 @@ export default function WeeklyRecapScreen() {
             <View style={styles.modalMacros}>
               {selectedMeal?.calories ? (
                 <View style={styles.macroItem}>
-                  <MaterialCommunityIcons name="fire" size={18} color="#FF6B35" />
-                  <Text style={styles.macroText}>{selectedMeal.calories} cal</Text>
+                  <MaterialCommunityIcons name="fire" size={18} color={colors.macros.calories} />
+                  <Text style={[styles.macroText, { color: appColors.cardText }]}>{selectedMeal.calories} cal</Text>
                 </View>
               ) : null}
               {selectedMeal?.protein_g ? (
                 <View style={styles.macroItem}>
-                  <MaterialCommunityIcons name="food-drumstick" size={18} color="#13c8ec" />
-                  <Text style={styles.macroText}>{selectedMeal.protein_g}g protein</Text>
+                  <MaterialCommunityIcons name="food-drumstick" size={18} color={colors.macros.protein} />
+                  <Text style={[styles.macroText, { color: appColors.cardText }]}>{selectedMeal.protein_g}g protein</Text>
                 </View>
               ) : null}
               {selectedMeal?.carbs_g ? (
                 <View style={styles.macroItem}>
-                  <MaterialCommunityIcons name="bread-slice" size={18} color="#FFC107" />
-                  <Text style={styles.macroText}>{selectedMeal.carbs_g}g carbs</Text>
+                  <MaterialCommunityIcons name="bread-slice" size={18} color={colors.macros.carbs} />
+                  <Text style={[styles.macroText, { color: appColors.cardText }]}>{selectedMeal.carbs_g}g carbs</Text>
                 </View>
               ) : null}
               {selectedMeal?.fat_g ? (
                 <View style={styles.macroItem}>
-                  <MaterialCommunityIcons name="water" size={18} color="#FF9800" />
-                  <Text style={styles.macroText}>{selectedMeal.fat_g}g fat</Text>
+                  <MaterialCommunityIcons name="water" size={18} color={colors.macros.fat} />
+                  <Text style={[styles.macroText, { color: appColors.cardText }]}>{selectedMeal.fat_g}g fat</Text>
                 </View>
               ) : null}
             </View>
             {selectedMeal?.reason ? (
-              <Text style={styles.modalReason}>{selectedMeal.reason}</Text>
+              <Text style={[styles.modalReason, { color: appColors.textMuted }]}>{selectedMeal.reason}</Text>
             ) : null}
           </View>
         </View>
@@ -391,12 +356,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   headerTitle: {
-    color: '#E8EEF2',
     fontWeight: '700',
   },
-  headerSubtitle: {
-    color: '#90A4AE',
-  },
+  headerSubtitle: {},
   errorCard: {
     borderRadius: 18,
     padding: 20,
@@ -404,7 +366,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   errorText: {
-    color: '#B0BEC5',
     textAlign: 'center',
   },
   emptyCard: {
@@ -414,11 +375,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyTitle: {
-    color: '#E8EEF2',
     fontWeight: '700',
   },
   emptyText: {
-    color: '#90A4AE',
     textAlign: 'center',
   },
   ratingCard: {
@@ -427,18 +386,13 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   ratingLabel: {
-    color: '#90A4AE',
     letterSpacing: 1,
   },
   ratingValue: {
-    color: '#E8EEF2',
     fontWeight: '700',
   },
-  ratingUnit: {
-    color: '#B0BEC5',
-  },
+  ratingUnit: {},
   ratingSummary: {
-    color: '#B0BEC5',
     lineHeight: 20,
   },
   mealCard: {
@@ -452,7 +406,6 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   mealTitle: {
-    color: '#E8EEF2',
     fontWeight: '700',
   },
   mealThumbnail: {
@@ -462,11 +415,9 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
   mealName: {
-    color: '#E8EEF2',
     fontWeight: '600',
   },
   mealReason: {
-    color: '#90A4AE',
     lineHeight: 18,
   },
   modalOverlay: {
@@ -489,7 +440,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   modalTitle: {
-    color: '#fff',
     fontWeight: '600',
     flex: 1,
   },
@@ -510,11 +460,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   macroText: {
-    color: '#fff',
     fontSize: 14,
   },
   modalReason: {
-    color: '#B0BEC5',
     textAlign: 'center',
     marginTop: 12,
     lineHeight: 20,
@@ -530,12 +478,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   notesBadge: {
-    color: '#64B5F6',
     fontWeight: '700',
   },
-  noteText: {
-    color: '#E8EEF2',
-  },
+  noteText: {},
   lockedCard: {
     borderRadius: 20,
     padding: 24,
@@ -543,11 +488,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   lockedTitle: {
-    color: '#E8EEF2',
     fontWeight: '700',
   },
   lockedText: {
-    color: '#90A4AE',
     textAlign: 'center',
   },
   lockedButton: {

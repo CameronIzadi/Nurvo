@@ -5,9 +5,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import Animated from 'react-native-reanimated';
 import { useUser } from '../../context/UserContext';
 import { RATE_LIMITS } from '../../config/constants';
-import { useTheme } from '../../context/ThemeContext';
+import { useTheme, useAnimatedBackground } from '../../context/ThemeContext';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
 import { ProfileStackParamList } from '../../navigation/ProfileNavigator';
 import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
@@ -18,6 +19,7 @@ export default function ProfileScreen() {
   const navigation = useNavigation<ProfileScreenNavigationProp>();
   const { user, usage, logout } = useUser();
   const { theme, themeMode, setThemeMode, isDark } = useTheme();
+  const animatedBg = useAnimatedBackground();
   const tabBarHeight = useBottomTabBarHeight();
   const isPro = user?.tier === 'pro';
   const openUpgrade = useUpgradeNavigation();
@@ -99,8 +101,9 @@ export default function ProfileScreen() {
   };
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
+    <Animated.View style={[styles.container, animatedBg]}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
+        <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
         <View style={styles.header}>
           <Avatar.Text
             size={80}
@@ -292,11 +295,12 @@ export default function ProfileScreen() {
           Logout
         </Button>
 
-        <Text variant="bodySmall" style={[styles.version, { color: theme.colors.onSurfaceVariant }]}>
-          Ophem v1.0.0
-        </Text>
-      </ScrollView>
-    </SafeAreaView>
+          <Text variant="bodySmall" style={[styles.version, { color: theme.colors.onSurfaceVariant }]}>
+            Ophem v1.0.0
+          </Text>
+        </ScrollView>
+      </SafeAreaView>
+    </Animated.View>
   );
 }
 

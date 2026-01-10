@@ -640,9 +640,9 @@ exports.handler = async (event) => {
       // Exclude breakfast-only places for lunch
       excludedTypes = [];
     } else if (mealWindow === 'dinner') {
-      includedTypes = ALL_FOOD_TYPES; // ~35 types
-      // Exclude breakfast-only places for dinner
-      excludedTypes = ['breakfast_restaurant'];
+      // Filter out breakfast-only places for dinner (can't use excludedTypes if type is in includedTypes)
+      includedTypes = ALL_FOOD_TYPES.filter(t => t !== 'breakfast_restaurant');
+      excludedTypes = [];
     } else {
       // Default fallback
       includedTypes = ALL_FOOD_TYPES;

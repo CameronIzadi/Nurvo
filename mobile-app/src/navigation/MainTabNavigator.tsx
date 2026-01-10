@@ -14,7 +14,7 @@ import ProfileNavigator from './ProfileNavigator';
 
 export type MainTabParamList = {
   Home: { toast?: string } | undefined;
-  FoodTracking: undefined;
+  FoodTracking: { mealType?: 'breakfast' | 'lunch' | 'dinner' } | undefined;
   Trends: undefined;
   FoodyFinds: undefined;
   Profile: undefined;

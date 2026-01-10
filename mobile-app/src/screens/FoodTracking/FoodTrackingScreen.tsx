@@ -3,7 +3,8 @@ import { View, StyleSheet, Image, Alert, TouchableOpacity } from 'react-native';
 import { Text, ActivityIndicator, IconButton } from 'react-native-paper';
 import { CameraView, useCameraPermissions, CameraType } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
-import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { MainTabParamList } from '../../navigation/MainTabNavigator';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -15,6 +16,8 @@ import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
 
 export default function FoodTrackingScreen() {
   const navigation = useNavigation();
+  const route = useRoute<RouteProp<MainTabParamList, 'FoodTracking'>>();
+  const initialMealType = route.params?.mealType;
   const { user, usage, refreshUsage } = useUser();
   const { theme, isDark } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
@@ -173,6 +176,7 @@ export default function FoodTrackingScreen() {
         analysisResult={analysisResult}
         onRetake={handleRetake}
         onConfirm={handleConfirmMeal}
+        initialMealType={initialMealType}
       />
     );
   }
