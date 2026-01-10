@@ -1,8 +1,17 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useColorScheme, Animated, View, StyleSheet } from 'react-native';
+import { useColorScheme, StyleSheet, ViewStyle } from 'react-native';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  interpolateColor,
+  Easing,
+  SharedValue,
+} from 'react-native-reanimated';
 import { lightTheme, darkTheme, navigationLightTheme, navigationDarkTheme, AppTheme } from '../config/theme';
 import { AppThemeTokens, getAppThemeTokens } from '../config/appTheme';
+import { colors } from '../config/designSystem';
 
 type ThemeMode = 'light' | 'dark' | 'system';
 
@@ -13,26 +22,29 @@ interface ThemeContextType {
   themeMode: ThemeMode;
   setThemeMode: (mode: ThemeMode) => void;
   appColors: AppThemeTokens;
+  themeProgress: SharedValue<number>;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 const THEME_STORAGE_KEY = 'ophem_theme_mode';
+const TRANSITION_DURATION = 350;
+
 const getIsDarkForMode = (mode: ThemeMode, systemColorScheme: string | null) =>
   mode === 'dark' || (mode === 'system' && systemColorScheme === 'dark');
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const systemColorScheme = useColorScheme();
   const [themeMode, setThemeModeState] = useState<ThemeMode>('system');
-  const [activeIsDark, setActiveIsDark] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
-  const overlayOpacity = useRef(new Animated.Value(0)).current;
-  const [overlayColor, setOverlayColor] = useState<string | null>(null);
-  const isTransitioning = useRef(false);
+
+  // Animation progress: 0 = light, 1 = dark
+  const progress = useSharedValue(0);
 
   // Load saved theme preference on mount
   useEffect(() => {
     loadThemePreference();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadThemePreference = async () => {
@@ -41,7 +53,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       const resolvedMode =
         savedMode && ['light', 'dark', 'system'].includes(savedMode) ? (savedMode as ThemeMode) : 'system';
       setThemeModeState(resolvedMode);
-      setActiveIsDark(getIsDarkForMode(resolvedMode, systemColorScheme));
+      // Set initial progress without animation
+      const initialIsDark = getIsDarkForMode(resolvedMode, systemColorScheme ?? null);
+      progress.value = initialIsDark ? 1 : 0;
     } catch (error) {
       console.error('Error loading theme preference:', error);
     } finally {
@@ -58,40 +72,32 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const desiredIsDark = getIsDarkForMode(themeMode, systemColorScheme);
+  // Compute isDark from current state
+  const isDark = getIsDarkForMode(themeMode, systemColorScheme ?? null);
 
-  const theme = activeIsDark ? darkTheme : lightTheme;
-  const navigationTheme = activeIsDark ? navigationDarkTheme : navigationLightTheme;
-  const appColors = getAppThemeTokens(theme, activeIsDark);
-
+  // Animate progress when isDark changes
   useEffect(() => {
-    if (!isLoaded) {
-      return;
-    }
-    if (desiredIsDark === activeIsDark || isTransitioning.current) {
-      return;
-    }
-
-    isTransitioning.current = true;
-    setOverlayColor(theme.colors.background);
-    overlayOpacity.setValue(0);
-
-    Animated.timing(overlayOpacity, {
-      toValue: 1,
-      duration: 200,
-      useNativeDriver: true,
-    }).start(() => {
-      setActiveIsDark(desiredIsDark);
-      Animated.timing(overlayOpacity, {
-        toValue: 0,
-        duration: 500,
-        useNativeDriver: true,
-      }).start(() => {
-        setOverlayColor(null);
-        isTransitioning.current = false;
-      });
+    if (!isLoaded) return;
+    progress.value = withTiming(isDark ? 1 : 0, {
+      duration: TRANSITION_DURATION,
+      easing: Easing.bezier(0.4, 0, 0.2, 1),
     });
-  }, [activeIsDark, desiredIsDark, isLoaded, overlayOpacity, theme.colors.background]);
+  }, [isDark, isLoaded, progress]);
+
+  const theme = isDark ? darkTheme : lightTheme;
+  const navigationTheme = isDark ? navigationDarkTheme : navigationLightTheme;
+  const appColors = getAppThemeTokens(theme, isDark);
+
+  // Animated background style for smooth transition
+  const animatedBackgroundStyle = useAnimatedStyle(() => {
+    return {
+      backgroundColor: interpolateColor(
+        progress.value,
+        [0, 1],
+        [colors.baseLight.background, colors.base.background]
+      ),
+    };
+  });
 
   // Don't render until theme is loaded to prevent flash
   if (!isLoaded) {
@@ -103,21 +109,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       value={{
         theme,
         navigationTheme,
-        isDark: activeIsDark,
+        isDark,
         themeMode,
         setThemeMode,
         appColors,
+        themeProgress: progress,
       }}
     >
-      <View style={styles.container}>
+      <Animated.View style={[styles.container, animatedBackgroundStyle]}>
         {children}
-        {overlayColor ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, { backgroundColor: overlayColor, opacity: overlayOpacity }]}
-          />
-        ) : null}
-      </View>
+      </Animated.View>
     </ThemeContext.Provider>
   );
 }
@@ -134,4 +135,45 @@ export function useTheme() {
     throw new Error('useTheme must be used within a ThemeProvider');
   }
   return context;
+}
+
+/**
+ * Hook to get animated background style for smooth theme transitions.
+ * Use this on screen containers instead of static backgroundColor.
+ */
+export function useAnimatedBackground(): ViewStyle {
+  const { themeProgress } = useTheme();
+
+  const animatedStyle = useAnimatedStyle(() => {
+    'worklet';
+    return {
+      backgroundColor: interpolateColor(
+        themeProgress.value,
+        [0, 1],
+        [colors.baseLight.background, colors.base.background]
+      ),
+    };
+  });
+
+  return animatedStyle as unknown as ViewStyle;
+}
+
+/**
+ * Hook to get animated surface/card background style.
+ */
+export function useAnimatedSurface(): ViewStyle {
+  const { themeProgress } = useTheme();
+
+  const animatedStyle = useAnimatedStyle(() => {
+    'worklet';
+    return {
+      backgroundColor: interpolateColor(
+        themeProgress.value,
+        [0, 1],
+        [colors.baseLight.surface, colors.base.surface]
+      ),
+    };
+  });
+
+  return animatedStyle as unknown as ViewStyle;
 }

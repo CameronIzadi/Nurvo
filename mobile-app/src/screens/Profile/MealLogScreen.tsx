@@ -7,6 +7,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { api } from '../../services/api';
+import { Card } from '../../components';
+import { colors } from '../../config/designSystem';
 
 type Meal = {
   id: string;
@@ -24,9 +26,7 @@ const MEAL_LOG_CACHE_KEY = 'meal_log_cache_v1';
 const MEAL_LOG_CACHE_TTL_MS = 5 * 60 * 1000;
 
 export default function MealLogScreen() {
-  const { theme, isDark, appColors } = useTheme();
-  const cardGradient = appColors.cardGradient;
-  const infoGradient = isDark ? ['#1E3A5F', '#2A4A6F'] : ['#e3f2fd', '#f1f8ff'];
+  const { theme, appColors } = useTheme();
   const [meals, setMeals] = useState<Meal[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -144,38 +144,27 @@ export default function MealLogScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Header Card */}
-        <LinearGradient
-          colors={cardGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.headerCard}
-        >
-          <MaterialCommunityIcons name="history" size={48} color="#13c8ec" />
-          <Text variant="headlineMedium" style={[styles.headerTitle, { color: theme.colors.onSurface }]}>
+        <Card variant="hero" style={styles.headerCard}>
+          <MaterialCommunityIcons name="history" size={48} color={appColors.primary} />
+          <Text variant="headlineMedium" style={[styles.headerTitle, { color: appColors.cardText }]}>
             Meal Log
           </Text>
-          <Text variant="bodyMedium" style={[styles.headerSubtitle, { color: theme.colors.onSurfaceVariant }]}>
+          <Text variant="bodyMedium" style={[styles.headerSubtitle, { color: appColors.textMuted }]}>
             Your nutrition history
           </Text>
-        </LinearGradient>
+        </Card>
 
         {meals.length > 0 ? (
           meals.map((meal) => (
-            <LinearGradient
-              key={meal.id}
-              colors={cardGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.mealCard}
-            >
+            <Card key={meal.id} variant="primary" style={styles.mealCard}>
               <View style={styles.mealHeader}>
                 <View style={styles.mealTitleRow}>
-                  <MaterialCommunityIcons name="food" size={20} color="#13c8ec" />
-                  <Text variant="titleMedium" style={[styles.mealName, { color: theme.colors.onSurface }]}>
+                  <MaterialCommunityIcons name="food" size={20} color={appColors.primary} />
+                  <Text variant="titleMedium" style={[styles.mealName, { color: appColors.cardText }]}>
                     {meal.food_name}
                   </Text>
                 </View>
-                <Text variant="bodySmall" style={[styles.mealDate, { color: theme.colors.onSurfaceVariant }]}>
+                <Text variant="bodySmall" style={[styles.mealDate, { color: appColors.textMuted }]}>
                   {formatDate(meal.logged_at)}
                 </Text>
               </View>
@@ -186,47 +175,42 @@ export default function MealLogScreen() {
 
               <View style={styles.macrosRow}>
                 <View style={styles.macroItem}>
-                  <MaterialCommunityIcons name="fire" size={16} color="#FF6B35" />
-                  <Text variant="labelMedium" style={[styles.macroValue, { color: theme.colors.onSurfaceVariant }]}>
+                  <MaterialCommunityIcons name="fire" size={16} color={colors.macros.calories} />
+                  <Text variant="labelMedium" style={[styles.macroValue, { color: appColors.textSoft }]}>
                     {meal.calories} cal
                   </Text>
                 </View>
                 <View style={styles.macroItem}>
-                  <MaterialCommunityIcons name="food-drumstick" size={16} color="#13c8ec" />
-                  <Text variant="labelMedium" style={[styles.macroValue, { color: theme.colors.onSurfaceVariant }]}>
+                  <MaterialCommunityIcons name="food-drumstick" size={16} color={colors.macros.protein} />
+                  <Text variant="labelMedium" style={[styles.macroValue, { color: appColors.textSoft }]}>
                     {meal.protein_g}g protein
                   </Text>
                 </View>
                 <View style={styles.macroItem}>
-                  <MaterialCommunityIcons name="bread-slice" size={16} color="#FFC107" />
-                  <Text variant="labelMedium" style={[styles.macroValue, { color: theme.colors.onSurfaceVariant }]}>
+                  <MaterialCommunityIcons name="bread-slice" size={16} color={colors.macros.carbs} />
+                  <Text variant="labelMedium" style={[styles.macroValue, { color: appColors.textSoft }]}>
                     {meal.carbs_g}g carbs
                   </Text>
                 </View>
                 <View style={styles.macroItem}>
-                  <MaterialCommunityIcons name="water" size={16} color="#FF9800" />
-                  <Text variant="labelMedium" style={[styles.macroValue, { color: theme.colors.onSurfaceVariant }]}>
+                  <MaterialCommunityIcons name="water" size={16} color={colors.macros.fat} />
+                  <Text variant="labelMedium" style={[styles.macroValue, { color: appColors.textSoft }]}>
                     {meal.fat_g}g fat
                   </Text>
                 </View>
               </View>
-            </LinearGradient>
+            </Card>
           ))
         ) : (
-          <LinearGradient
-            colors={cardGradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.emptyCard}
-          >
-            <MaterialCommunityIcons name="food-off" size={64} color="#546E7A" />
-            <Text variant="titleMedium" style={[styles.emptyTitle, { color: theme.colors.onSurface }]}>
+          <Card variant="hero" style={styles.emptyCard}>
+            <MaterialCommunityIcons name="food-off" size={64} color={appColors.textMuted} />
+            <Text variant="titleMedium" style={[styles.emptyTitle, { color: appColors.cardText }]}>
               No Meals Yet
             </Text>
-            <Text variant="bodyMedium" style={[styles.emptyText, { color: theme.colors.onSurfaceVariant }]}>
+            <Text variant="bodyMedium" style={[styles.emptyText, { color: appColors.textMuted }]}>
               Start logging meals by taking photos with the camera button!
             </Text>
-          </LinearGradient>
+          </Card>
         )}
 
         {nextCursor ? (
@@ -243,18 +227,18 @@ export default function MealLogScreen() {
 
         {/* Info Card */}
         <LinearGradient
-          colors={infoGradient}
+          colors={appColors.aiGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.infoCard}
         >
           <View style={styles.infoCardHeader}>
-            <MaterialCommunityIcons name="information-outline" size={20} color="#64B5F6" />
-            <Text variant="labelMedium" style={[styles.infoCardBadge, { color: theme.colors.primary }]}>
+            <MaterialCommunityIcons name="information-outline" size={20} color={appColors.primary} />
+            <Text variant="labelMedium" style={[styles.infoCardBadge, { color: appColors.primary }]}>
               TIP
             </Text>
           </View>
-          <Text variant="bodyMedium" style={[styles.infoCardText, { color: theme.colors.onSurfaceVariant }]}>
+          <Text variant="bodyMedium" style={[styles.infoCardText, { color: appColors.cardText }]}>
             Your meal history helps us provide better recommendations and track your progress over time.
           </Text>
         </LinearGradient>
@@ -292,14 +276,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
-    color: '#E8EEF2',
     fontWeight: 'bold',
     marginTop: 16,
     marginBottom: 8,
   },
-  headerSubtitle: {
-    color: '#90A4AE',
-  },
+  headerSubtitle: {},
 
   // Meal Cards
   mealCard: {
@@ -317,12 +298,9 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   mealName: {
-    color: '#E8EEF2',
     fontWeight: '600',
   },
-  mealDate: {
-    color: '#78909C',
-  },
+  mealDate: {},
   mealImage: {
     width: '100%',
     height: 200,
@@ -339,9 +317,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
-  macroValue: {
-    color: '#B0BEC5',
-  },
+  macroValue: {},
 
   // Empty State
   emptyCard: {
@@ -351,13 +327,11 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   emptyTitle: {
-    color: '#E8EEF2',
     fontWeight: '600',
     marginTop: 16,
     marginBottom: 8,
   },
   emptyText: {
-    color: '#90A4AE',
     textAlign: 'center',
   },
 
@@ -373,12 +347,10 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   infoCardBadge: {
-    color: '#64B5F6',
     fontWeight: '700',
     letterSpacing: 0.5,
   },
   infoCardText: {
-    color: '#90CAF9',
     lineHeight: 20,
   },
 });

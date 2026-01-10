@@ -14,6 +14,10 @@ import { api } from '../../services/api';
 import { searchNearbyRestaurants } from '../../services/googlePlaces';
 import { formatServiceStyle } from '../../utils/foodyFinds';
 import { MACRO_META } from '../../utils/macros';
+import { Card, AnimatedListItem, Skeleton, SkeletonListItem } from '../../components';
+import { haptics } from '../../utils/haptics';
+import Animated from 'react-native-reanimated';
+import { useAnimatedBackground } from '../../context/ThemeContext';
 
 type FoodyFindsStackParamList = {
   FoodyFindsMap: undefined;
@@ -41,6 +45,7 @@ export default function FoodyFindsResultsScreen() {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavigationProp>();
   const { theme, isDark, appColors } = useTheme();
+  const animatedBg = useAnimatedBackground();
   const tabBarHeight = useBottomTabBarHeight();
   const { cachedSearch, setCachedSearch, getCachedPhoto, setCachedPhoto } = useFoodyFinds();
 
@@ -363,36 +368,90 @@ export default function FoodyFindsResultsScreen() {
     return parts.length ? parts.join(' • ') : null;
   }, [mealLabel, radiusLabel, serviceStyle]);
 
-  const cardGradient = appColors.cardGradient;
-
   if (loading) {
     return (
-      <SafeAreaView
-        style={[styles.container, { backgroundColor: appColors.background }]}
-        edges={['top', 'left', 'right']}
-      >
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text
-            variant="bodyLarge"
-            style={[styles.loadingText, { color: appColors.textMuted }]}
+      <Animated.View style={[styles.container, animatedBg]}>
+        <SafeAreaView
+          style={styles.container}
+          edges={['top', 'left', 'right']}
+        >
+          <ScrollView
+            contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight + 12 }]}
+            showsVerticalScrollIndicator={false}
           >
-            {loadingStage === 'finding' ? 'Finding restaurants...' : 'Checking menus...'}
-          </Text>
-        </View>
-      </SafeAreaView>
+            {/* Header skeleton */}
+            <View style={styles.header}>
+              <Skeleton width={180} height={32} borderRadius={8} />
+              <View style={[styles.headerSubtitleRow, { marginTop: 10 }]}>
+                <Skeleton width={8} height={8} borderRadius={4} />
+                <Skeleton width={160} height={16} borderRadius={4} />
+              </View>
+            </View>
+
+            {/* Macro grid skeleton */}
+            <View style={styles.macroGrid}>
+              {[1, 2, 3, 4].map((i) => (
+                <View
+                  key={i}
+                  style={[styles.macroCard, { backgroundColor: appColors.cardItem }]}
+                >
+                  <Skeleton width={22} height={22} borderRadius={11} />
+                  <Skeleton width={60} height={28} borderRadius={6} style={{ marginTop: 6 }} />
+                  <Skeleton width={80} height={12} borderRadius={4} style={{ marginTop: 6 }} />
+                </View>
+              ))}
+            </View>
+
+            {/* Top match skeleton */}
+            <View style={styles.sectionHeader}>
+              <Skeleton width={20} height={20} borderRadius={10} />
+              <Skeleton width={100} height={22} borderRadius={6} />
+            </View>
+            <View style={[styles.topMatchCard, { backgroundColor: appColors.cardItem }]}>
+              <View style={styles.topMatchOverlay}>
+                <Skeleton width={100} height={24} borderRadius={12} style={{ marginBottom: 10 }} />
+                <Skeleton width="70%" height={28} borderRadius={8} />
+                <View style={[styles.topMatchMeta, { marginTop: 12 }]}>
+                  <Skeleton width={80} height={14} borderRadius={4} />
+                  <Skeleton width={50} height={14} borderRadius={4} />
+                  <Skeleton width={30} height={14} borderRadius={4} />
+                </View>
+                <Skeleton width="60%" height={14} borderRadius={4} style={{ marginTop: 12 }} />
+              </View>
+            </View>
+
+            {/* Restaurant list skeleton */}
+            <View style={styles.sectionHeader}>
+              <Skeleton width={20} height={20} borderRadius={10} />
+              <Skeleton width={110} height={22} borderRadius={6} />
+            </View>
+            {[1, 2, 3].map((i) => (
+              <SkeletonListItem key={i} style={{ marginBottom: 12 }} />
+            ))}
+
+            {/* Loading stage indicator */}
+            <View style={styles.loadingStageIndicator}>
+              <ActivityIndicator size="small" color={appColors.primary} />
+              <Text variant="bodySmall" style={{ color: appColors.textMuted, marginLeft: 8 }}>
+                {loadingStage === 'finding' ? 'Finding restaurants...' : 'Checking menus...'}
+              </Text>
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      </Animated.View>
     );
   }
 
   return (
-    <SafeAreaView
-      style={[styles.container, { backgroundColor: appColors.background }]}
-      edges={['top', 'left', 'right']}
-    >
-      <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight + 12 }]}
-        showsVerticalScrollIndicator={false}
+    <Animated.View style={[styles.container, animatedBg]}>
+      <SafeAreaView
+        style={styles.container}
+        edges={['top', 'left', 'right']}
       >
+        <ScrollView
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight + 12 }]}
+          showsVerticalScrollIndicator={false}
+        >
         <View style={styles.header}>
           <Text variant="headlineMedium" style={[styles.headerTitle, { color: appColors.text }]}
           >
@@ -485,7 +544,7 @@ export default function FoodyFindsResultsScreen() {
         {featuredRestaurant && (
           <>
             <View style={styles.sectionHeader}>
-              <MaterialCommunityIcons name="star" size={20} color="#FFC107" />
+              <MaterialCommunityIcons name="star" size={20} color={appColors.warning} />
               <Text
                 variant="titleLarge"
                 style={[styles.sectionTitle, { color: appColors.text }]}
@@ -496,7 +555,10 @@ export default function FoodyFindsResultsScreen() {
 
             <TouchableOpacity
               activeOpacity={0.85}
-              onPress={() => navigation.navigate('RestaurantDetail', { restaurant: featuredRestaurant })}
+              onPress={() => {
+                haptics.tap();
+                navigation.navigate('RestaurantDetail', { restaurant: featuredRestaurant });
+              }}
             >
               {featuredRestaurant.photo_url ? (
                 <ImageBackground
@@ -515,8 +577,8 @@ export default function FoodyFindsResultsScreen() {
                     style={styles.topMatchOverlay}
                   >
                     <View style={styles.matchBadge}>
-                      <MaterialCommunityIcons name="check-circle" size={14} color="#4CAF50" />
-                      <Text variant="labelMedium" style={styles.matchText}>
+                      <MaterialCommunityIcons name="check-circle" size={14} color={appColors.success} />
+                      <Text variant="labelMedium" style={[styles.matchText, { color: appColors.success }]}>
                         {featuredRestaurant.match_score}% Match
                       </Text>
                     </View>
@@ -526,11 +588,11 @@ export default function FoodyFindsResultsScreen() {
                     </Text>
 
                     <View style={styles.topMatchMeta}>
-                      <MaterialCommunityIcons name="silverware-fork-knife" size={16} color="#E3F2FD" />
+                      <MaterialCommunityIcons name="silverware-fork-knife" size={16} color="rgba(255,255,255,0.85)" />
                       <Text variant="bodySmall" style={styles.topMatchMetaText}>
                         {featuredRestaurant.cuisine}
                       </Text>
-                      <MaterialCommunityIcons name="map-marker" size={16} color="#E3F2FD" style={styles.metaSpacer} />
+                      <MaterialCommunityIcons name="map-marker" size={16} color="rgba(255,255,255,0.85)" style={styles.metaSpacer} />
                       <Text variant="bodySmall" style={styles.topMatchMetaText}>
                         {featuredRestaurant.distance_miles.toFixed(1)} mi
                       </Text>
@@ -569,8 +631,8 @@ export default function FoodyFindsResultsScreen() {
                     style={styles.topMatchOverlay}
                   >
                     <View style={styles.matchBadge}>
-                      <MaterialCommunityIcons name="check-circle" size={14} color="#4CAF50" />
-                      <Text variant="labelMedium" style={styles.matchText}>
+                      <MaterialCommunityIcons name="check-circle" size={14} color={appColors.success} />
+                      <Text variant="labelMedium" style={[styles.matchText, { color: appColors.success }]}>
                         {featuredRestaurant.match_score}% Match
                       </Text>
                     </View>
@@ -580,11 +642,11 @@ export default function FoodyFindsResultsScreen() {
                     </Text>
 
                     <View style={styles.topMatchMeta}>
-                      <MaterialCommunityIcons name="silverware-fork-knife" size={16} color="#E3F2FD" />
+                      <MaterialCommunityIcons name="silverware-fork-knife" size={16} color="rgba(255,255,255,0.85)" />
                       <Text variant="bodySmall" style={styles.topMatchMetaText}>
                         {featuredRestaurant.cuisine}
                       </Text>
-                      <MaterialCommunityIcons name="map-marker" size={16} color="#E3F2FD" style={styles.metaSpacer} />
+                      <MaterialCommunityIcons name="map-marker" size={16} color="rgba(255,255,255,0.85)" style={styles.metaSpacer} />
                       <Text variant="bodySmall" style={styles.topMatchMetaText}>
                         {featuredRestaurant.distance_miles.toFixed(1)} mi
                       </Text>
@@ -618,7 +680,7 @@ export default function FoodyFindsResultsScreen() {
         {restaurants.length > 1 && (
           <>
             <View style={styles.sectionHeader}>
-              <MaterialCommunityIcons name="food" size={20} color={theme.colors.primary} />
+              <MaterialCommunityIcons name="food" size={20} color={appColors.primary} />
               <Text
                 variant="titleLarge"
                 style={[styles.sectionTitle, { color: appColors.text }]}
@@ -627,18 +689,16 @@ export default function FoodyFindsResultsScreen() {
               </Text>
             </View>
 
-            {restaurants.slice(1).map((restaurant) => (
-              <TouchableOpacity
-                key={restaurant.id}
-                activeOpacity={0.85}
-                onPress={() => navigation.navigate('RestaurantDetail', { restaurant })}
-              >
-                <LinearGradient
-                  colors={cardGradient}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.restaurantCard}
+            {restaurants.slice(1).map((restaurant, index) => (
+              <AnimatedListItem key={restaurant.id} index={index} animation="fadeInUp">
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    haptics.tap();
+                    navigation.navigate('RestaurantDetail', { restaurant });
+                  }}
                 >
+                  <Card variant="secondary" style={styles.restaurantCard}>
                   {restaurant.photo_url ? (
                     <ImageBackground
                       source={{ uri: restaurant.photo_url }}
@@ -657,58 +717,50 @@ export default function FoodyFindsResultsScreen() {
                     </View>
                   )}
                   <View style={styles.restaurantInfo}>
-                    <Text variant="titleMedium" style={[styles.restaurantName, { color: appColors.cardText }]}
-                    >
+                    <Text variant="titleMedium" style={[styles.restaurantName, { color: appColors.cardText }]}>
                       {restaurant.name}
                     </Text>
-                    <Text variant="bodySmall" style={[styles.restaurantMeta, { color: appColors.textMuted }]}
-                    >
+                    <Text variant="bodySmall" style={[styles.restaurantMeta, { color: appColors.textMuted }]}>
                       {restaurant.cuisine} • {restaurant.distance_miles.toFixed(1)} mi • {'$'.repeat(restaurant.price_level)}
                     </Text>
                     {restaurant.recommendation_loading ? (
                       <View style={styles.recLoadingOverlay}>
-                        <ActivityIndicator size="small" color={theme.colors.primary} />
-                        <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.textMuted }]}
-                        >
+                        <ActivityIndicator size="small" color={appColors.primary} />
+                        <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.textMuted }]}>
                           Analyzing menu...
                         </Text>
                       </View>
                     ) : restaurant.recommended_item ? (
-                      <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.cardText }]}
-                      >
+                      <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.cardText }]}>
                         Best Pick: {restaurant.recommended_item}
                       </Text>
                     ) : (
-                      <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.textMuted }]}
-                      >
+                      <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.textMuted }]}>
                         {restaurant.fallback_reason || 'Checking menu...'}
                       </Text>
                     )}
                     {getEstimatedCaloriesLabel(restaurant) && !restaurant.recommendation_loading ? (
-                      <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.textMuted }]}
-                      >
+                      <Text variant="bodySmall" style={[styles.restaurantSummary, { color: appColors.textMuted }]}>
                         {getEstimatedCaloriesLabel(restaurant)}
                       </Text>
                     ) : null}
                     {restaurant.reliability_label === 'LOW' && !restaurant.recommendation_loading ? (
-                      <Text variant="bodySmall" style={[styles.lowReliabilityText, { color: appColors.textMuted }]}
-                      >
+                      <Text variant="bodySmall" style={[styles.lowReliabilityText, { color: appColors.textMuted }]}>
                         Menu vague - best guess.
                       </Text>
                     ) : null}
                   </View>
                   <View style={styles.restaurantScore}>
-                    <Text variant="titleMedium" style={[styles.scoreValue, { color: theme.colors.primary }]}
-                    >
+                    <Text variant="titleMedium" style={[styles.scoreValue, { color: appColors.primary }]}>
                       {restaurant.match_score}%
                     </Text>
-                    <Text variant="bodySmall" style={[styles.scoreLabel, { color: appColors.textMuted }]}
-                    >
+                    <Text variant="bodySmall" style={[styles.scoreLabel, { color: appColors.textMuted }]}>
                       match
                     </Text>
                   </View>
-                </LinearGradient>
-              </TouchableOpacity>
+                  </Card>
+                </TouchableOpacity>
+              </AnimatedListItem>
             ))}
           </>
         )}
@@ -726,8 +778,9 @@ export default function FoodyFindsResultsScreen() {
             </Text>
           </View>
         )}
-      </ScrollView>
-    </SafeAreaView>
+        </ScrollView>
+      </SafeAreaView>
+    </Animated.View>
   );
 }
 
@@ -750,7 +803,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   headerTitle: {
-    fontWeight: '700',
+    fontFamily: 'Outfit_700Bold',
   },
   headerSubtitleRow: {
     flexDirection: 'row',
@@ -789,7 +842,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   macroValue: {
-    fontWeight: '700',
+    fontFamily: 'Outfit_700Bold',
     marginTop: 6,
   },
   macroLabel: {
@@ -811,7 +864,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   photoRetryText: {
-    fontWeight: '600',
+    fontFamily: 'Outfit_600SemiBold',
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -820,7 +873,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sectionTitle: {
-    fontWeight: '700',
+    fontFamily: 'Outfit_700Bold',
   },
   sectionNoteRow: {
     flexDirection: 'row',
@@ -836,7 +889,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     overflow: 'hidden',
     marginBottom: 28,
-    backgroundColor: '#1E3A5F',
   },
   topMatchImage: {
     borderRadius: 20,
@@ -850,22 +902,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(76, 175, 80, 0.18)',
+    backgroundColor: 'rgba(34, 197, 94, 0.18)',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(76, 175, 80, 0.6)',
+    borderColor: 'rgba(34, 197, 94, 0.6)',
     gap: 6,
     marginBottom: 10,
   },
   matchText: {
-    color: '#4CAF50',
-    fontWeight: '600',
+    fontFamily: 'Outfit_600SemiBold',
   },
   topMatchName: {
     color: '#FFFFFF',
-    fontWeight: '700',
+    fontFamily: 'Outfit_700Bold',
   },
   topMatchMeta: {
     flexDirection: 'row',
@@ -874,21 +925,21 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   topMatchMetaText: {
-    color: '#E3F2FD',
+    color: 'rgba(255,255,255,0.85)',
   },
   metaSpacer: {
     marginLeft: 6,
   },
   topMatchSummary: {
-    color: '#E3F2FD',
+    color: 'rgba(255,255,255,0.85)',
     marginTop: 8,
   },
   topMatchPick: {
-    color: '#E3F2FD',
+    color: 'rgba(255,255,255,0.85)',
     marginTop: 8,
   },
   topMatchEstimate: {
-    color: '#E3F2FD',
+    color: 'rgba(255,255,255,0.85)',
     marginTop: 4,
   },
   restaurantCard: {
@@ -918,7 +969,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   restaurantName: {
-    fontWeight: '600',
+    fontFamily: 'Outfit_600SemiBold',
   },
   restaurantMeta: {
     marginTop: 4,
@@ -941,7 +992,7 @@ const styles = StyleSheet.create({
     marginLeft: 10,
   },
   scoreValue: {
-    fontWeight: '700',
+    fontFamily: 'Outfit_700Bold',
   },
   scoreLabel: {
     textTransform: 'uppercase',
@@ -953,11 +1004,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptyTitle: {
-    fontWeight: '600',
+    fontFamily: 'Outfit_600SemiBold',
     marginTop: 16,
     marginBottom: 6,
   },
   emptyText: {
     textAlign: 'center',
+  },
+  loadingStageIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 16,
+    paddingVertical: 12,
   },
 });

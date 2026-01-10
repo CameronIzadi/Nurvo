@@ -2,6 +2,7 @@ import React, { useState, useRef, useCallback } from 'react';
 import { View, StyleSheet, PanResponder, Dimensions } from 'react-native';
 import { Text } from 'react-native-paper';
 import Svg, { Path, Circle, Line, G, Text as SvgText } from 'react-native-svg';
+import { useTheme } from '../context/ThemeContext';
 
 type DataPoint = {
   date: string;
@@ -18,6 +19,8 @@ type Props = {
   activePointColor?: string;
   gridColor?: string;
   labelColor?: string;
+  tooltipTextColor?: string;
+  tooltipLabelColor?: string;
   valueFormatter?: (value: number) => string;
   showGrid?: boolean;
   todayIndex?: number;
@@ -38,11 +41,13 @@ export default function InteractiveLineGraph({
   data,
   width = DEFAULT_WIDTH,
   height = DEFAULT_HEIGHT,
-  lineColor = '#13c8ec',
-  pointColor = '#13c8ec',
-  activePointColor = '#FF6B35',
-  gridColor = 'rgba(255, 255, 255, 0.08)',
-  labelColor = '#90A4AE',
+  lineColor,
+  pointColor,
+  activePointColor,
+  gridColor,
+  labelColor,
+  tooltipTextColor,
+  tooltipLabelColor,
   valueFormatter = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`,
   showGrid = true,
   todayIndex,
@@ -51,6 +56,19 @@ export default function InteractiveLineGraph({
   axisLabelY,
   showXAxisLabels = true,
 }: Props) {
+  // Get theme colors for defaults
+  const { appColors } = useTheme();
+
+  // Use theme-aware defaults when props not provided
+  const colors = {
+    line: lineColor ?? appColors.primary,
+    point: pointColor ?? appColors.primary,
+    activePoint: activePointColor ?? appColors.warning,
+    grid: gridColor ?? appColors.divider,
+    label: labelColor ?? appColors.textSoft,
+    tooltipText: tooltipTextColor ?? appColors.cardText,
+    tooltipLabel: tooltipLabelColor ?? appColors.textMuted,
+  };
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [tooltipSize, setTooltipSize] = useState({ width: 0, height: 0 });
 
@@ -155,8 +173,8 @@ export default function InteractiveLineGraph({
           }
           pointerEvents="none"
         >
-          <Text style={styles.tooltipDate}>{activeData.label}</Text>
-          <Text style={styles.tooltipValue}>{valueFormatter(activeData.value)} lbs</Text>
+          <Text style={[styles.tooltipDate, { color: colors.tooltipLabel }]}>{activeData.label}</Text>
+          <Text style={[styles.tooltipValue, { color: colors.tooltipText }]}>{valueFormatter(activeData.value)} lbs</Text>
         </View>
       )}
       <Svg width={width} height={height} {...panResponder.panHandlers}>
@@ -166,20 +184,20 @@ export default function InteractiveLineGraph({
             y1={zeroY}
             x2={width - paddingRight}
             y2={zeroY}
-            stroke={gridColor}
+            stroke={colors.grid}
             strokeWidth={1}
             strokeDasharray="4,4"
           />
         )}
 
-        <Path d={linePath} stroke={lineColor} strokeWidth={2.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <Path d={linePath} stroke={colors.line} strokeWidth={2.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
 
         {yTickValues.map((value) => (
           <SvgText
             key={`y-tick-${value}`}
             x={paddingLeft - 8}
             y={getY(value) + 3}
-            fill={labelColor}
+            fill={colors.label}
             fontSize="10"
             textAnchor="end"
           >
@@ -191,7 +209,7 @@ export default function InteractiveLineGraph({
           <SvgText
             x={4}
             y={12}
-            fill={labelColor}
+            fill={colors.label}
             fontSize="10"
             textAnchor="start"
           >
@@ -203,7 +221,7 @@ export default function InteractiveLineGraph({
           <SvgText
             x={paddingLeft + graphWidth / 2}
             y={height - 4}
-            fill={labelColor}
+            fill={colors.label}
             fontSize="10"
             textAnchor="middle"
           >
@@ -223,7 +241,7 @@ export default function InteractiveLineGraph({
                 cx={x}
                 cy={y}
                 r={isActive ? 8 : isToday ? 6 : 4}
-                fill={isActive ? activePointColor : pointColor}
+                fill={isActive ? colors.activePoint : colors.point}
               />
               {isToday && !isActive && (
                 <Circle
@@ -231,7 +249,7 @@ export default function InteractiveLineGraph({
                   cy={y}
                   r={8}
                   fill="transparent"
-                  stroke={pointColor}
+                  stroke={colors.point}
                   strokeWidth={1.5}
                   opacity={0.5}
                 />
@@ -248,7 +266,11 @@ export default function InteractiveLineGraph({
             return (
               <Text
                 key={d.date}
-                style={[styles.label, { color: labelColor }, isToday && styles.labelToday]}
+                style={[
+                  styles.label,
+                  { color: colors.label },
+                  isToday && { fontWeight: '700', color: colors.point },
+                ]}
               >
                 {d.label}
               </Text>
@@ -270,12 +292,10 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   tooltipDate: {
-    color: '#B0BEC5',
     fontSize: 11,
     fontWeight: '600',
   },
   tooltipValue: {
-    color: '#E8EEF2',
     fontSize: 14,
     fontWeight: '700',
   },
@@ -289,9 +309,5 @@ const styles = StyleSheet.create({
     fontSize: 11,
     textAlign: 'center',
     width: 16,
-  },
-  labelToday: {
-    fontWeight: '700',
-    color: '#13c8ec',
   },
 });

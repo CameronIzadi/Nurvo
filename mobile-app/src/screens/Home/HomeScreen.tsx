@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, LayoutAnimation, Platform, UIManager, Dimensions } from 'react-native';
 import { Text, Button, ActivityIndicator, Snackbar } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -6,15 +6,18 @@ import { useFocusEffect, useNavigation, useRoute, RouteProp } from '@react-navig
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import Animated from 'react-native-reanimated';
 import * as Localization from 'expo-localization';
 import { useUser } from '../../context/UserContext';
-import { useTheme } from '../../context/ThemeContext';
+import { useTheme, useAnimatedBackground } from '../../context/ThemeContext';
 import { api } from '../../services/api';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
-import InteractiveLineGraph from '../../components/InteractiveLineGraph';
+import { Card, DataValue, MacroValue, AnimatedProgressBar, SkeletonHeroCard, SkeletonMacros, SkeletonCard, WeightGraph, DailyMealsCard } from '../../components';
+import type { WeightDataPoint } from '../../components/WeightGraph';
 import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
 import { MACRO_META, MacroMeta } from '../../utils/macros';
 import { MainTabParamList } from '../../navigation/MainTabNavigator';
+import { typography } from '../../config/designSystem';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -68,6 +71,15 @@ type WeeklyRecapInfo = {
 
 type MealWindow = 'breakfast' | 'lunch' | 'dinner';
 
+type TodayMeal = {
+  id: string;
+  food_name: string;
+  calories: number;
+  image_url?: string;
+  logged_at: string;
+  meal_type: MealWindow;
+};
+
 const MEAL_WINDOW_LABELS: Record<MealWindow, string> = {
   breakfast: 'Breakfast',
   lunch: 'Lunch',
@@ -85,6 +97,7 @@ const toPounds = (kg?: number | null) => (kg ? Number((kg * 2.205).toFixed(1)) :
 
 type MacroBarProps = {
   macro: MacroMeta;
+  macroType: 'calories' | 'protein' | 'carbs' | 'fat';
   current: number;
   target: number;
   cardText: string;
@@ -93,10 +106,10 @@ type MacroBarProps = {
 
 const MacroBar = React.memo(function MacroBar({
   macro,
+  macroType,
   current,
   target,
   cardText,
-  cardTextMuted,
 }: MacroBarProps) {
   const progress = target > 0 ? Math.min(current / target, 1) : 0;
   return (
@@ -110,18 +123,23 @@ const MacroBar = React.memo(function MacroBar({
             {macro.label}
           </Text>
         </View>
-        <Text variant="bodySmall" style={[styles.macroValue, { color: cardTextMuted }]}>
-          {current}/{target}
-        </Text>
-      </View>
-      <View style={[styles.macroTrack, { backgroundColor: macro.track }]}>
-        <LinearGradient
-          colors={macro.gradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={[styles.macroBar, { width: `${progress * 100}%` }]}
+        <MacroValue
+          type={macroType}
+          current={Math.round(current)}
+          target={Math.round(target)}
+          size="small"
+          animate={true}
+          showUnit={macroType !== 'calories'}
         />
       </View>
+      <AnimatedProgressBar
+        progress={progress}
+        colors={macro.gradient}
+        trackColor={macro.track}
+        height={6}
+        borderRadius={3}
+        duration={600}
+      />
     </View>
   );
 });
@@ -133,6 +151,7 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 export default function HomeScreen() {
   const { user } = useUser();
   const { theme, isDark, appColors } = useTheme();
+  const animatedBg = useAnimatedBackground();
   const isFree = user?.tier === 'free';
   const isPro = user?.tier === 'pro';
   const navigation = useNavigation();
@@ -140,6 +159,7 @@ export default function HomeScreen() {
   const openUpgrade = useUpgradeNavigation();
   const tabBarHeight = useBottomTabBarHeight();
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
+  const [todayMeals, setTodayMeals] = useState<TodayMeal[]>([]);
   const [loading, setLoading] = useState(true);
   const [showMealTargets, setShowMealTargets] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
@@ -154,22 +174,24 @@ export default function HomeScreen() {
   const cardDivider = appColors.divider;
   const cardItemBackground = appColors.cardItem;
   const cardItemBackgroundAlt = appColors.cardItemAlt;
-  const inactiveDayColor = isDark ? '#37474F' : appColors.surfaceAlt;
+  const inactiveDayColor = appColors.surfaceAlt;
   const upgradeTitleColor = appColors.cardText;
   const upgradeSubtitleColor = appColors.cardTextMuted;
-  const tipBadgeColor = isDark ? '#13c8ec' : appColors.cardText;
   const locale = Localization.getLocales?.()?.[0]?.languageTag || Localization.locale || 'en-US';
   const shortDateFormatter = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
-  const weekdayFormatter = new Intl.DateTimeFormat(locale, { weekday: 'short' });
 
   const fetchDashboard = useCallback(async () => {
     const showLoading = !hasFetchedRef.current;
     if (showLoading) setLoading(true);
 
     try {
-      const response = await api.getDashboard();
-      if (response.success && response.dashboard) {
-        const d = response.dashboard;
+      const [dashboardResponse, mealsResponse] = await Promise.all([
+        api.getDashboard(),
+        api.getMeals(), // Gets today's meals by default
+      ]);
+
+      if (dashboardResponse.success && dashboardResponse.dashboard) {
+        const d = dashboardResponse.dashboard;
         setDashboardData({
           projected_weight_change: d.projection?.projected_change_lbs || 0,
           avg_daily_calories: d.today?.calories || 0,
@@ -185,6 +207,10 @@ export default function HomeScreen() {
           trends: d.trends || null,
           weekly_recap: d.weekly_recap || null,
         });
+      }
+
+      if (mealsResponse.success && mealsResponse.meals) {
+        setTodayMeals(mealsResponse.meals);
       }
     } catch (err) {
       console.error('Dashboard fetch error:', err);
@@ -266,7 +292,7 @@ export default function HomeScreen() {
     setShowMealTargets((prev) => !prev);
   };
 
-  const trackColor = isOnTrack ? '#4CAF50' : '#FF6B6B';
+  const trackColor = isOnTrack ? appColors.success : appColors.error;
   const mealWindow = data.meal_window || getMealWindowForHour(new Date().getHours());
   const mealWindowLabel = MEAL_WINDOW_LABELS[mealWindow];
   const currentMealTargets = data.targets?.meals?.[mealWindow] || null;
@@ -275,37 +301,72 @@ export default function HomeScreen() {
   const trendRange = formatDateRange(data.trends?.week_start, data.trends?.week_end);
   const weeklyRecap = data.weekly_recap;
   const weeklyRecapRange = formatDateRange(weeklyRecap?.week_start, weeklyRecap?.week_end);
-  const targetWeeklyChange = data.trends?.target_weekly_change_lbs ?? 0;
-  const todayProjection =
-    data.trends?.days?.[data.trends?.today_index ?? 0]?.projected_change_lbs ?? null;
-
-  const graphData = trendDays.map((day) => {
-    const dateObj = new Date(`${day.date}T00:00:00`);
-    const dayName = weekdayFormatter.format(dateObj);
-    return {
-      date: day.date,
-      label: dayName,
-      value: day.projected_change_lbs,
-    };
-  });
+  const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const startingWeightLbs = user?.profile?.weight_kg ? user.profile.weight_kg * 2.205 : data.current_weight;
+  const weightGraphData = useMemo<WeightDataPoint[]>(() => {
+    if (!trendDays.length || !startingWeightLbs) return [];
+    let cumulativeChange = 0;
+    return trendDays.map((day, index) => {
+      cumulativeChange += day.projected_change_lbs;
+      return {
+        date: day.date,
+        weight: startingWeightLbs + cumulativeChange,
+        label: dayLabels[index] || '',
+      };
+    });
+  }, [trendDays, startingWeightLbs]);
+  const currentWeightLbs = useMemo(() => {
+    if (!weightGraphData.length) return startingWeightLbs;
+    const todayIndex = data.trends?.today_index;
+    const effectiveIndex =
+      typeof todayIndex === 'number'
+        ? Math.min(Math.max(todayIndex, 0), weightGraphData.length - 1)
+        : weightGraphData.length - 1;
+    return weightGraphData[effectiveIndex]?.weight ?? startingWeightLbs;
+  }, [weightGraphData, data.trends?.today_index, startingWeightLbs]);
 
   if (loading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: appColors.background }]}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text
-            variant="bodyLarge"
-            style={[styles.loadingText, { color: theme.colors.onSurfaceVariant }]}
-          >
-            Loading dashboard...
-          </Text>
-        </View>
-      </SafeAreaView>
+      <Animated.View style={[styles.container, animatedBg]}>
+        <SafeAreaView style={styles.container}>
+          <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
+            {/* Header skeleton */}
+            <View style={styles.header}>
+              <View style={styles.consistencyHeader}>
+                <View style={[styles.dayStrip, styles.headerDayStrip]}>
+                  {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+                    <View
+                      key={`header-skeleton-${day}`}
+                      style={[styles.dayBar, { backgroundColor: appColors.surfaceAlt }]}
+                    />
+                  ))}
+                </View>
+                <View
+                  style={{
+                    width: 92,
+                    height: 12,
+                    borderRadius: 6,
+                    backgroundColor: appColors.surfaceAlt,
+                    marginTop: 8,
+                  }}
+                />
+              </View>
+            </View>
+            {/* Hero card skeleton */}
+            <SkeletonHeroCard style={styles.heroCard} />
+            {/* Macros skeleton */}
+            <SkeletonMacros style={styles.macroCard} />
+            {/* Up Next skeleton */}
+            <SkeletonCard style={{ marginBottom: 20 }} />
+            {/* Trends skeleton */}
+            <SkeletonCard style={{ marginBottom: 16 }} />
+          </ScrollView>
+        </SafeAreaView>
+      </Animated.View>
     );
   }
 
-  const renderUpNextItem = (macro: MacroMeta, value: string) => (
+  const renderUpNextItem = (macro: MacroMeta, macroType: 'calories' | 'protein' | 'carbs' | 'fat', value: number) => (
     <View style={[styles.upNextItem, { backgroundColor: cardItemBackground }]}>
       <View style={styles.upNextLabelRow}>
         <View style={[styles.upNextIconWrap, { backgroundColor: `${macro.color}22` }]}>
@@ -318,9 +379,13 @@ export default function HomeScreen() {
           {macro.label}
         </Text>
       </View>
-      <Text variant="titleMedium" style={[styles.upNextValue, { color: cardText }]}>
-        {value}
-      </Text>
+      <MacroValue
+        type={macroType}
+        current={value}
+        size="medium"
+        animate={true}
+        showUnit={macroType !== 'calories'}
+      />
     </View>
   );
 
@@ -341,31 +406,36 @@ export default function HomeScreen() {
   };
 
   return (
-    <SafeAreaView
-      edges={['top', 'left', 'right']}
-      style={[
-        styles.container,
-        { backgroundColor: appColors.background },
-      ]}
-    >
-      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
+    <Animated.View style={[styles.container, animatedBg]}>
+      <SafeAreaView
+        edges={['top', 'left', 'right']}
+        style={styles.container}
+      >
+        <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
         {/* Header */}
         <View style={styles.header}>
-          <Text variant="headlineMedium" style={[styles.pageTitle, { color: theme.colors.onBackground }]}>
-            Dashboard
-          </Text>
-          <TouchableOpacity onPress={() => navigation.navigate('Profile' as never)}>
-            <MaterialCommunityIcons name="cog" size={24} color={theme.colors.onSurfaceVariant} />
-          </TouchableOpacity>
+          <View style={styles.consistencyHeader}>
+            <View style={[styles.dayStrip, styles.headerDayStrip]}>
+              {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+                <View
+                  key={`header-day-${day}`}
+                  style={[
+                    styles.dayBar,
+                    day <= data.days_tracked
+                      ? { backgroundColor: appColors.primary }
+                      : { backgroundColor: inactiveDayColor },
+                  ]}
+                />
+              ))}
+            </View>
+            <Text variant="labelSmall" style={[styles.consistencyLabel, { color: cardTextSoft }]}>
+              Consistency
+            </Text>
+          </View>
         </View>
 
         {/* Hero Metric - Focal Point */}
-        <LinearGradient
-          colors={cardGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.heroCard}
-        >
+        <Card variant="hero" style={styles.heroCard}>
           <View style={styles.heroHeader}>
             <View style={[styles.trackBadge, { backgroundColor: isOnTrack ? 'rgba(76, 175, 80, 0.15)' : 'rgba(255, 107, 107, 0.15)' }]}>
               <MaterialCommunityIcons
@@ -380,14 +450,15 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.heroMetric}>
-            <Text variant="displayLarge" style={[styles.heroValue, { color: cardText }]}>
-              {data.projected_weight_change > 0 ? '+' : ''}
-              {data.projected_weight_change.toFixed(1)}
-            </Text>
-            <Text variant="titleMedium" style={[styles.heroUnit, { color: cardTextMuted }]}>
-              {' '}
-              lbs
-            </Text>
+            <DataValue
+              value={data.projected_weight_change}
+              format="signedDecimal"
+              decimals={1}
+              unit="lbs"
+              color={cardText}
+              size="hero"
+              animate={true}
+            />
           </View>
 
           <Text variant="bodyMedium" style={[styles.heroLabel, { color: cardTextMuted }]}>
@@ -402,7 +473,7 @@ export default function HomeScreen() {
               This week · {getWeekDateRange()}
             </Text>
           </View>
-        </LinearGradient>
+        </Card>
 
         {/* Macro Control Panel */}
         <View style={styles.sectionHeader}>
@@ -411,14 +482,10 @@ export default function HomeScreen() {
           </Text>
         </View>
 
-        <LinearGradient
-          colors={cardGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.macroCard}
-        >
+        <Card variant="primary" style={styles.macroCard}>
           <MacroBar
             macro={MACRO_META.calories}
+            macroType="calories"
             current={data.avg_daily_calories}
             target={data.target_calories}
             cardText={cardText}
@@ -426,6 +493,7 @@ export default function HomeScreen() {
           />
           <MacroBar
             macro={MACRO_META.protein}
+            macroType="protein"
             current={data.avg_daily_protein}
             target={data.target_protein}
             cardText={cardText}
@@ -433,72 +501,21 @@ export default function HomeScreen() {
           />
           <MacroBar
             macro={MACRO_META.fat}
+            macroType="fat"
             current={data.avg_daily_fat}
             target={data.target_fat}
             cardText={cardText}
             cardTextMuted={cardTextMuted}
           />
-        </LinearGradient>
+        </Card>
 
-        {/* Secondary Cards */}
-        <View style={styles.secondaryGrid}>
-          {/* Consistency Card - Minimal 7-day strip */}
-          <LinearGradient
-            colors={cardGradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.consistencyCard}
-          >
-            <MaterialCommunityIcons name="calendar-check" size={18} color={cardText} />
-            <Text variant="labelMedium" style={[styles.secondaryLabel, { color: cardTextSoft }]}>
-              Consistency
-            </Text>
-            <Text variant="headlineMedium" style={[styles.secondaryValue, { color: cardText }]}>
-              {data.days_tracked}
-              <Text variant="bodyMedium" style={[styles.secondarySub, { color: cardTextFaint }]}>
-                /7
-              </Text>
-            </Text>
-            <View style={styles.dayStrip}>
-              {[1, 2, 3, 4, 5, 6, 7].map((day) => (
-                <View
-                  key={day}
-                  style={[
-                    styles.dayBar,
-                    day <= data.days_tracked
-                      ? { backgroundColor: '#13c8ec' }
-                      : { backgroundColor: inactiveDayColor },
-                  ]}
-                />
-              ))}
-            </View>
-          </LinearGradient>
-
-          {/* AI Tip Card - with accent border */}
-          <LinearGradient
-            colors={cardGradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.tipCard}
-          >
-            <View style={styles.tipAccent} />
-            <View style={styles.tipHeader}>
-              <MaterialCommunityIcons
-                name={data.days_tracked > 0 ? 'lightbulb-outline' : 'lock-outline'}
-                size={16}
-                color="#13c8ec"
-              />
-              <Text variant="labelSmall" style={[styles.tipBadge, { color: tipBadgeColor }]}>
-                AI TIP
-              </Text>
-            </View>
-            <Text variant="bodyMedium" style={[styles.tipText, { color: cardTextMuted }]}>
-              {data.days_tracked > 0
-                ? "You're slightly under on protein. A Greek yogurt snack would bridge the gap perfectly."
-                : 'Log meals for a day to unlock tips. We tailor insights once we have data.'}
-            </Text>
-          </LinearGradient>
+        {/* Today's Meals */}
+        <View style={styles.sectionHeader}>
+          <Text variant="titleLarge" style={[styles.sectionTitle, { color: theme.colors.onBackground }]}>
+            Today's Meals
+          </Text>
         </View>
+        <DailyMealsCard meals={todayMeals} />
 
         {/* Upgrade Card (Free Tier) */}
         {isFree && (
@@ -537,12 +554,7 @@ export default function HomeScreen() {
         </View>
 
         <TouchableOpacity activeOpacity={0.9} onPress={handleToggleMealTargets}>
-          <LinearGradient
-            colors={cardGradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.upNextCard}
-          >
+          <Card variant="primary" style={styles.upNextCard}>
             <View style={styles.upNextHeader}>
               <View>
                 <Text variant="titleMedium" style={[styles.upNextTitle, { color: cardText }]}>
@@ -564,10 +576,10 @@ export default function HomeScreen() {
 
             {currentMealTargets ? (
               <View style={styles.upNextGrid}>
-                {renderUpNextItem(MACRO_META.calories, `${currentMealTargets.calories}`)}
-                {renderUpNextItem(MACRO_META.protein, `${currentMealTargets.protein_g}g`)}
-                {renderUpNextItem(MACRO_META.carbs, `${currentMealTargets.carbs_g}g`)}
-                {renderUpNextItem(MACRO_META.fat, `${currentMealTargets.fat_g}g`)}
+                {renderUpNextItem(MACRO_META.calories, 'calories', currentMealTargets.calories)}
+                {renderUpNextItem(MACRO_META.protein, 'protein', currentMealTargets.protein_g)}
+                {renderUpNextItem(MACRO_META.carbs, 'carbs', currentMealTargets.carbs_g)}
+                {renderUpNextItem(MACRO_META.fat, 'fat', currentMealTargets.fat_g)}
               </View>
             ) : (
               <Text variant="bodySmall" style={[styles.upNextEmptyText, { color: cardTextMuted }]}>
@@ -596,48 +608,38 @@ export default function HomeScreen() {
                 </View>
               </>
             ) : null}
-          </LinearGradient>
+          </Card>
         </TouchableOpacity>
 
         {weeklyRecap?.available && (
           <TouchableOpacity activeOpacity={0.9} onPress={isPro ? handleOpenWeeklyRecap : handleUpgrade}>
-            <LinearGradient
-              colors={cardGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.recapCard}
-            >
-            <View style={styles.recapHeaderRow}>
-              <View>
-                <Text variant="titleMedium" style={[styles.recapTitle, { color: cardText }]}>
-                  Weekly Recap
-                </Text>
-                <Text variant="labelSmall" style={[styles.recapSubtitle, { color: cardTextSoft }]}>
-                  {weeklyRecapRange ? `Week of ${weeklyRecapRange}` : 'Last week'}
-                </Text>
+            <Card variant="secondary" style={styles.recapCard}>
+              <View style={styles.recapHeaderRow}>
+                <View>
+                  <Text variant="titleMedium" style={[styles.recapTitle, { color: cardText }]}>
+                    Weekly Recap
+                  </Text>
+                  <Text variant="labelSmall" style={[styles.recapSubtitle, { color: cardTextSoft }]}>
+                    {weeklyRecapRange ? `Week of ${weeklyRecapRange}` : 'Last week'}
+                  </Text>
+                </View>
+                <MaterialCommunityIcons
+                  name={isPro ? 'chevron-right' : 'lock'}
+                  size={22}
+                  color={cardTextMuted}
+                />
               </View>
-              <MaterialCommunityIcons
-                name={isPro ? 'chevron-right' : 'lock'}
-                size={22}
-                color={cardTextMuted}
-              />
-            </View>
               <Text variant="bodySmall" style={[styles.recapHint, { color: cardTextMuted }]}>
                 {isPro
                   ? 'Tap to view your AI recap and weekly highlights.'
                   : 'Upgrade to Pro to unlock your weekly AI recap.'}
               </Text>
-            </LinearGradient>
+            </Card>
           </TouchableOpacity>
         )}
 
         <TouchableOpacity activeOpacity={0.9} onPress={handleOpenTrends}>
-          <LinearGradient
-            colors={cardGradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.trendCard}
-          >
+          <Card variant="primary" style={styles.trendCard}>
             <View style={styles.trendHeaderRow}>
               <View>
                 <Text variant="titleMedium" style={[styles.trendTitle, { color: cardText }]}>
@@ -650,49 +652,29 @@ export default function HomeScreen() {
               <MaterialCommunityIcons name="chevron-right" size={22} color={cardTextMuted} />
             </View>
 
-            {graphData.length > 0 ? (
-              <>
-                <View style={styles.trendSummaryRow}>
-                  <Text variant="bodySmall" style={[styles.trendSummaryLabel, { color: cardTextMuted }]}>
-                    Goal {targetWeeklyChange > 0 ? '+' : ''}
-                    {targetWeeklyChange.toFixed(1)} lbs/wk
-                  </Text>
-                  {todayProjection != null && (
-                    <Text variant="bodySmall" style={[styles.trendSummaryValue, { color: cardTextMuted }]}>
-                      Today {todayProjection > 0 ? '+' : ''}
-                      {todayProjection.toFixed(1)} lbs
-                    </Text>
-                  )}
-                </View>
-                <View style={styles.graphContainer}>
-                  <InteractiveLineGraph
-                    data={graphData}
-                    width={SCREEN_WIDTH - 80}
-                    height={190}
-                    todayIndex={data.trends?.today_index}
-                  />
-                </View>
-                <Text variant="labelSmall" style={[styles.graphHint, { color: cardTextFaint }]}>
-                  Hold to see daily details
-                </Text>
-              </>
-            ) : (
-              <Text variant="bodySmall" style={[styles.trendEmptyText, { color: cardTextMuted }]}>
-                Log meals to start tracking your daily pace.
-              </Text>
-            )}
-          </LinearGradient>
+            <View style={styles.graphContainer}>
+              <WeightGraph
+                data={weightGraphData}
+                width={SCREEN_WIDTH - 80}
+                height={320}
+                startingWeight={startingWeightLbs}
+                currentWeight={currentWeightLbs}
+                unit="lbs"
+              />
+            </View>
+          </Card>
         </TouchableOpacity>
-      </ScrollView>
-      <Snackbar
-        visible={toastVisible}
-        onDismiss={() => setToastVisible(false)}
-        duration={3000}
-        style={styles.toast}
-      >
-        {toastMessage || ''}
-      </Snackbar>
-    </SafeAreaView>
+        </ScrollView>
+        <Snackbar
+          visible={toastVisible}
+          onDismiss={() => setToastVisible(false)}
+          duration={3000}
+          style={styles.toast}
+        >
+          {toastMessage || ''}
+        </Snackbar>
+      </SafeAreaView>
+    </Animated.View>
   );
 }
 
@@ -716,19 +698,19 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 24,
+    alignItems: 'flex-start',
+    marginBottom: 20,
   },
-  pageTitle: {
-    fontWeight: 'bold',
+  consistencyHeader: {
+    alignItems: 'flex-start',
+  },
+  consistencyLabel: {
+    fontFamily: 'Outfit_600SemiBold',
+    marginTop: 8,
   },
 
   // Hero Card - Focal Point
   heroCard: {
-    padding: 24,
-    borderRadius: 20,
     marginBottom: 32,
   },
   heroHeader: {
@@ -745,7 +727,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   trackText: {
-    fontWeight: '600',
+    fontFamily: 'Outfit_600SemiBold',
     fontSize: 12,
   },
   heroMetric: {
@@ -754,17 +736,14 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   heroValue: {
-    color: '#E8EEF2',
-    fontWeight: 'bold',
+    fontFamily: 'Outfit_700Bold',
     fontSize: 56,
     lineHeight: 64,
   },
   heroUnit: {
-    color: '#B0BEC5',
-    fontWeight: '500',
+    fontFamily: 'Outfit_500Medium',
   },
   heroLabel: {
-    color: '#B0BEC5',
     marginBottom: 20,
   },
   heroFooter: {
@@ -773,16 +752,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.08)',
   },
   heroFooterLabel: {
-    color: '#78909C',
-    fontWeight: '700',
+    fontFamily: 'Outfit_700Bold',
     letterSpacing: 1,
   },
   heroFooterValue: {
-    color: '#B0BEC5',
-    fontWeight: '500',
+    fontFamily: 'Outfit_500Medium',
   },
 
   // Section Header
@@ -790,13 +766,11 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   sectionTitle: {
-    fontWeight: 'bold',
+    fontFamily: 'Outfit_700Bold',
   },
 
   // Macro Control Panel
   macroCard: {
-    padding: 20,
-    borderRadius: 20,
     marginBottom: 32,
     gap: 16,
   },
@@ -821,17 +795,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   macroLabel: {
-    color: '#E8EEF2',
-    fontWeight: '500',
+    fontFamily: 'Outfit_500Medium',
   },
   macroValue: {
-    color: '#B0BEC5',
     fontSize: 13,
   },
   macroTrack: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#37474F',
     overflow: 'hidden',
   },
   macroBar: {
@@ -839,70 +810,18 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
 
-  // Secondary Cards
-  secondaryGrid: {
-    flexDirection: 'row',
-    gap: 16,
-    marginBottom: 24,
-  },
-  consistencyCard: {
-    flex: 1,
-    padding: 16,
-    borderRadius: 16,
-    gap: 8,
-  },
-  secondaryLabel: {
-    color: '#90A4AE',
-    marginTop: 4,
-  },
-  secondaryValue: {
-    color: '#E8EEF2',
-    fontWeight: 'bold',
-  },
-  secondarySub: {
-    color: '#78909C',
-  },
   dayStrip: {
     flexDirection: 'row',
     gap: 3,
     marginTop: 8,
   },
+  headerDayStrip: {
+    marginTop: 0,
+  },
   dayBar: {
     flex: 1,
     height: 28,
     borderRadius: 3,
-  },
-
-  // AI Tip Card
-  tipCard: {
-    flex: 1.2,
-    padding: 16,
-    borderRadius: 16,
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  tipAccent: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 3,
-    backgroundColor: '#13c8ec',
-  },
-  tipHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 10,
-  },
-  tipBadge: {
-    color: '#13c8ec',
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  tipText: {
-    color: '#B0BEC5',
-    lineHeight: 20,
   },
 
   // Upgrade Card
@@ -920,14 +839,12 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   upgradeButtonLabel: {
-    color: '#212121',
-    fontWeight: '700',
+    color: '#18181B',
+    fontFamily: 'Outfit_700Bold',
   },
 
   // Up Next
   upNextCard: {
-    borderRadius: 20,
-    padding: 20,
     gap: 16,
     marginBottom: 24,
   },
@@ -942,11 +859,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   upNextTitle: {
-    color: '#E8EEF2',
-    fontWeight: '700',
+    fontFamily: 'Outfit_700Bold',
   },
   upNextSubtitle: {
-    color: '#90A4AE',
     marginTop: 2,
   },
   upNextGrid: {
@@ -956,13 +871,11 @@ const styles = StyleSheet.create({
   },
   upNextItem: {
     flexBasis: '48%',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
     borderRadius: 12,
     padding: 12,
     gap: 4,
   },
   upNextLabel: {
-    color: '#90A4AE',
     letterSpacing: 0.4,
   },
   upNextLabelRow: {
@@ -978,36 +891,26 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   upNextValue: {
-    color: '#E8EEF2',
-    fontWeight: '600',
+    fontFamily: 'Outfit_600SemiBold',
   },
-  upNextEmptyText: {
-    color: '#B0BEC5',
-  },
+  upNextEmptyText: {},
   upNextDivider: {
     height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
   upNextFullGrid: {
     gap: 10,
   },
   upNextFullItem: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
     borderRadius: 12,
     padding: 12,
   },
   upNextFullTitle: {
-    color: '#B0BEC5',
     letterSpacing: 0.4,
     marginBottom: 4,
   },
-  upNextFullValue: {
-    color: '#E8EEF2',
-  },
+  upNextFullValue: {},
 
   recapCard: {
-    borderRadius: 20,
-    padding: 20,
     gap: 10,
     marginBottom: 24,
   },
@@ -1017,20 +920,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   recapTitle: {
-    color: '#E8EEF2',
-    fontWeight: '700',
+    fontFamily: 'Outfit_700Bold',
   },
   recapSubtitle: {
-    color: '#90A4AE',
     marginTop: 2,
   },
-  recapHint: {
-    color: '#B0BEC5',
-  },
+  recapHint: {},
 
   trendCard: {
-    borderRadius: 20,
-    padding: 20,
     gap: 12,
     marginBottom: 16,
   },
@@ -1040,34 +937,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   trendTitle: {
-    color: '#E8EEF2',
-    fontWeight: '700',
+    fontFamily: 'Outfit_700Bold',
   },
   trendSubtitle: {
-    color: '#90A4AE',
     marginTop: 2,
-  },
-  trendSummaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  trendSummaryLabel: {
-    color: '#B0BEC5',
-  },
-  trendSummaryValue: {
-    color: '#B0BEC5',
   },
   graphContainer: {
     alignItems: 'center',
     marginTop: 8,
-  },
-  graphHint: {
-    color: '#78909C',
-    textAlign: 'center',
-    marginTop: 4,
-  },
-  trendEmptyText: {
-    color: '#B0BEC5',
   },
 });

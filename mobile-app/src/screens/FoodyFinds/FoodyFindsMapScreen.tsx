@@ -16,6 +16,9 @@ import { showRevenueCatPaywall } from '../../services/revenuecat';
 import { useFoodyFinds } from '../../context/FoodyFindsContext';
 import { ServiceStyle } from '../../types/foodyFinds';
 import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
+import { darkMapStyle } from '../../config/mapStyles';
+import { Card } from '../../components';
+import { haptics } from '../../utils/haptics';
 
 type FoodyFindsStackParamList = {
   FoodyFindsMap: undefined;
@@ -44,8 +47,6 @@ export default function FoodyFindsMapScreen() {
   const [selectedMeal, setSelectedMeal] = useState<'breakfast' | 'lunch' | 'dinner'>('lunch');
   const [selectedRadius, setSelectedRadius] = useState(5);
   const [selectedServiceStyle, setSelectedServiceStyle] = useState<ServiceStyle>('quick_bite');
-  const cardGradient = appColors.cardGradient;
-
   const mealOptions = [
     { value: 'breakfast', label: 'Breakfast' },
     { value: 'lunch', label: 'Lunch' },
@@ -128,6 +129,7 @@ export default function FoodyFindsMapScreen() {
       return;
     }
 
+    haptics.medium();
     setSearching(true);
     setShowOptions(false);
 
@@ -185,6 +187,7 @@ export default function FoodyFindsMapScreen() {
         <MapView
           provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
           style={styles.map}
+          customMapStyle={isDark ? darkMapStyle : undefined}
           initialRegion={{
             latitude: location.coords.latitude,
             longitude: location.coords.longitude,
@@ -201,7 +204,7 @@ export default function FoodyFindsMapScreen() {
             }}
             title="You are here"
           >
-            <View style={styles.userMarker}>
+            <View style={[styles.userMarker, { backgroundColor: appColors.primary }]}>
               <MaterialCommunityIcons name="account" size={24} color="#FFFFFF" />
             </View>
           </Marker>
@@ -209,12 +212,7 @@ export default function FoodyFindsMapScreen() {
       </View>
 
       <View style={styles.sheetWrapper}>
-        <LinearGradient
-          colors={cardGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.sheetCard}
-        >
+        <Card variant="primary" style={styles.sheetCard}>
           <View style={styles.headerRow}>
             <View style={[styles.iconBadge, { backgroundColor: appColors.cardItem }]}>
               <MaterialCommunityIcons name="food" size={22} color={buttonColor} />
@@ -260,7 +258,7 @@ export default function FoodyFindsMapScreen() {
           >
             {searching ? 'Searching...' : 'Find Foodys'}
           </Button>
-        </LinearGradient>
+        </Card>
       </View>
 
       <Modal
@@ -275,7 +273,7 @@ export default function FoodyFindsMapScreen() {
             activeOpacity={1}
             onPress={() => setShowOptions(false)}
           />
-          <LinearGradient colors={cardGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.modalCard}>
+          <LinearGradient colors={appColors.cardGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.modalCard}>
             <Text variant="titleLarge" style={[styles.modalTitle, { color: appColors.cardText }]}>
               Find Foodys
             </Text>
@@ -295,7 +293,10 @@ export default function FoodyFindsMapScreen() {
                         borderColor: isSelected ? appColors.textMuted : appColors.cardItem,
                       },
                     ]}
-                    onPress={() => setSelectedMeal(option.value)}
+                    onPress={() => {
+                      haptics.selection();
+                      setSelectedMeal(option.value);
+                    }}
                     activeOpacity={0.8}
                   >
                     <Text
@@ -325,7 +326,10 @@ export default function FoodyFindsMapScreen() {
                         borderColor: isSelected ? appColors.textMuted : appColors.cardItem,
                       },
                     ]}
-                    onPress={() => setSelectedServiceStyle(option.value)}
+                    onPress={() => {
+                      haptics.selection();
+                      setSelectedServiceStyle(option.value);
+                    }}
                     activeOpacity={0.8}
                   >
                     <Text
@@ -419,7 +423,6 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#13c8ec',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 3,

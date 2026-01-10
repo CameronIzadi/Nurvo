@@ -1,31 +1,33 @@
+import { colors } from '../config/designSystem';
+
 export const MACRO_META = {
   calories: {
     label: 'Calories',
     icon: 'fire',
-    color: '#FF6B35',
-    track: 'rgba(255, 107, 53, 0.2)',
-    gradient: ['#FF6B35', '#FF9A54'],
+    color: colors.macros.calories,
+    track: 'rgba(19, 200, 236, 0.2)',
+    gradient: ['#13c8ec', '#6FE3FF'] as [string, string],
   },
   protein: {
     label: 'Protein',
-    icon: 'egg',
-    color: '#13c8ec',
-    track: 'rgba(19, 200, 236, 0.2)',
-    gradient: ['#13c8ec', '#6FE3FF'],
+    icon: 'food-drumstick',
+    color: colors.macros.protein,
+    track: 'rgba(239, 68, 68, 0.2)',
+    gradient: ['#EF4444', '#FCA5A5'] as [string, string],
   },
   carbs: {
     label: 'Carbs',
     icon: 'bread-slice',
-    color: '#8BC34A',
-    track: 'rgba(139, 195, 74, 0.2)',
-    gradient: ['#8BC34A', '#C5E1A5'],
+    color: colors.macros.carbs,
+    track: 'rgba(139, 92, 246, 0.2)',
+    gradient: ['#8B5CF6', '#C4B5FD'] as [string, string],
   },
   fat: {
     label: 'Fat',
-    icon: 'cheese',
-    color: '#FFC107',
-    track: 'rgba(255, 193, 7, 0.2)',
-    gradient: ['#FFC107', '#FFE082'],
+    icon: 'water',
+    color: colors.macros.fat,
+    track: 'rgba(245, 158, 11, 0.2)',
+    gradient: ['#F59E0B', '#FCD34D'] as [string, string],
   },
 } as const;
 

@@ -13,6 +13,7 @@ import { Text, IconButton } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../context/ThemeContext';
 import { useUser } from '../../context/UserContext';
+import { haptics } from '../../utils/haptics';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -40,6 +41,7 @@ interface MealConfirmationScreenProps {
   };
   onRetake: () => void;
   onConfirm: (mealData: any) => void;
+  initialMealType?: MealType;
 }
 
 const MEAL_TYPE_OPTIONS: { value: MealType; label: string }[] = [
@@ -59,13 +61,14 @@ export default function MealConfirmationScreen({
   analysisResult,
   onRetake,
   onConfirm,
+  initialMealType,
 }: MealConfirmationScreenProps) {
   const insets = useSafeAreaInsets();
   const { theme, isDark, appColors } = useTheme();
   const { user } = useUser();
   const [mealName, setMealName] = useState(analysisResult.food_name?.trim() || 'Meal');
   const [mealType, setMealType] = useState<MealType>(
-    getMealWindowForHour(new Date().getHours())
+    initialMealType || getMealWindowForHour(new Date().getHours())
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -131,10 +134,12 @@ export default function MealConfirmationScreen({
     const trimmedName = mealName.trim();
     const caloriesValue = normalizedMacros.calories;
     if (!trimmedName) {
+      haptics.warning();
       Alert.alert('Missing meal name', 'Please enter a meal name before saving.');
       return;
     }
     if (!Number.isFinite(caloriesValue)) {
+      haptics.warning();
       Alert.alert('Missing calories', 'Please re-run the analysis before saving.');
       return;
     }
@@ -149,6 +154,8 @@ export default function MealConfirmationScreen({
         fat_g: normalizedMacros.fat,
         confidence: analysisResult.confidence,
       });
+      // Success haptic after meal is logged
+      haptics.success();
     } finally {
       setIsSubmitting(false);
     }
@@ -156,6 +163,7 @@ export default function MealConfirmationScreen({
 
   const handleConfirmPress = () => {
     if (isSubmitting) return;
+    haptics.tap();
     Alert.alert(
       'Log this meal?',
       'This will save the meal to your log.',
@@ -430,7 +438,10 @@ export default function MealConfirmationScreen({
                     ? { backgroundColor: theme.colors.primary }
                     : { backgroundColor: isDark ? theme.colors.surfaceVariant : appColors.surface },
                 ]}
-                onPress={() => setMealType(option.value)}
+                onPress={() => {
+                  haptics.selection();
+                  setMealType(option.value);
+                }}
                 activeOpacity={0.7}
               >
                 <Text

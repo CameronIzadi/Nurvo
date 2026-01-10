@@ -1,5 +1,51 @@
+const AWS = require('aws-sdk');
 const db = require('../../shared/db/client');
 const { verifyToken, unauthorizedResponse } = require('../../shared/auth/verifyToken');
+
+const s3 = new AWS.S3();
+const S3_BUCKET = process.env.S3_BUCKET;
+const PRESIGNED_URL_EXPIRY = 3600; // 1 hour
+
+/**
+ * Generate a presigned GET URL for an S3 object
+ * @param {string} imageUrl - The stored S3 URL (https://bucket.s3.region.amazonaws.com/key)
+ * @returns {string|null} - Presigned URL or null if not an S3 URL
+ */
+const getPresignedUrl = (imageUrl) => {
+  if (!imageUrl || !S3_BUCKET) return imageUrl;
+
+  // Check if it's an S3 URL for our bucket
+  const s3UrlPattern = new RegExp(`https://${S3_BUCKET}\\.s3\\.[^/]+\\.amazonaws\\.com/(.+)`);
+  const match = imageUrl.match(s3UrlPattern);
+
+  if (!match) {
+    // Not our S3 URL, return as-is (could be external URL)
+    return imageUrl;
+  }
+
+  const key = decodeURIComponent(match[1]);
+
+  try {
+    return s3.getSignedUrl('getObject', {
+      Bucket: S3_BUCKET,
+      Key: key,
+      Expires: PRESIGNED_URL_EXPIRY,
+    });
+  } catch (error) {
+    console.error('Failed to generate presigned URL:', error);
+    return imageUrl;
+  }
+};
+
+/**
+ * Add presigned URLs to meals array
+ */
+const addPresignedUrls = (meals) => {
+  return meals.map(meal => ({
+    ...meal,
+    image_url: meal.image_url ? getPresignedUrl(meal.image_url) : null,
+  }));
+};
 
 const toNumber = (value) => {
   const numberValue = Number(value);
@@ -64,7 +110,7 @@ exports.handler = async (event) => {
       const result = await db.query(
         `SELECT id, food_name, calories, protein_g, carbs_g, fat_g,
                 saturated_fat_g, fiber_g, sodium_mg, portion_size,
-                confidence, notes, image_url, logged_at
+                confidence, notes, image_url, logged_at, meal_type
          FROM meals
          WHERE ${whereClause}
          ORDER BY logged_at DESC
@@ -90,7 +136,7 @@ exports.handler = async (event) => {
         headers,
         body: JSON.stringify({
           success: true,
-          meals: result.rows,
+          meals: addPresignedUrls(result.rows),
           totals,
           next_cursor: nextCursor,
         }),
@@ -117,7 +163,7 @@ exports.handler = async (event) => {
     const result = await db.query(
       `SELECT id, food_name, calories, protein_g, carbs_g, fat_g,
               saturated_fat_g, fiber_g, sodium_mg, portion_size,
-              confidence, notes, image_url, logged_at
+              confidence, notes, image_url, logged_at, meal_type
        FROM meals
        WHERE user_id = $1 AND logged_at >= $2 AND logged_at <= $3
        ORDER BY logged_at ASC`,
@@ -140,7 +186,7 @@ exports.handler = async (event) => {
       headers,
       body: JSON.stringify({
         success: true,
-        meals: result.rows,
+        meals: addPresignedUrls(result.rows),
         totals,
       }),
     };
