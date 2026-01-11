@@ -111,20 +111,23 @@ const getStartOfWeek = (date: Date) => {
   const local = new Date(date);
   local.setHours(0, 0, 0, 0);
   const dayOfWeek = local.getDay();
+  const mondayOffset = (dayOfWeek + 6) % 7;
   const startOfWeek = new Date(local);
-  startOfWeek.setDate(local.getDate() - dayOfWeek);
+  startOfWeek.setDate(local.getDate() - mondayOffset);
   return startOfWeek;
 };
 
-const getWeeklyRecapEntries = (createdAt?: string | null, maxWeeks = 4): WeeklyRecapEntry[] => {
+const getWeeklyRecapEntries = (createdAt?: string | null, maxWeeks = 3): WeeklyRecapEntry[] => {
   const now = new Date();
   const currentWeekStart = getStartOfWeek(now);
+  const lastCompletedWeekStart = new Date(currentWeekStart);
+  lastCompletedWeekStart.setDate(currentWeekStart.getDate() - 7);
 
   if (!createdAt) {
     return [
       {
         label: 'Week 1',
-        weekStart: formatDateKey(currentWeekStart),
+        weekStart: formatDateKey(lastCompletedWeekStart),
       },
     ];
   }
@@ -134,21 +137,21 @@ const getWeeklyRecapEntries = (createdAt?: string | null, maxWeeks = 4): WeeklyR
     return [
       {
         label: 'Week 1',
-        weekStart: formatDateKey(currentWeekStart),
+        weekStart: formatDateKey(lastCompletedWeekStart),
       },
     ];
   }
 
   const createdWeekStart = getStartOfWeek(createdDate);
-  const weeksElapsed = Math.max(
-    1,
-    Math.floor((currentWeekStart.getTime() - createdWeekStart.getTime()) / (DAY_MS * 7)) + 1
-  );
+  const weeksElapsed = Math.floor((lastCompletedWeekStart.getTime() - createdWeekStart.getTime()) / (DAY_MS * 7)) + 1;
+  if (weeksElapsed <= 0) {
+    return [];
+  }
   const weeksToShow = Math.min(maxWeeks, weeksElapsed);
 
   return Array.from({ length: weeksToShow }, (_, index) => {
-    const weekStart = new Date(currentWeekStart);
-    weekStart.setDate(currentWeekStart.getDate() - index * 7);
+    const weekStart = new Date(lastCompletedWeekStart);
+    weekStart.setDate(lastCompletedWeekStart.getDate() - index * 7);
     const weekNumber = weeksElapsed - index;
     return {
       label: `Week ${weekNumber}`,
@@ -205,7 +208,7 @@ export default function TrendsScreen() {
     try {
       setWeeklyRecapsLoading(true);
       setWeeklyRecapsError(null);
-      const weekEntries = getWeeklyRecapEntries(user?.created_at, 4);
+      const weekEntries = getWeeklyRecapEntries(user?.created_at, 3);
       const results = await Promise.all(
         weekEntries.map(async ({ weekStart, label }) => {
           const weekEndKey = getWeekEndKey(weekStart);

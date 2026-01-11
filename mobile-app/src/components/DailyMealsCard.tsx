@@ -13,6 +13,9 @@ interface Meal {
   id: string;
   food_name: string;
   calories: number;
+  protein_g?: number;
+  carbs_g?: number;
+  fat_g?: number;
   image_url?: string;
   logged_at: string;
   meal_type: MealType;
@@ -22,6 +25,7 @@ interface DailyMealsCardProps {
   meals: Meal[];
   isAnalyzing?: boolean;
   analyzingMealType?: MealType | null;
+  onMealPress?: (meal: Meal) => void;
 }
 
 const MEAL_SECTIONS: { type: MealType; label: string }[] = [
@@ -34,6 +38,7 @@ export const DailyMealsCard: React.FC<DailyMealsCardProps> = ({
   meals,
   isAnalyzing = false,
   analyzingMealType = null,
+  onMealPress,
 }) => {
   const navigation = useNavigation();
   const { appColors, isDark } = useTheme();
@@ -87,13 +92,34 @@ export const DailyMealsCard: React.FC<DailyMealsCardProps> = ({
             </View>
 
             {/* Logged Meals */}
-            {sectionMeals.map(meal => (
+            {sectionMeals.map(meal => {
+              const canOpenMeal = Boolean(meal.image_url && onMealPress);
+
+              return (
               <View key={meal.id} style={styles.mealRow}>
                 {meal.image_url ? (
-                  <Image
-                    source={{ uri: meal.image_url }}
-                    style={styles.thumbnail}
-                  />
+                  canOpenMeal ? (
+                    <TouchableOpacity
+                      style={styles.thumbnailButton}
+                      onPress={() => {
+                        haptics.tap();
+                        onMealPress?.(meal);
+                      }}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View details for ${meal.food_name}`}
+                    >
+                      <Image
+                        source={{ uri: meal.image_url }}
+                        style={styles.thumbnailImage}
+                      />
+                    </TouchableOpacity>
+                  ) : (
+                    <Image
+                      source={{ uri: meal.image_url }}
+                      style={styles.thumbnail}
+                    />
+                  )
                 ) : (
                   <View style={[styles.thumbnail, styles.placeholderThumb]}>
                     <MaterialCommunityIcons
@@ -118,7 +144,8 @@ export const DailyMealsCard: React.FC<DailyMealsCardProps> = ({
                   {formatTime(meal.logged_at)}
                 </Text>
               </View>
-            ))}
+              );
+            })}
 
             {/* Analyzing State */}
             {showAnalyzing && (
@@ -179,6 +206,17 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 10,
     backgroundColor: '#E5E5E7',
+  },
+  thumbnailButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: '#E5E5E7',
+  },
+  thumbnailImage: {
+    width: '100%',
+    height: '100%',
   },
   placeholderThumb: {
     justifyContent: 'center',

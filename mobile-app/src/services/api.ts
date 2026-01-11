@@ -356,11 +356,12 @@ class ApiService {
 
   // ============ FOOD ============
 
-  async analyzeFood(formData: FormData) {
+  async analyzeFood(formData: FormData, options?: { onUploadProgress?: (progressEvent: any) => void }) {
     const response = await this.client.post('/food/analyze', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
+      onUploadProgress: options?.onUploadProgress,
     });
     return response.data;
   }
