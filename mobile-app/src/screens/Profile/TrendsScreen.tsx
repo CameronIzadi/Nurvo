@@ -1,13 +1,15 @@
-import React, { useCallback, useState, useMemo } from 'react';
-import { View, StyleSheet, ScrollView, Dimensions, TouchableOpacity } from 'react-native';
+import React, { useCallback, useState, useMemo, useEffect, useRef } from 'react';
+import { View, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Pressable, Animated as RNAnimated } from 'react-native';
 import { Text, ActivityIndicator, Button } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import Animated from 'react-native-reanimated';
+import { BarChart } from 'react-native-gifted-charts';
 import { useTheme, useAnimatedBackground } from '../../context/ThemeContext';
 import { useUser } from '../../context/UserContext';
 import { api } from '../../services/api';
@@ -19,6 +21,10 @@ import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
 import { colors } from '../../config/designSystem';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
+const TOP_GRADIENT_COLORS = ['#373b44', '#4286f4'];
+const TOP_GRADIENT_HEIGHT = 300;
+const TOP_GRADIENT_SPACER = 48;
+const AnimatedPressable = RNAnimated.createAnimatedComponent(Pressable);
 
 type TrendDay = {
   date: string;
@@ -60,6 +66,7 @@ type ProjectionData = {
 };
 
 type StatsRangeKey = '7d' | '30d' | '120d' | '1y';
+type CaloriesRangeKey = 'daily' | 'weekly' | 'monthly';
 
 type StatsSnapshot = {
   photos: number;
@@ -67,6 +74,11 @@ type StatsSnapshot = {
   protein: number;
   carbs: number;
   fat: number;
+};
+
+type CalorieBar = {
+  label: string;
+  value: number;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -77,6 +89,65 @@ const STATS_RANGES: { key: StatsRangeKey; label: string; days: number }[] = [
   { key: '120d', label: '120D', days: 120 },
   { key: '1y', label: '1Y', days: 365 },
 ];
+
+const CALORIE_RANGES: { key: CaloriesRangeKey; label: string }[] = [
+  { key: 'daily', label: 'Daily' },
+  { key: 'weekly', label: 'Weekly' },
+  { key: 'monthly', label: 'Monthly' },
+];
+
+type PressableScaleProps = {
+  onPress: () => void;
+  children: React.ReactNode;
+  style?: any;
+  disabled?: boolean;
+};
+
+const PressableScale = ({ onPress, children, style, disabled }: PressableScaleProps) => {
+  const scale = useRef(new RNAnimated.Value(1)).current;
+
+  useEffect(() => {
+    if (disabled) {
+      scale.setValue(1);
+    }
+  }, [disabled, scale]);
+
+  const handlePressIn = () => {
+    if (disabled) return;
+    RNAnimated.spring(scale, {
+      toValue: 0.96,
+      speed: 40,
+      bounciness: 0,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    if (disabled) return;
+    RNAnimated.spring(scale, {
+      toValue: 1,
+      speed: 30,
+      bounciness: 6,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  return (
+    <AnimatedPressable
+      onPress={onPress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      disabled={disabled}
+      style={[style, { transform: [{ scale }] }]}
+    >
+      {children}
+    </AnimatedPressable>
+  );
+};
+
+const WEEKDAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'Su'];
+const TOOLTIP_WIDTH = 76;
+const TOOLTIP_GAP = 6;
 
 const formatDateRange = (startKey?: string, endKey?: string) => {
   if (!startKey || !endKey) return '';
@@ -115,6 +186,12 @@ const getStartOfWeek = (date: Date) => {
   const startOfWeek = new Date(local);
   startOfWeek.setDate(local.getDate() - mondayOffset);
   return startOfWeek;
+};
+
+const addDays = (date: Date, days: number) => {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
 };
 
 const getWeeklyRecapEntries = (createdAt?: string | null, maxWeeks = 3): WeeklyRecapEntry[] => {
@@ -161,10 +238,11 @@ const getWeeklyRecapEntries = (createdAt?: string | null, maxWeeks = 3): WeeklyR
 };
 
 export default function TrendsScreen() {
-  const { theme, appColors } = useTheme();
+  const { theme, appColors, isDark } = useTheme();
   const animatedBg = useAnimatedBackground();
   const { user } = useUser();
   const navigation = useNavigation<NativeStackNavigationProp<TrendsStackParamList, 'TrendsMain'>>();
+  const isFocused = useIsFocused();
   const openUpgrade = useUpgradeNavigation();
   const tabBarHeight = useBottomTabBarHeight();
   const isPro = user?.tier === 'pro';
@@ -179,6 +257,11 @@ export default function TrendsScreen() {
   const [stats, setStats] = useState<StatsSnapshot | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState<string | null>(null);
+  const [calorieRange, setCalorieRange] = useState<CaloriesRangeKey>('daily');
+  const [calorieBars, setCalorieBars] = useState<CalorieBar[]>([]);
+  const [calorieTarget, setCalorieTarget] = useState<number>(0);
+  const [calorieBarsLoading, setCalorieBarsLoading] = useState(false);
+  const [calorieBarsError, setCalorieBarsError] = useState<string | null>(null);
 
   const fetchTrends = useCallback(async () => {
     try {
@@ -308,15 +391,143 @@ export default function TrendsScreen() {
     [user]
   );
 
+  const fetchCalorieBars = useCallback(
+    async (rangeKey: CaloriesRangeKey) => {
+      if (rangeKey === 'daily') {
+        setCalorieBarsLoading(false);
+        setCalorieBarsError(null);
+        const dailyBars = trends?.days?.length
+          ? trends.days.map((day, index) => ({
+              label: WEEKDAY_LABELS[index] || '',
+              value: day.calories ?? 0,
+            }))
+          : [];
+        setCalorieBars(dailyBars);
+        setCalorieTarget(trends?.target_daily_calories || 0);
+        return;
+      }
+
+      try {
+        setCalorieBarsLoading(true);
+        setCalorieBarsError(null);
+        const now = new Date();
+        const today = new Date(now);
+        today.setHours(0, 0, 0, 0);
+        let start: Date;
+        let end: Date;
+
+        if (rangeKey === 'weekly') {
+          const currentWeekStart = getStartOfWeek(now);
+          start = addDays(currentWeekStart, -21);
+          end = addDays(currentWeekStart, 7);
+        } else {
+          const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+          start = new Date(monthStart.getFullYear(), monthStart.getMonth() - 5, 1);
+          end = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1);
+        }
+
+        const response = await api.getMeals(start.toISOString(), end.toISOString());
+        if (!response.success) {
+          throw new Error(response.error || 'Unable to load calories');
+        }
+
+        const meals = Array.isArray(response.meals) ? response.meals : [];
+        const dayTotals = new Map<string, number>();
+        meals.forEach((meal: any) => {
+          if (!meal?.logged_at) return;
+          const dateKey = formatDateKey(new Date(meal.logged_at));
+          const existing = dayTotals.get(dateKey) || 0;
+          dayTotals.set(dateKey, existing + (Number(meal.calories) || 0));
+        });
+
+        if (rangeKey === 'weekly') {
+          const currentWeekStart = getStartOfWeek(now);
+          const bars: CalorieBar[] = [];
+          for (let i = 3; i >= 0; i -= 1) {
+            const weekStart = addDays(currentWeekStart, -7 * i);
+            const isCurrentWeek = weekStart.getTime() === currentWeekStart.getTime();
+            const daysInBucket = isCurrentWeek
+              ? Math.max(1, Math.floor((today.getTime() - weekStart.getTime()) / DAY_MS) + 1)
+              : 7;
+            let total = 0;
+            for (let d = 0; d < daysInBucket; d += 1) {
+              const key = formatDateKey(addDays(weekStart, d));
+              total += dayTotals.get(key) || 0;
+            }
+            bars.push({
+              label: `W${4 - i}`,
+              value: total / daysInBucket,
+            });
+          }
+          const firstIndex = bars.findIndex((bar) => bar.value > 0);
+          const lastIndex = bars.length - 1 - [...bars].reverse().findIndex((bar) => bar.value > 0);
+          if (firstIndex >= 0 && lastIndex >= firstIndex) {
+            const slice = bars.slice(firstIndex, lastIndex + 1).map((bar, index) => ({
+              ...bar,
+              label: `W${index + 1}`,
+            }));
+            setCalorieBars(slice);
+          } else {
+            setCalorieBars([]);
+          }
+        } else {
+          const bars: CalorieBar[] = [];
+          for (let i = 5; i >= 0; i -= 1) {
+            const monthDate = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            const monthStartDate = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1);
+            const monthEndDate = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 1);
+            const isCurrentMonth =
+              monthDate.getFullYear() === now.getFullYear() && monthDate.getMonth() === now.getMonth();
+            const daysInMonth = Math.floor((monthEndDate.getTime() - monthStartDate.getTime()) / DAY_MS);
+            const daysInBucket = isCurrentMonth ? Math.max(1, now.getDate()) : daysInMonth;
+            let total = 0;
+            for (let d = 0; d < daysInBucket; d += 1) {
+              const key = formatDateKey(addDays(monthStartDate, d));
+              total += dayTotals.get(key) || 0;
+            }
+            bars.push({
+              label: monthDate.toLocaleDateString('en-US', { month: 'short' }),
+              value: total / daysInBucket,
+            });
+          }
+          const firstIndex = bars.findIndex((bar) => bar.value > 0);
+          const lastIndex = bars.length - 1 - [...bars].reverse().findIndex((bar) => bar.value > 0);
+          if (firstIndex >= 0 && lastIndex >= firstIndex) {
+            setCalorieBars(bars.slice(firstIndex, lastIndex + 1));
+          } else {
+            setCalorieBars([]);
+          }
+        }
+
+        setCalorieTarget(trends?.target_daily_calories || 0);
+      } catch (err: any) {
+        console.error('Calories bar fetch error:', err);
+        setCalorieBarsError(err?.message || 'Unable to load calories.');
+      } finally {
+        setCalorieBarsLoading(false);
+      }
+    },
+    [trends?.days, trends?.target_daily_calories]
+  );
+
   useFocusEffect(
     useCallback(() => {
       fetchTrends();
       fetchWeeklyRecaps();
-      fetchStats(statsRange);
-    }, [fetchTrends, fetchWeeklyRecaps, fetchStats, statsRange])
+    }, [fetchTrends, fetchWeeklyRecaps])
   );
 
-  const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  useEffect(() => {
+    if (!isFocused) return;
+    fetchStats(statsRange);
+  }, [fetchStats, statsRange, isFocused]);
+
+  useEffect(() => {
+    fetchCalorieBars(calorieRange);
+  }, [fetchCalorieBars, calorieRange, trends?.days]);
+
+
+  const dayLabels = WEEKDAY_LABELS;
   const todayIndex = trends?.today_index ?? -1;
   // Calculate weight data for the new weight graph
   // Starting weight from profile (in lbs), then add cumulative changes
@@ -366,20 +577,103 @@ export default function TrendsScreen() {
     setStatsRange(rangeKey);
   };
 
+  const handleCalorieRangePress = (rangeKey: CaloriesRangeKey) => {
+    if (rangeKey === calorieRange) {
+      return;
+    }
+    setCalorieRange(rangeKey);
+  };
+
   const cardGradient = appColors.cardGradient;
   const targetWeekly = projection?.target_change_per_week_lbs ?? trends?.target_weekly_change_lbs;
   const projectedWeekly = projection?.projected_change_lbs ?? null;
   const statsSnapshot = stats || { photos: 0, calories: 0, protein: 0, carbs: 0, fat: 0 };
+  const calorieBarsSnapshot = useMemo(() => {
+    if (calorieBars.length) return calorieBars;
+    if (calorieRange === 'daily') {
+      return WEEKDAY_LABELS.map((label) => ({ label, value: 0 }));
+    }
+    return [];
+  }, [calorieBars, calorieRange]);
+  const hasCalorieData = calorieBarsSnapshot.length > 0;
+  const chartHeight = 140;
+  const chartWidth = Math.max(SCREEN_WIDTH - 80, 0);
+  const maxCaloriesRaw = Math.max(
+    calorieTarget || 0,
+    ...calorieBarsSnapshot.map((bar) => bar.value || 0),
+    1
+  );
+  const chartMaxCalories = maxCaloriesRaw * 1.15;
+  const sectionCount = 4;
+  const chartMaxValue = Math.ceil(chartMaxCalories / sectionCount) * sectionCount;
+  const chartStepValue = chartMaxValue / sectionCount;
+  const barColor = isDark ? '#FFFFFF' : '#111111';
+  const targetLineColor = isDark ? '#4A79E0' : '#1B4E9B';
+  const targetLineTop =
+    calorieTarget && chartMaxValue
+      ? chartHeight - (Math.min(calorieTarget, chartMaxValue) / chartMaxValue) * chartHeight
+      : 0;
+  const { barWidth, barSpacing } = useMemo(() => {
+    const count = Math.max(calorieBarsSnapshot.length, 1);
+    let width = count <= 4 ? 14 : count <= 6 ? 12 : 10;
+    let spacing = count > 1 ? Math.floor((chartWidth - width * count) / (count - 1)) : 0;
+    spacing = Math.max(8, Math.min(36, spacing));
+    if (count > 1 && spacing === 8) {
+      width = Math.max(6, Math.floor((chartWidth - spacing * (count - 1)) / count));
+    }
+    return { barWidth: width, barSpacing: spacing };
+  }, [calorieBarsSnapshot.length, chartWidth]);
+  const totalBarsWidth =
+    calorieBarsSnapshot.length > 1
+      ? barWidth * calorieBarsSnapshot.length + barSpacing * (calorieBarsSnapshot.length - 1)
+      : barWidth;
+  const sidePadding = Math.max(0, (chartWidth - totalBarsWidth) / 2);
+  const barChartData = useMemo(
+    () =>
+      calorieBarsSnapshot.map((bar) => ({
+        value: bar.value,
+      })),
+    [calorieBarsSnapshot]
+  );
+  const avgCalories = useMemo(() => {
+    const values = calorieBarsSnapshot
+      .map((bar) => bar.value)
+      .filter((value) => Number.isFinite(value));
+    if (!values.length) return null;
+    const total = values.reduce((sum, value) => sum + value, 0);
+    if (total <= 0) return null;
+    return Math.round(total / values.length);
+  }, [calorieBarsSnapshot]);
+  const renderBarTooltip = useCallback(
+    (item: { value: number }) => (
+      <View style={styles.barTooltip}>
+        <View style={[styles.tooltipBubble, { backgroundColor: targetLineColor }]}>
+          <Text style={styles.tooltipValueText}>{Math.round(item.value)} cal</Text>
+        </View>
+        <View style={[styles.tooltipArrow, { borderTopColor: targetLineColor }]} />
+      </View>
+    ),
+    [targetLineColor]
+  );
 
   if (loading) {
     return (
       <Animated.View style={[styles.container, animatedBg]}>
-        <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-          <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
-            {/* Section header skeleton */}
-            <View style={styles.sectionHeader}>
-              <Skeleton width={120} height={20} borderRadius={6} />
-            </View>
+          <SafeAreaView style={styles.container} edges={['left', 'right']}>
+          <ScrollView contentContainerStyle={{ paddingBottom: tabBarHeight + 20 }}>
+            <View style={styles.scrollWrapper}>
+              <LinearGradient
+                colors={TOP_GRADIENT_COLORS}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0.9 }}
+                style={styles.topGradient}
+                pointerEvents="none"
+              />
+              <View style={styles.scrollContent}>
+              {/* Section header skeleton */}
+              <View style={styles.sectionHeader}>
+                <Skeleton width={120} height={20} borderRadius={6} />
+              </View>
 
             {/* Weekly recap card skeleton */}
             <View style={[styles.weeklyRecapCard, { backgroundColor: appColors.cardItem }]}>
@@ -439,11 +733,13 @@ export default function TrendsScreen() {
             </View>
 
             {/* Loading indicator */}
-            <View style={styles.loadingIndicator}>
-              <ActivityIndicator size="small" color={appColors.primary} />
-              <Text variant="bodySmall" style={{ color: appColors.textMuted, marginLeft: 8 }}>
-                Loading trends...
-              </Text>
+                <View style={styles.loadingIndicator}>
+                  <ActivityIndicator size="small" color={appColors.primary} />
+                  <Text variant="bodySmall" style={{ color: appColors.textMuted, marginLeft: 8 }}>
+                    Loading trends...
+                  </Text>
+                </View>
+              </View>
             </View>
           </ScrollView>
         </SafeAreaView>
@@ -453,17 +749,214 @@ export default function TrendsScreen() {
 
   return (
     <Animated.View style={[styles.container, animatedBg]}>
-      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-        <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
-        {error ? (
-          <Card variant="secondary" style={styles.errorCard}>
-            <MaterialCommunityIcons name="alert-circle" size={28} color={appColors.error} />
-            <Text variant="bodyMedium" style={[styles.errorText, { color: appColors.textMuted }]}>
-              {error}
-            </Text>
-          </Card>
-        ) : (
-          <>
+        <SafeAreaView style={styles.container} edges={['left', 'right']}>
+        <ScrollView contentContainerStyle={{ paddingBottom: tabBarHeight + 20 }}>
+          <View style={styles.scrollWrapper}>
+            <LinearGradient
+              colors={TOP_GRADIENT_COLORS}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0.9 }}
+              style={styles.topGradient}
+              pointerEvents="none"
+            />
+            <View style={styles.scrollContent}>
+            {error ? (
+              <Card variant="secondary" style={styles.errorCard}>
+                <MaterialCommunityIcons name="alert-circle" size={28} color={appColors.error} />
+                <Text variant="bodyMedium" style={[styles.errorText, { color: appColors.textMuted }]}>
+                  {error}
+                </Text>
+              </Card>
+            ) : (
+              <>
+              <LinearGradient
+                colors={cardGradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.calorieCard}
+              >
+                <View style={styles.calorieHeaderRow}>
+                  <View>
+                    <Text variant="titleMedium" style={[styles.sectionTitle, { color: appColors.cardText }]}>
+                      Calories
+                    </Text>
+                    <Text variant="labelSmall" style={{ color: appColors.textMuted }}>
+                      {calorieRange === 'daily' ? 'Mon–Sun' : 'Avg per day'}
+                    </Text>
+                  </View>
+                  <View style={styles.calorieAvgBlock}>
+                    <Text variant="labelSmall" style={[styles.calorieAvgLabel, { color: appColors.textMuted }]}>
+                      Avg Calories
+                    </Text>
+                  {avgCalories !== null ? (
+                    <DataValue
+                      value={avgCalories}
+                      format="integer"
+                      unit="cal"
+                      color={appColors.cardText}
+                      size="large"
+                      animate={true}
+                      style={styles.calorieAvgValue}
+                      unitStyle={styles.calorieAvgUnit}
+                    />
+                  ) : (
+                    <Text style={[styles.calorieAvgPlaceholder, { color: appColors.textMuted }]}>--</Text>
+                  )}
+                  </View>
+                </View>
+
+              <View style={styles.calorieChart}>
+                <View style={[styles.barChartWrap, { width: chartWidth, height: chartHeight }]}>
+                  {calorieTarget && calorieBarsSnapshot.length ? (
+                    <View
+                      pointerEvents="none"
+                      style={[styles.targetLine, { top: targetLineTop, left: sidePadding, width: totalBarsWidth }]}
+                    >
+                      {calorieBarsSnapshot.map((bar, index) => (
+                        <View
+                          key={`dash-${bar.label}-${index}`}
+                          style={{
+                            width: barWidth,
+                            marginRight: index === calorieBarsSnapshot.length - 1 ? 0 : barSpacing,
+                            alignItems: 'center',
+                          }}
+                        >
+                          <View
+                            style={[
+                              styles.targetDash,
+                              {
+                                backgroundColor: targetLineColor,
+                                width: Math.max(6, Math.floor(barWidth * 0.8)),
+                              },
+                            ]}
+                          />
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                  <BarChart
+                    key={`calorie-${calorieRange}-${barChartData.length}-${chartMaxValue}`}
+                    data={barChartData}
+                    width={chartWidth}
+                    height={chartHeight}
+                    barWidth={barWidth}
+                    spacing={barSpacing}
+                    initialSpacing={sidePadding}
+                    endSpacing={sidePadding}
+                    maxValue={chartMaxValue}
+                    noOfSections={sectionCount}
+                    stepValue={chartStepValue}
+                    yAxisOffset={0}
+                    yAxisLabelWidth={0}
+                    xAxisColor="transparent"
+                    yAxisColor="transparent"
+                    xAxisThickness={0}
+                    yAxisThickness={0}
+                    xAxisLabelsHeight={0}
+                    hideRules
+                    hideYAxisText
+                    disableScroll
+                    showScrollIndicator={false}
+                    roundedTop={false}
+                    roundedBottom={false}
+                    barBorderRadius={0}
+                    frontColor={barColor}
+                    minHeight={2}
+                    activeOpacity={1}
+                    focusBarOnPress={false}
+                    highlightEnabled={false}
+                    isAnimated
+                    animationDuration={700}
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                    }}
+                    renderTooltip={renderBarTooltip}
+                    autoCenterTooltip
+                    leftShiftForTooltip={0}
+                    leftShiftForLastIndexTooltip={0}
+                  />
+                </View>
+              </View>
+
+              <View style={[styles.barLabelsRow, { width: chartWidth, paddingLeft: sidePadding }]}>
+                {calorieBarsSnapshot.map((bar, index) => {
+                  const labelWidth = Math.max(28, barWidth);
+                  const labelOffset = (labelWidth - barWidth) / 2;
+                  return (
+                    <View
+                      key={`calorie-label-${bar.label}-${index}`}
+                      style={{
+                        width: barWidth,
+                        marginRight: index === calorieBarsSnapshot.length - 1 ? 0 : barSpacing,
+                        alignItems: 'center',
+                      }}
+                    >
+                      <View style={{ width: labelWidth, marginLeft: -labelOffset, alignItems: 'center' }}>
+                        <Text
+                          variant="labelSmall"
+                          numberOfLines={1}
+                          ellipsizeMode="clip"
+                          style={[styles.barLabelText, { color: appColors.textMuted }]}
+                        >
+                          {bar.label}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+
+              {calorieBarsLoading ? (
+                <View style={styles.calorieOverlay}>
+                  <ActivityIndicator size={18} color={appColors.textSoft} />
+                </View>
+              ) : calorieBarsError ? (
+                <View style={styles.calorieOverlay}>
+                  <Text variant="bodySmall" style={[styles.statsErrorText, { color: appColors.textMuted }]}>
+                    {calorieBarsError}
+                  </Text>
+                </View>
+              ) : !hasCalorieData && calorieRange !== 'daily' ? (
+                <View style={styles.calorieOverlay}>
+                  <Text variant="bodySmall" style={[styles.statsErrorText, { color: appColors.textMuted }]}>
+                    Log meals to see trends.
+                  </Text>
+                </View>
+              ) : null}
+            </LinearGradient>
+
+            <View style={styles.calorieToggleRow}>
+              <View style={[styles.calorieToggle, { backgroundColor: appColors.cardItem }]}>
+                {CALORIE_RANGES.map((range) => {
+                  const isActive = calorieRange === range.key;
+                  return (
+                    <PressableScale
+                      key={range.key}
+                      onPress={() => handleCalorieRangePress(range.key)}
+                      style={[
+                        styles.calorieToggleButton,
+                        isActive ? styles.calorieToggleButtonActive : null,
+                        {
+                          backgroundColor: isActive ? appColors.surface : 'transparent',
+                          borderColor: isActive ? appColors.textMuted : 'transparent',
+                        },
+                      ]}
+                    >
+                      <Text
+                        variant="labelSmall"
+                        style={[
+                          styles.statsToggleText,
+                          { color: isActive ? appColors.text : appColors.textMuted },
+                        ]}
+                      >
+                        {range.label}
+                      </Text>
+                    </PressableScale>
+                  );
+                })}
+              </View>
+            </View>
+
             <View style={styles.sectionHeader}>
               <Text variant="titleMedium" style={[styles.sectionTitle, { color: appColors.cardText }]}>
                 Weekly Recap
@@ -687,9 +1180,8 @@ export default function TrendsScreen() {
                 {STATS_RANGES.map((range) => {
                   const isActive = statsRange === range.key;
                   return (
-                    <TouchableOpacity
+                    <PressableScale
                       key={range.key}
-                      activeOpacity={0.8}
                       onPress={() => handleStatsRangePress(range.key)}
                       style={[
                         styles.statsToggleButton,
@@ -709,30 +1201,18 @@ export default function TrendsScreen() {
                       >
                         {range.label}
                       </Text>
-                    </TouchableOpacity>
+                    </PressableScale>
                   );
                 })}
               </View>
             </View>
 
-            <LinearGradient
-              colors={cardGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.statsCard}
-            >
-              {statsLoading ? (
-                <View style={styles.statsLoading}>
-                  <ActivityIndicator size={20} color={appColors.textSoft} />
-                  <Text variant="bodySmall" style={[styles.statsLoadingText, { color: appColors.textMuted }]}>
-                    Loading stats...
-                  </Text>
-                </View>
-              ) : statsError ? (
-                <Text variant="bodySmall" style={[styles.statsErrorText, { color: appColors.textMuted }]}>
-                  {statsError}
-                </Text>
-              ) : (
+              <LinearGradient
+                colors={cardGradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.statsCard}
+              >
                 <View style={styles.statsGrid}>
                   <View style={[styles.statsItem, { backgroundColor: appColors.cardItem }]}>
                     <Text variant="labelSmall" style={[styles.statsItemLabel, { color: appColors.textMuted }]}>
@@ -798,11 +1278,26 @@ export default function TrendsScreen() {
                     />
                   </View>
                 </View>
-              )}
-            </LinearGradient>
+                {statsLoading ? (
+                  <View style={styles.statsOverlay}>
+                    <ActivityIndicator size={20} color={appColors.textSoft} />
+                    <Text variant="bodySmall" style={[styles.statsLoadingText, { color: appColors.textMuted }]}>
+                      Loading stats...
+                    </Text>
+                  </View>
+                ) : statsError ? (
+                  <View style={styles.statsOverlay}>
+                    <Text variant="bodySmall" style={[styles.statsErrorText, { color: appColors.textMuted }]}>
+                      {statsError}
+                    </Text>
+                  </View>
+                ) : null}
+              </LinearGradient>
 
-          </>
-        )}
+              </>
+            )}
+            </View>
+          </View>
         </ScrollView>
       </SafeAreaView>
     </Animated.View>
@@ -822,8 +1317,19 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   scrollContent: {
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingTop: 20 + TOP_GRADIENT_SPACER,
     gap: 20,
+  },
+  scrollWrapper: {
+    position: 'relative',
+  },
+  topGradient: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: TOP_GRADIENT_HEIGHT,
   },
   errorCard: {
     borderRadius: 18,
@@ -839,6 +1345,129 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
+  },
+  calorieCard: {
+    borderRadius: 20,
+    padding: 20,
+    gap: 16,
+    position: 'relative',
+  },
+  calorieHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  calorieAvgBlock: {
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  calorieAvgLabel: {
+    letterSpacing: 0.4,
+  },
+  calorieAvgValue: {
+    fontSize: 28,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  calorieAvgUnit: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  calorieAvgPlaceholder: {
+    fontSize: 22,
+    fontWeight: '600',
+  },
+  calorieChart: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  barChartWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+  },
+  targetLine: {
+    position: 'absolute',
+    left: 0,
+    height: 2,
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+    zIndex: 2,
+  },
+  targetDash: {
+    height: 2,
+    borderRadius: 2,
+    opacity: 0.8,
+  },
+  barTooltip: {
+    alignItems: 'center',
+    width: TOOLTIP_WIDTH,
+    paddingBottom: TOOLTIP_GAP,
+  },
+  tooltipBubble: {
+    borderRadius: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  tooltipArrow: {
+    width: 0,
+    height: 0,
+    marginTop: -1,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderTopWidth: 6,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+  },
+  tooltipValueText: {
+    fontSize: 12,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+    color: '#FFFFFF',
+  },
+  barLabelText: {
+    textAlign: 'center',
+  },
+  barLabelsRow: {
+    flexDirection: 'row',
+    alignSelf: 'center',
+    justifyContent: 'flex-start',
+    alignItems: 'flex-start',
+    marginTop: 6,
+  },
+  calorieToggleRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+  },
+  calorieToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 999,
+    padding: 4,
+    gap: 4,
+  },
+  calorieToggleButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  calorieToggleButtonActive: {
+    borderWidth: 1,
+  },
+  calorieOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 20,
+    backgroundColor: 'rgba(0,0,0,0.15)',
   },
   sectionTitle: {
     fontWeight: '700',
@@ -963,11 +1592,20 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 20,
     gap: 12,
+    position: 'relative',
   },
   statsLoading: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  statsOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(0,0,0,0.2)',
+    borderRadius: 20,
   },
   statsLoadingText: {
     flexShrink: 1,

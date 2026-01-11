@@ -184,11 +184,12 @@ exports.handler = async (event, context) => {
       { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }
     );
 
-    // Get this week's calorie data for projection (local week boundaries)
+    // Get this week's calorie data for projection (local week boundaries, Monday start)
+    const daysSinceMonday = (localInfo.dayOfWeek + 6) % 7;
     const startOfWeek = getUtcBoundaryForLocalDate(
       localInfo.year,
       localInfo.month,
-      localInfo.day - localInfo.dayOfWeek,
+      localInfo.day - daysSinceMonday,
       timezoneOffsetMinutes
     );
     const endOfWeek = new Date(startOfWeek.getTime() + DAY_MS * 7);
@@ -358,7 +359,7 @@ exports.handler = async (event, context) => {
           trends: {
             week_start: weekStartKey,
             week_end: weekEndKey,
-            today_index: localInfo.dayOfWeek,
+            today_index: daysSinceMonday,
             today_meals_count: dayStats.get(todayKey)?.mealsCount || 0,
             target_weekly_change_lbs: targetWeightChangeSigned,
             target_daily_calories: targetCalories,

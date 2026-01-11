@@ -325,9 +325,12 @@ export default function HomeScreen() {
   const isLosingWeight = user?.profile?.goal === 'lose_weight';
   const getWeekDateRange = () => {
     const now = new Date();
-    const dayOfWeek = now.getDay();
-    const start = new Date(now);
-    start.setDate(now.getDate() - dayOfWeek);
+    const local = new Date(now);
+    local.setHours(0, 0, 0, 0);
+    const dayOfWeek = local.getDay();
+    const mondayOffset = (dayOfWeek + 6) % 7;
+    const start = new Date(local);
+    start.setDate(local.getDate() - mondayOffset);
     const end = new Date(start);
     end.setDate(start.getDate() + 6);
     return `${shortDateFormatter.format(start)}-${shortDateFormatter.format(end)}`;
@@ -400,7 +403,7 @@ export default function HomeScreen() {
   const trendRange = formatDateRange(data.trends?.week_start, data.trends?.week_end);
   const weeklyRecap = data.weekly_recap;
   const weeklyRecapRange = formatDateRange(weeklyRecap?.week_start, weeklyRecap?.week_end);
-  const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const consistencyDays = useMemo(() => {
     if (trendDays.length) {
       return trendDays.map((day, index) => ({
@@ -1085,13 +1088,14 @@ const styles = StyleSheet.create({
   upNextGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    justifyContent: 'space-between',
   },
   upNextItem: {
-    flexBasis: '48%',
+    width: '48%',
     borderRadius: 12,
     padding: 12,
     gap: 4,
+    marginBottom: 12,
   },
   upNextLabel: {
     letterSpacing: 0.4,

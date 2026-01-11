@@ -52,6 +52,36 @@ const PALETTES = [
     colors: ['#1f4037', '#99f2c8'] as string[],
     pulse: ['#2a5b4c', '#b9f9db'] as string[],
   },
+  {
+    name: 'darkOcean',
+    colors: ['#373b44', '#4286f4'] as string[],
+    pulse: ['#2f343d', '#5a97ff'] as string[],
+  },
+  {
+    name: 'eveningSunshine',
+    colors: ['#b92b27', '#1565c0'] as string[],
+    pulse: ['#c63a36', '#2a74d6'] as string[],
+  },
+  {
+    name: 'neuromancer',
+    colors: ['#f953c6', '#b91d73'] as string[],
+    pulse: ['#ff6cd1', '#cf2b88'] as string[],
+  },
+  {
+    name: 'azurLane',
+    colors: ['#7F7FD5', '#86A8E7', '#91EAE4'] as string[],
+    pulse: ['#6d6fd1', '#7e9fe3', '#7fe6df'] as string[],
+  },
+  {
+    name: 'witchingHour',
+    colors: ['#c31432', '#240b36'] as string[],
+    pulse: ['#d4253f', '#341248'] as string[],
+  },
+  {
+    name: 'ultraViolet',
+    colors: ['#654ea3', '#eaafc8'] as string[],
+    pulse: ['#745bb2', '#f0bdd2'] as string[],
+  },
 ];
 
 const formatDateRange = (startKey?: string, endKey?: string) => {
@@ -790,9 +820,9 @@ const styles = StyleSheet.create({
   },
   sectionBody: {
     fontFamily: 'Outfit_400Regular',
-    fontSize: 15,
+    fontSize: 17,
     color: 'rgba(248,247,255,0.8)',
-    lineHeight: 22,
+    lineHeight: 26,
   },
   mealImageWrap: {
     marginTop: 12,
@@ -835,9 +865,9 @@ const styles = StyleSheet.create({
   noteText: {
     flex: 1,
     fontFamily: 'Outfit_400Regular',
-    fontSize: 14,
+    fontSize: 16,
     color: 'rgba(248,247,255,0.78)',
-    lineHeight: 20,
+    lineHeight: 24,
   },
   bottomBar: {
     position: 'absolute',
