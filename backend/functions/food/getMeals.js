@@ -81,12 +81,21 @@ exports.handler = async (event) => {
       return unauthorizedResponse(authError);
     }
 
-    const { startDate, endDate, limit: limitParam, cursor } = event.queryStringParameters || {};
+    const {
+      startDate,
+      endDate,
+      limit: limitParam,
+      cursor,
+      timezone_offset_minutes: timezoneOffsetParam,
+    } = event.queryStringParameters || {};
     const limitValue = toNumber(limitParam);
     const limit = Number.isFinite(limitValue) && limitValue > 0 ? Math.min(limitValue, 50) : null;
     const startParse = parseDateParam(startDate);
     const endParse = parseDateParam(endDate);
     const cursorParse = parseDateParam(cursor);
+    const offsetMinutesRaw = Number(timezoneOffsetParam);
+    const offsetMinutes = Number.isFinite(offsetMinutesRaw) ? offsetMinutesRaw : 0;
+    const offsetMs = offsetMinutes * 60 * 1000;
 
     if (startParse.error || endParse.error || cursorParse.error) {
       return {
@@ -143,12 +152,19 @@ exports.handler = async (event) => {
       };
     }
 
-    // Default to today if no dates provided
-    const start = startParse.date || new Date();
-    start.setHours(0, 0, 0, 0);
-
-    const end = endParse.date || new Date();
-    end.setHours(23, 59, 59, 999);
+    // Default to local today (client timezone) if no dates provided
+    let start = startParse.date;
+    let end = endParse.date;
+    if (!start || !end) {
+      const nowLocal = new Date(Date.now() - offsetMs);
+      const localYear = nowLocal.getUTCFullYear();
+      const localMonth = nowLocal.getUTCMonth();
+      const localDay = nowLocal.getUTCDate();
+      const startLocalUtc = new Date(Date.UTC(localYear, localMonth, localDay, 0, 0, 0, 0));
+      const endLocalUtc = new Date(Date.UTC(localYear, localMonth, localDay, 23, 59, 59, 999));
+      if (!start) start = new Date(startLocalUtc.getTime() + offsetMs);
+      if (!end) end = new Date(endLocalUtc.getTime() + offsetMs);
+    }
 
     if (start > end) {
       return {

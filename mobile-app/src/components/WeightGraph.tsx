@@ -30,6 +30,8 @@ const LEFT_BLEED = DATA_POINT_SIZE;
 const TOOLTIP_WIDTH = 76;
 const TOOLTIP_HEIGHT = 28;
 const TOOLTIP_GAP = 8;
+const WEEKLY_LABEL_WIDTH = 32;
+const WEEKLY_LABEL_HEIGHT = 18;
 
 const formatWeight = (value: number, unit: string = 'lbs'): string => {
   return `${value.toFixed(1)}${unit}`;
@@ -81,12 +83,11 @@ export default function WeightGraph({
 
       return Array.from(weeklyData.values())
         .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-        .map((week) => {
-          const date = new Date(week.date);
+        .map((week, index) => {
           return {
             value: week.sum / week.count,
             date: week.date,
-            label: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+            label: `W${index + 1}`,
           };
         });
     }
@@ -133,23 +134,6 @@ export default function WeightGraph({
     );
   }
 
-  // Single point state
-  if (processedData.length === 1) {
-    return (
-      <View style={[styles.container, { width, height }]}>
-        <View style={styles.singlePointContainer}>
-          <View style={[styles.singlePoint, { backgroundColor: lineColor }]} />
-          <Text style={[styles.singlePointValue, { color: appColors.cardText }]}>
-            {formatWeight(processedData[0].value, unit)}
-          </Text>
-          <Text style={[styles.keepLogging, { color: appColors.textSoft }]}>
-            Keep logging to see your trend
-          </Text>
-        </View>
-      </View>
-    );
-  }
-
   const chartData = processedData.map((point) => ({
     value: point.value,
     label: point.label,
@@ -166,8 +150,10 @@ export default function WeightGraph({
     0
   );
   const chartHeight = Math.max(height - 160, 0); // More vertical space for graph
+  const isSinglePoint = chartData.length === 1;
   const spacingInsets = viewMode === 'weekly' ? 22 : 10;
-  const initialSpacing = spacingInsets;
+  const singlePointInset = DATA_POINT_SIZE / 2;
+  const initialSpacing = isSinglePoint ? singlePointInset : spacingInsets;
   const endSpacing = spacingInsets;
 
   const availableWidth = Math.max(chartWidth - initialSpacing - endSpacing, 0);
@@ -289,8 +275,8 @@ export default function WeightGraph({
             curvature={0.2}
 
             // Custom gradient - deeper at top (higher weight), fades at bottom
-            areaChart
-            areaGradientComponent={renderAreaGradient}
+            areaChart={!isSinglePoint}
+            areaGradientComponent={isSinglePoint ? undefined : renderAreaGradient}
             areaGradientId="weightGradient"
 
             // Line styling
@@ -344,6 +330,10 @@ export default function WeightGraph({
                 Haptics.selectionAsync();
               },
               pointerLabelComponent: (items: any) => {
+                const value = items?.[0]?.value;
+                if (!Number.isFinite(value)) {
+                  return null;
+                }
                 return (
                   <View style={{
                     width: 20, // Match the small width
@@ -361,7 +351,7 @@ export default function WeightGraph({
                     }}>
                       <View style={styles.tooltip}>
                         <Text style={styles.tooltipValue}>
-                          {items[0].value.toFixed(1)}{unit}
+                          {value.toFixed(1)}{unit}
                         </Text>
                       </View>
                       <View style={styles.tooltipArrow} />
@@ -371,6 +361,27 @@ export default function WeightGraph({
               },
             }}
           />
+          {viewMode === 'weekly' ? (
+            <View style={[styles.weeklyLabelsRow, { width: chartWidth, height: WEEKLY_LABEL_HEIGHT }]}>
+              {chartData.map((point, index) => {
+                const left = initialSpacing + index * dataPointSpacing;
+                const clampedLeft = Math.min(
+                  Math.max(left - WEEKLY_LABEL_WIDTH / 2, 0),
+                  Math.max(chartWidth - WEEKLY_LABEL_WIDTH, 0)
+                );
+                return (
+                  <View
+                    key={`weekly-label-${point.label ?? index}`}
+                    style={[styles.weeklyLabelWrap, { left: clampedLeft, width: WEEKLY_LABEL_WIDTH }]}
+                  >
+                    <Text style={[styles.weeklyLabelText, { color: xAxisLabelColor }]}>
+                      {point.label}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
         </View>
       </View>
     </View>
@@ -468,6 +479,19 @@ const styles = StyleSheet.create({
   chartContainer: {
     flex: 1,
     overflow: 'visible',
+  },
+  weeklyLabelsRow: {
+    position: 'absolute',
+    left: 0,
+    bottom: 0,
+  },
+  weeklyLabelWrap: {
+    position: 'absolute',
+    alignItems: 'center',
+  },
+  weeklyLabelText: {
+    fontSize: 13,
+    fontWeight: '500',
   },
   tooltip: {
     backgroundColor: '#4F8EF7',

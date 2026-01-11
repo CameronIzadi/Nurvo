@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   View,
   StyleSheet,
@@ -8,7 +8,18 @@ import {
   TextInput,
   Dimensions,
   Alert,
+  LayoutAnimation,
+  Platform,
+  UIManager,
+  Pressable,
+  KeyboardAvoidingView,
 } from 'react-native';
+
+// Enable LayoutAnimation on Android
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Text, IconButton } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../context/ThemeContext';
@@ -20,12 +31,51 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 type MealType = 'breakfast' | 'lunch' | 'dinner';
 
 interface Ingredient {
+  id: string;
   name: string;
   calories: number;
   amount: string;
   icon: string;
   iconColor: string;
-  lowConfidence?: boolean;
+  confidence?: number;
+  isUserModified?: boolean;
+  isUserAdded?: boolean;
+  originalData?: {
+    name: string;
+    amount: string;
+    calories: number;
+  };
+}
+
+interface EditableMacros {
+  calories: number | null;
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
+}
+
+// Confidence color helper
+const getConfidenceColor = (confidence?: number): string => {
+  if (confidence === undefined || confidence === null) return '#9ca3af';
+  if (confidence >= 0.85) return '#22c55e';
+  if (confidence >= 0.60) return '#f59e0b';
+  return '#ef4444';
+};
+
+// Confidence badge text
+const getConfidenceLabel = (confidence?: number): string => {
+  if (confidence === undefined || confidence === null) return '';
+  if (confidence >= 0.85) return 'Verified';
+  if (confidence >= 0.60) return 'Review';
+  return 'Uncertain';
+};
+
+// Raw ingredient from Gemini response
+interface GeminiIngredient {
+  name?: string;
+  amount?: string;
+  calories?: number;
+  confidence?: number;
 }
 
 interface MealConfirmationScreenProps {
@@ -37,7 +87,7 @@ interface MealConfirmationScreenProps {
     protein_g: number;
     carbs_g: number;
     fat_g: number;
-    ingredients?: Ingredient[];
+    ingredients?: GeminiIngredient[];
   };
   onRetake: () => void;
   onConfirm: (mealData: any) => void;
@@ -72,6 +122,20 @@ export default function MealConfirmationScreen({
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Editable macros state
+  const [editableMacros, setEditableMacros] = useState<EditableMacros>({
+    calories: null,
+    protein: null,
+    carbs: null,
+    fat: null,
+  });
+
+  // Editable ingredients state
+  const [editableIngredients, setEditableIngredients] = useState<Ingredient[]>([]);
+
+  // Track which ingredient is being edited
+  const [editingIngredientId, setEditingIngredientId] = useState<string | null>(null);
+
   const normalizedMacros = useMemo(() => {
     const toFiniteNumber = (value: unknown) => {
       if (value === null || value === undefined) return null;
@@ -97,42 +161,137 @@ export default function MealConfirmationScreen({
     };
   }, [analysisResult]);
 
-  const totalCalories = Number.isFinite(normalizedMacros.calories)
-    ? Math.round(normalizedMacros.calories as number)
-    : 0;
-  const mainCalories = Math.round(totalCalories * 0.6);
-  const sideCalories = Math.round(totalCalories * 0.3);
-  const otherCalories = Math.max(0, totalCalories - mainCalories - sideCalories);
+  // Initialize editable macros from normalized values
+  useEffect(() => {
+    const normalizeMacro = (value: number | null) =>
+      Number.isFinite(value) ? Math.round(value as number) : null;
 
-  // Generate mock ingredients if not provided
-  const ingredients: Ingredient[] = analysisResult.ingredients || [
-    {
-      name: 'Main Item',
-      calories: mainCalories,
+    setEditableMacros({
+      calories: normalizeMacro(normalizedMacros.calories),
+      protein: normalizeMacro(normalizedMacros.protein),
+      carbs: normalizeMacro(normalizedMacros.carbs),
+      fat: normalizeMacro(normalizedMacros.fat),
+    });
+  }, [normalizedMacros]);
+
+  // Initialize editable ingredients from analysis result
+  useEffect(() => {
+    const rawIngredients = Array.isArray(analysisResult.ingredients)
+      ? analysisResult.ingredients.slice(0, 8)
+      : [];
+    const ingredients = rawIngredients.map((ing, index) => {
+      const name = typeof ing?.name === 'string' ? ing.name.trim() : '';
+      const amount = typeof ing?.amount === 'string' ? ing.amount.trim() : '';
+      const caloriesValue = Number(ing?.calories);
+      const confidenceValue = Number(ing?.confidence);
+      const calories = Number.isFinite(caloriesValue) ? caloriesValue : 0;
+      const confidence = Number.isFinite(confidenceValue) ? confidenceValue : undefined;
+
+      return {
+        id: `${Date.now()}-${index}`,
+        name: name || 'Unknown',
+        amount: amount || '1 serving',
+        calories,
+        confidence,
+        icon: 'food',
+        iconColor: getConfidenceColor(confidence),
+        originalData: {
+          name: name || 'Unknown',
+          amount: amount || '1 serving',
+          calories,
+        },
+      };
+    });
+    setEditableIngredients(ingredients);
+    setEditingIngredientId(null);
+  }, [analysisResult.ingredients]);
+
+  // Ingredient manipulation functions
+  const addIngredient = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    haptics.selection();
+    const newIngredient: Ingredient = {
+      id: Date.now().toString(),
+      name: '',
       amount: '1 serving',
-      icon: 'food',
-      iconColor: '#f97316',
-    },
-    {
-      name: 'Side',
-      calories: sideCalories,
-      amount: '1/2 cup',
+      calories: 0,
       icon: 'food-variant',
-      iconColor: '#22c55e',
-    },
-    {
-      name: 'Other',
-      calories: otherCalories,
-      amount: '1 tbsp',
-      icon: 'food-drumstick',
-      iconColor: '#eab308',
-      lowConfidence: true,
-    },
-  ];
+      iconColor: '#9ca3af',
+      isUserAdded: true,
+    };
+    setEditableIngredients(prev => [...prev, newIngredient]);
+    setEditingIngredientId(newIngredient.id);
+  };
+
+  const updateIngredient = (id: string, field: keyof Ingredient, value: any) => {
+    setEditableIngredients(prev =>
+      prev.map(ing =>
+        ing.id === id
+          ? { ...ing, [field]: value, isUserModified: true }
+          : ing
+      )
+    );
+  };
+
+  const removeIngredient = (id: string) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.spring);
+    setEditableIngredients(prev => prev.filter(ing => ing.id !== id));
+    if (editingIngredientId === id) {
+      setEditingIngredientId(null);
+    }
+  };
+
+  const confirmRemoveIngredient = (id: string) => {
+    Alert.alert(
+      'Delete ingredient?',
+      'This will remove it from your list.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            haptics.warning();
+            removeIngredient(id);
+          },
+        },
+      ]
+    );
+  };
+
+  const resetIngredient = (id: string) => {
+    setEditableIngredients(prev =>
+      prev.map(ing => {
+        if (ing.id === id && ing.originalData) {
+          return {
+            ...ing,
+            name: ing.originalData.name,
+            amount: ing.originalData.amount,
+            calories: ing.originalData.calories,
+            isUserModified: false,
+          };
+        }
+        return ing;
+      })
+    );
+  };
+
+  // Macro change handler with validation
+  const handleMacroChange = (field: keyof EditableMacros, text: string) => {
+    const cleaned = text.replace(/[^\d]/g, '');
+    if (cleaned === '') {
+      setEditableMacros(prev => ({ ...prev, [field]: null }));
+      return;
+    }
+    const numericValue = Number(cleaned);
+    if (Number.isFinite(numericValue)) {
+      setEditableMacros(prev => ({ ...prev, [field]: numericValue }));
+    }
+  };
 
   const handleConfirm = async () => {
     const trimmedName = mealName.trim();
-    const caloriesValue = normalizedMacros.calories;
+    const caloriesValue = editableMacros.calories;
     if (!trimmedName) {
       haptics.warning();
       Alert.alert('Missing meal name', 'Please enter a meal name before saving.');
@@ -140,7 +299,7 @@ export default function MealConfirmationScreen({
     }
     if (!Number.isFinite(caloriesValue)) {
       haptics.warning();
-      Alert.alert('Missing calories', 'Please re-run the analysis before saving.');
+      Alert.alert('Missing calories', 'Please enter calories before saving.');
       return;
     }
     setIsSubmitting(true);
@@ -149,10 +308,11 @@ export default function MealConfirmationScreen({
         food_name: trimmedName,
         meal_type: mealType,
         calories: caloriesValue,
-        protein_g: normalizedMacros.protein,
-        carbs_g: normalizedMacros.carbs,
-        fat_g: normalizedMacros.fat,
+        protein_g: editableMacros.protein,
+        carbs_g: editableMacros.carbs,
+        fat_g: editableMacros.fat,
         confidence: analysisResult.confidence,
+        // Note: ingredients are not sent to backend (UI-only)
       });
       // Success haptic after meal is logged
       haptics.success();
@@ -175,6 +335,7 @@ export default function MealConfirmationScreen({
   };
 
   const confidencePercent = Math.round(analysisResult.confidence * 100);
+  const confidenceTone = getConfidenceColor(analysisResult.confidence);
   const mealTargets = user?.profile?.meal_targets?.windows?.[mealType] || null;
 
   const formatDelta = (value: number) => `${value > 0 ? '+' : ''}${value}`;
@@ -188,20 +349,20 @@ export default function MealConfirmationScreen({
   };
 
   const calorieDelta =
-    mealTargets && Number.isFinite(normalizedMacros.calories)
-      ? buildDelta(normalizedMacros.calories as number, mealTargets.calories)
+    mealTargets && Number.isFinite(editableMacros.calories)
+      ? buildDelta(editableMacros.calories as number, mealTargets.calories)
       : null;
   const proteinDelta =
-    mealTargets && Number.isFinite(normalizedMacros.protein)
-      ? buildDelta(normalizedMacros.protein as number, mealTargets.protein_g)
+    mealTargets && Number.isFinite(editableMacros.protein)
+      ? buildDelta(editableMacros.protein as number, mealTargets.protein_g)
       : null;
   const carbsDelta =
-    mealTargets && Number.isFinite(normalizedMacros.carbs)
-      ? buildDelta(normalizedMacros.carbs as number, mealTargets.carbs_g)
+    mealTargets && Number.isFinite(editableMacros.carbs)
+      ? buildDelta(editableMacros.carbs as number, mealTargets.carbs_g)
       : null;
   const fatDelta =
-    mealTargets && Number.isFinite(normalizedMacros.fat)
-      ? buildDelta(normalizedMacros.fat as number, mealTargets.fat_g)
+    mealTargets && Number.isFinite(editableMacros.fat)
+      ? buildDelta(editableMacros.fat as number, mealTargets.fat_g)
       : null;
 
   const buttonColor = isDark ? '#FFFFFF' : '#000000';
@@ -209,11 +370,20 @@ export default function MealConfirmationScreen({
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
+      <KeyboardAvoidingView
+        style={styles.keyboardAvoid}
+        behavior={Platform.OS === 'ios' ? 'height' : undefined}
+        keyboardVerticalOffset={insets.top}
       >
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: insets.bottom + 120 },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
         {/* Hero Image */}
         <View style={styles.heroContainer}>
           <Image source={{ uri: imageUri }} style={styles.heroImage} />
@@ -239,14 +409,13 @@ export default function MealConfirmationScreen({
           </View>
 
           {/* AI Confidence Badge */}
-          <View style={[styles.confidenceBadge, { borderColor: `${theme.colors.primary}50` }]}>
-            <IconButton
-              icon="auto-fix"
-              iconColor={theme.colors.primary}
-              size={16}
-              style={styles.confidenceIcon}
-            />
-            <Text style={styles.confidenceText}>AI Confidence: {confidencePercent}%</Text>
+          <View style={[styles.confidenceBadge, { borderColor: `${confidenceTone}55` }]}>
+            <Text style={styles.confidenceText}>AI Confidence</Text>
+            <View style={[styles.confidenceValuePill, { borderColor: `${confidenceTone}55` }]}>
+              <Text style={[styles.confidenceValueText, { color: confidenceTone }]}>
+                {confidencePercent}%
+              </Text>
+            </View>
           </View>
         </View>
 
@@ -257,12 +426,20 @@ export default function MealConfirmationScreen({
               <Text style={[styles.energyLabel, { color: theme.colors.onSurfaceVariant }]}>
                 Total Energy
               </Text>
-              <Text style={[styles.caloriesValue, { color: theme.colors.onSurface }]}>
-                {Number.isFinite(normalizedMacros.calories) ? Math.round(normalizedMacros.calories as number) : '--'}{' '}
+              <View style={styles.caloriesInputRow}>
+                <TextInput
+                  style={[styles.caloriesInput, { color: theme.colors.onSurface }]}
+                  value={editableMacros.calories !== null ? String(editableMacros.calories) : ''}
+                  onChangeText={(text) => handleMacroChange('calories', text)}
+                  keyboardType="number-pad"
+                  placeholder="--"
+                  placeholderTextColor={theme.colors.onSurfaceVariant}
+                  selectTextOnFocus
+                />
                 <Text style={[styles.caloriesUnit, { color: theme.colors.onSurfaceVariant }]}>
                   kcal
                 </Text>
-              </Text>
+              </View>
             </View>
             {/* Macro pie chart placeholder */}
             <View style={[styles.macroChart, { borderColor: theme.colors.surfaceVariant }]}>
@@ -278,9 +455,18 @@ export default function MealConfirmationScreen({
                   Protein
                 </Text>
               </View>
-              <Text style={[styles.macroValue, { color: theme.colors.onSurface }]}>
-                {Number.isFinite(normalizedMacros.protein) ? `${Math.round(normalizedMacros.protein as number)}g` : '--'}
-              </Text>
+              <View style={styles.macroInputRow}>
+                <TextInput
+                  style={[styles.macroInput, { color: theme.colors.onSurface }]}
+                  value={editableMacros.protein !== null ? String(editableMacros.protein) : ''}
+                  onChangeText={(text) => handleMacroChange('protein', text)}
+                  keyboardType="number-pad"
+                  placeholder="--"
+                  placeholderTextColor={theme.colors.onSurfaceVariant}
+                  selectTextOnFocus
+                />
+                <Text style={[styles.macroUnitText, { color: theme.colors.onSurface }]}>g</Text>
+              </View>
             </View>
             <View style={styles.macroItem}>
               <View style={styles.macroHeader}>
@@ -289,9 +475,18 @@ export default function MealConfirmationScreen({
                   Carbs
                 </Text>
               </View>
-              <Text style={[styles.macroValue, { color: theme.colors.onSurface }]}>
-                {Number.isFinite(normalizedMacros.carbs) ? `${Math.round(normalizedMacros.carbs as number)}g` : '--'}
-              </Text>
+              <View style={styles.macroInputRow}>
+                <TextInput
+                  style={[styles.macroInput, { color: theme.colors.onSurface }]}
+                  value={editableMacros.carbs !== null ? String(editableMacros.carbs) : ''}
+                  onChangeText={(text) => handleMacroChange('carbs', text)}
+                  keyboardType="number-pad"
+                  placeholder="--"
+                  placeholderTextColor={theme.colors.onSurfaceVariant}
+                  selectTextOnFocus
+                />
+                <Text style={[styles.macroUnitText, { color: theme.colors.onSurface }]}>g</Text>
+              </View>
             </View>
             <View style={styles.macroItem}>
               <View style={styles.macroHeader}>
@@ -300,9 +495,18 @@ export default function MealConfirmationScreen({
                   Fats
                 </Text>
               </View>
-              <Text style={[styles.macroValue, { color: theme.colors.onSurface }]}>
-                {Number.isFinite(normalizedMacros.fat) ? `${Math.round(normalizedMacros.fat as number)}g` : '--'}
-              </Text>
+              <View style={styles.macroInputRow}>
+                <TextInput
+                  style={[styles.macroInput, { color: theme.colors.onSurface }]}
+                  value={editableMacros.fat !== null ? String(editableMacros.fat) : ''}
+                  onChangeText={(text) => handleMacroChange('fat', text)}
+                  keyboardType="number-pad"
+                  placeholder="--"
+                  placeholderTextColor={theme.colors.onSurfaceVariant}
+                  selectTextOnFocus
+                />
+                <Text style={[styles.macroUnitText, { color: theme.colors.onSurface }]}>g</Text>
+              </View>
             </View>
           </View>
         </View>
@@ -463,113 +667,214 @@ export default function MealConfirmationScreen({
         <View style={styles.formSection}>
           <View style={styles.ingredientsHeader}>
             <Text style={[styles.formLabel, { color: theme.colors.onSurfaceVariant }]}>
-              Ingredients Detected
+              {editableIngredients.length > 0 ? 'Ingredients Detected' : 'No Ingredients Detected'}
             </Text>
-            <TouchableOpacity activeOpacity={0.7}>
+            <TouchableOpacity onPress={addIngredient} activeOpacity={0.7}>
               <Text style={[styles.addItemText, { color: theme.colors.primary }]}>
-                ADD ITEM
+                + ADD ITEM
               </Text>
             </TouchableOpacity>
           </View>
           <View style={[styles.ingredientsList, { backgroundColor: theme.colors.surface }]}>
-            {ingredients.map((ingredient, index) => (
-              <View
-                key={index}
-                style={[
-                  styles.ingredientItem,
-                  index < ingredients.length - 1 && {
-                    borderBottomWidth: 1,
-                    borderBottomColor: theme.colors.outline,
-                  },
-                  ingredient.lowConfidence && {
-                    backgroundColor: isDark ? 'rgba(234, 179, 8, 0.1)' : '#fef9c3',
-                  },
-                ]}
-              >
-                <View style={styles.ingredientLeft}>
+            {editableIngredients.length === 0 ? (
+              <View style={styles.emptyIngredientsState}>
+                <Text style={[styles.emptyIngredientsText, { color: theme.colors.onSurfaceVariant }]}>
+                  No ingredients detected. Tap "+ ADD ITEM" to add manually.
+                </Text>
+              </View>
+            ) : (
+              editableIngredients.map((ingredient, index) => {
+                const isEditing = editingIngredientId === ingredient.id;
+                const isLowConfidence = ingredient.confidence !== undefined && ingredient.confidence < 0.60;
+                const confidenceLabel = getConfidenceLabel(ingredient.confidence);
+
+                return (
                   <View
+                    key={ingredient.id}
                     style={[
-                      styles.ingredientIcon,
-                      { backgroundColor: isDark ? `${ingredient.iconColor}30` : `${ingredient.iconColor}20` },
+                      styles.ingredientItem,
+                      index < editableIngredients.length - 1 && {
+                        borderBottomWidth: 1,
+                        borderBottomColor: theme.colors.outline,
+                      },
+                      isLowConfidence && {
+                        backgroundColor: isDark ? 'rgba(239, 68, 68, 0.1)' : '#fef2f2',
+                      },
                     ]}
                   >
-                    <IconButton
-                      icon={ingredient.icon as any}
-                      iconColor={ingredient.iconColor}
-                      size={20}
-                      style={styles.ingredientIconButton}
-                    />
-                  </View>
-                  <View>
-                    <View style={styles.ingredientNameRow}>
-                      <Text style={[styles.ingredientName, { color: theme.colors.onSurface }]}>
-                        {ingredient.name}
-                      </Text>
-                      {ingredient.lowConfidence && (
+                    <View style={styles.ingredientLeft}>
+                      <View
+                        style={[
+                          styles.ingredientIcon,
+                          { backgroundColor: isDark ? `${ingredient.iconColor}30` : `${ingredient.iconColor}20` },
+                        ]}
+                      >
                         <IconButton
-                          icon="alert"
-                          iconColor="#eab308"
-                          size={14}
-                          style={styles.warningIcon}
+                          icon={ingredient.icon as any}
+                          iconColor={ingredient.iconColor}
+                          size={20}
+                          style={styles.ingredientIconButton}
                         />
-                      )}
+                      </View>
+                      <View style={styles.ingredientContent}>
+                        {isEditing ? (
+                          <>
+                            <TextInput
+                              style={[styles.ingredientNameInput, { color: theme.colors.onSurface, backgroundColor: isDark ? theme.colors.surfaceVariant : '#f5f5f5' }]}
+                              value={ingredient.name}
+                              onChangeText={(text) => updateIngredient(ingredient.id, 'name', text)}
+                              placeholder="Ingredient name"
+                              placeholderTextColor={theme.colors.onSurfaceVariant}
+                              autoFocus={ingredient.isUserAdded}
+                            />
+                            <View style={styles.ingredientEditRow}>
+                              <TextInput
+                                style={[styles.ingredientAmountInput, { color: theme.colors.onSurface, backgroundColor: isDark ? theme.colors.surfaceVariant : '#f5f5f5' }]}
+                                value={ingredient.amount}
+                                onChangeText={(text) => updateIngredient(ingredient.id, 'amount', text)}
+                                placeholder="Amount"
+                                placeholderTextColor={theme.colors.onSurfaceVariant}
+                              />
+                              <TextInput
+                                style={[styles.ingredientCaloriesInput, { color: theme.colors.onSurface, backgroundColor: isDark ? theme.colors.surfaceVariant : '#f5f5f5' }]}
+                                value={String(ingredient.calories)}
+                                onChangeText={(text) => {
+                                  const num = parseInt(text) || 0;
+                                  updateIngredient(ingredient.id, 'calories', num);
+                                }}
+                                keyboardType="number-pad"
+                                placeholder="Cal"
+                                placeholderTextColor={theme.colors.onSurfaceVariant}
+                              />
+                              <Text style={[styles.ingredientCaloriesUnit, { color: theme.colors.onSurfaceVariant }]}>kcal</Text>
+                            </View>
+                          </>
+                        ) : (
+                          <>
+                            <View style={styles.ingredientNameRow}>
+                              <Text
+                                style={[styles.ingredientName, { color: theme.colors.onSurface }]}
+                                numberOfLines={1}
+                              >
+                                {ingredient.name || 'Unnamed'}
+                              </Text>
+                              {ingredient.isUserModified && (
+                                <MaterialCommunityIcons
+                                  name="pencil"
+                                  size={12}
+                                  color={theme.colors.primary}
+                                  style={styles.modifiedIcon}
+                                />
+                              )}
+                            </View>
+                            <View style={styles.ingredientMetaRow}>
+                              <Text style={[styles.ingredientCalories, { color: theme.colors.onSurfaceVariant }]}>
+                                {ingredient.amount} · ~{ingredient.calories} kcal
+                              </Text>
+                              {confidenceLabel && (
+                                <View style={[styles.confidenceBadgeSmall, { backgroundColor: `${ingredient.iconColor}20` }]}>
+                                  <Text style={[styles.confidenceBadgeText, { color: ingredient.iconColor }]}>
+                                    {confidenceLabel}
+                                  </Text>
+                                </View>
+                              )}
+                            </View>
+                          </>
+                        )}
+                      </View>
                     </View>
-                    <Text style={[styles.ingredientCalories, { color: theme.colors.onSurfaceVariant }]}>
-                      ~{ingredient.calories} kcal
-                    </Text>
+                    <View style={styles.ingredientActions}>
+                      {ingredient.isUserModified && ingredient.originalData && !isEditing && (
+                        <Pressable
+                          style={({ pressed }) => [
+                            styles.actionButton,
+                            pressed && styles.actionButtonPressed,
+                          ]}
+                          onPress={() => {
+                            haptics.selection();
+                            resetIngredient(ingredient.id);
+                          }}
+                        >
+                          <MaterialCommunityIcons name="restore" size={18} color={theme.colors.primary} />
+                        </Pressable>
+                      )}
+                      <Pressable
+                        style={({ pressed }) => [
+                          styles.actionButton,
+                          pressed && styles.actionButtonPressed,
+                        ]}
+                        onPress={() => {
+                          haptics.selection();
+                          setEditingIngredientId(isEditing ? null : ingredient.id);
+                        }}
+                      >
+                        <MaterialCommunityIcons
+                          name={isEditing ? 'check' : 'pencil'}
+                          size={18}
+                          color={isEditing ? '#22c55e' : theme.colors.onSurfaceVariant}
+                        />
+                      </Pressable>
+                      <Pressable
+                        style={({ pressed }) => [
+                          styles.actionButton,
+                          pressed && styles.actionButtonPressed,
+                        ]}
+                        onPress={() => {
+                          haptics.tap();
+                          confirmRemoveIngredient(ingredient.id);
+                        }}
+                      >
+                        <MaterialCommunityIcons name="delete" size={18} color="#ef4444" />
+                      </Pressable>
+                    </View>
                   </View>
-                </View>
-                <View style={styles.ingredientRight}>
-                  <Text style={[styles.ingredientAmount, { color: theme.colors.onSurfaceVariant }]}>
-                    {ingredient.amount}
-                  </Text>
-                  <IconButton
-                    icon="pencil"
-                    iconColor={theme.colors.onSurfaceVariant}
-                    size={18}
-                    style={styles.editIcon}
-                  />
-                </View>
-              </View>
-            ))}
+                );
+              })
+            )}
           </View>
         </View>
 
-        {/* Action Buttons */}
-        <View
-          style={[
-            styles.actionBar,
-            {
-              paddingBottom: insets.bottom + 16,
-            },
-          ]}
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      {/* Action Buttons */}
+      <View
+        style={[
+          styles.actionBar,
+          {
+            paddingBottom: insets.bottom,
+            backgroundColor: theme.colors.background,
+          },
+        ]}
+      >
+        <TouchableOpacity
+          style={[styles.retakeButton, { backgroundColor: isDark ? theme.colors.surfaceVariant : appColors.surfaceAlt }]}
+          onPress={onRetake}
+          activeOpacity={0.7}
         >
-          <TouchableOpacity
-            style={[styles.retakeButton, { backgroundColor: isDark ? theme.colors.surfaceVariant : appColors.surfaceAlt }]}
-            onPress={onRetake}
-            activeOpacity={0.7}
-          >
-            <IconButton icon="camera" iconColor={theme.colors.onSurface} size={24} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.confirmButton, { backgroundColor: buttonColor }]}
-            onPress={handleConfirmPress}
-            activeOpacity={0.8}
-            disabled={isSubmitting}
-          >
-            <IconButton icon="check" iconColor={buttonTextColor} size={24} />
-            <Text style={[styles.confirmText, { color: buttonTextColor }]}>
-              {isSubmitting ? 'Saving...' : 'Confirm & Log Meal'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
+          <IconButton icon="camera" iconColor={theme.colors.onSurface} size={24} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.confirmButton, { backgroundColor: buttonColor }]}
+          onPress={handleConfirmPress}
+          activeOpacity={0.8}
+          disabled={isSubmitting}
+        >
+          <IconButton icon="check" iconColor={buttonTextColor} size={24} />
+          <Text style={[styles.confirmText, { color: buttonTextColor }]}>
+            {isSubmitting ? 'Saving...' : 'Confirm & Log Meal'}
+          </Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
+  },
+  keyboardAvoid: {
     flex: 1,
   },
   scrollView: {
@@ -619,20 +924,28 @@ const styles = StyleSheet.create({
     left: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 50,
+    backgroundColor: 'rgba(8, 8, 16, 0.72)',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 999,
     borderWidth: 1,
-  },
-  confidenceIcon: {
-    margin: 0,
-    marginRight: 4,
+    gap: 8,
   },
   confidenceText: {
-    color: '#FFFFFF',
+    color: '#F5F3FF',
     fontSize: 12,
-    fontWeight: '500',
+    fontFamily: 'Outfit_600SemiBold',
+  },
+  confidenceValuePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  confidenceValueText: {
+    fontSize: 12,
+    fontFamily: 'Outfit_700Bold',
   },
   nutritionCard: {
     marginHorizontal: 16,
@@ -835,10 +1148,18 @@ const styles = StyleSheet.create({
   ingredientNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
   },
   ingredientName: {
     fontSize: 15,
     fontWeight: '500',
+    flexShrink: 1,
+  },
+  ingredientMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
   },
   warningIcon: {
     margin: 0,
@@ -886,5 +1207,100 @@ const styles = StyleSheet.create({
   confirmText: {
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  // Editable macro styles
+  caloriesInputRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+  },
+  caloriesInput: {
+    fontSize: 36,
+    fontWeight: 'bold',
+    minWidth: 80,
+    padding: 0,
+  },
+  macroInputRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+  },
+  macroInput: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    minWidth: 40,
+    padding: 0,
+  },
+  macroUnitText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    marginLeft: 2,
+  },
+  // Ingredient editing styles
+  ingredientContent: {
+    flex: 1,
+  },
+  ingredientEditRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 6,
+    gap: 8,
+  },
+  ingredientNameInput: {
+    fontSize: 14,
+    fontWeight: '500',
+    padding: 8,
+    borderRadius: 6,
+    minWidth: 120,
+  },
+  ingredientAmountInput: {
+    fontSize: 12,
+    padding: 6,
+    borderRadius: 6,
+    flex: 1,
+  },
+  ingredientCaloriesInput: {
+    fontSize: 12,
+    padding: 6,
+    borderRadius: 6,
+    width: 50,
+    textAlign: 'center',
+  },
+  ingredientCaloriesUnit: {
+    fontSize: 12,
+  },
+  ingredientActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 8,
+  },
+  actionButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionButtonPressed: {
+    transform: [{ scale: 0.92 }],
+  },
+  confidenceBadgeSmall: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  confidenceBadgeText: {
+    fontSize: 9,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+  },
+  modifiedIcon: {
+    marginTop: 2,
+  },
+  emptyIngredientsState: {
+    padding: 24,
+    alignItems: 'center',
+  },
+  emptyIngredientsText: {
+    fontSize: 13,
+    textAlign: 'center',
   },
 });

@@ -1,5 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, LayoutAnimation, Platform, UIManager, Dimensions } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Image,
+  LayoutAnimation,
+  Platform,
+  UIManager,
+  Dimensions,
+  Modal,
+  Pressable,
+  useWindowDimensions,
+  Animated as RNAnimated,
+  Easing,
+} from 'react-native';
 import { Text, Button, ActivityIndicator, Snackbar } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
@@ -75,6 +90,9 @@ type TodayMeal = {
   id: string;
   food_name: string;
   calories: number;
+  protein_g?: number;
+  carbs_g?: number;
+  fat_g?: number;
   image_url?: string;
   logged_at: string;
   meal_type: MealWindow;
@@ -164,7 +182,11 @@ export default function HomeScreen() {
   const [showMealTargets, setShowMealTargets] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [selectedMeal, setSelectedMeal] = useState<TodayMeal | null>(null);
+  const [isMealSheetVisible, setIsMealSheetVisible] = useState(false);
   const hasFetchedRef = useRef(false);
+  const mealSheetTranslateY = useRef(new RNAnimated.Value(0)).current;
+  const mealSheetBackdropOpacity = useRef(new RNAnimated.Value(0)).current;
   const cardGradient = appColors.cardGradientStrong;
   const upgradeGradient = appColors.cardGradient;
   const cardText = appColors.cardText;
@@ -179,6 +201,9 @@ export default function HomeScreen() {
   const upgradeSubtitleColor = appColors.cardTextMuted;
   const locale = Localization.getLocales?.()?.[0]?.languageTag || Localization.locale || 'en-US';
   const shortDateFormatter = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
+  const { height: windowHeight } = useWindowDimensions();
+  const mealSheetHeight = Math.round(windowHeight * 0.8);
+  const mealHeroHeight = Math.round(Math.min(280, mealSheetHeight * 0.35));
 
   const fetchDashboard = useCallback(async () => {
     const showLoading = !hasFetchedRef.current;
@@ -237,12 +262,75 @@ export default function HomeScreen() {
     }
   }, [navigation, route.params?.toast]);
 
+  useEffect(() => {
+    if (!isMealSheetVisible) {
+      mealSheetTranslateY.setValue(mealSheetHeight);
+      mealSheetBackdropOpacity.setValue(0);
+      return;
+    }
+
+    RNAnimated.parallel([
+      RNAnimated.timing(mealSheetTranslateY, {
+        toValue: 0,
+        duration: 360,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      RNAnimated.timing(mealSheetBackdropOpacity, {
+        toValue: 1,
+        duration: 280,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [
+    isMealSheetVisible,
+    mealSheetHeight,
+    mealSheetTranslateY,
+    mealSheetBackdropOpacity,
+  ]);
+
+  const openMealSheet = useCallback(
+    (meal: TodayMeal) => {
+      setSelectedMeal(meal);
+      mealSheetTranslateY.setValue(mealSheetHeight);
+      mealSheetBackdropOpacity.setValue(0);
+      setIsMealSheetVisible(true);
+    },
+    [mealSheetHeight, mealSheetTranslateY, mealSheetBackdropOpacity]
+  );
+
+  const closeMealSheet = useCallback(() => {
+    RNAnimated.parallel([
+      RNAnimated.timing(mealSheetTranslateY, {
+        toValue: mealSheetHeight,
+        duration: 300,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      RNAnimated.timing(mealSheetBackdropOpacity, {
+        toValue: 0,
+        duration: 220,
+        easing: Easing.in(Easing.quad),
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) {
+        setIsMealSheetVisible(false);
+        setSelectedMeal(null);
+      }
+    });
+  }, [mealSheetHeight, mealSheetTranslateY, mealSheetBackdropOpacity]);
+
   const isLosingWeight = user?.profile?.goal === 'lose_weight';
   const getWeekDateRange = () => {
     const now = new Date();
-    const dayOfWeek = now.getDay();
-    const start = new Date(now);
-    start.setDate(now.getDate() - dayOfWeek);
+    const local = new Date(now);
+    local.setHours(0, 0, 0, 0);
+    const dayOfWeek = local.getDay();
+    const mondayOffset = (dayOfWeek + 6) % 7;
+    const start = new Date(local);
+    start.setDate(local.getDate() - mondayOffset);
     const end = new Date(start);
     end.setDate(start.getDate() + 6);
     return `${shortDateFormatter.format(start)}-${shortDateFormatter.format(end)}`;
@@ -254,6 +342,20 @@ export default function HomeScreen() {
     const endDate = new Date(`${endKey}T00:00:00`);
     if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return '';
     return `${shortDateFormatter.format(startDate)}-${shortDateFormatter.format(endDate)}`;
+  };
+
+  const formatMealTime = (dateStr: string) => {
+    const date = new Date(dateStr);
+    return date.toLocaleTimeString(locale, {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
+  };
+
+  const formatMacroValue = (value?: number | string | null) => {
+    const numericValue = Number(value);
+    return Number.isFinite(numericValue) ? `${Math.round(numericValue)}` : '--';
   };
 
   const data = dashboardData || {
@@ -301,7 +403,22 @@ export default function HomeScreen() {
   const trendRange = formatDateRange(data.trends?.week_start, data.trends?.week_end);
   const weeklyRecap = data.weekly_recap;
   const weeklyRecapRange = formatDateRange(weeklyRecap?.week_start, weeklyRecap?.week_end);
-  const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const consistencyDays = useMemo(() => {
+    if (trendDays.length) {
+      return trendDays.map((day, index) => ({
+        ...day,
+        key: day.date || `day-${index}`,
+      }));
+    }
+    return Array.from({ length: 7 }, (_, index) => ({
+      date: '',
+      calories: 0,
+      projected_change_lbs: 0,
+      meals_logged: 0,
+      key: `empty-${index}`,
+    }));
+  }, [trendDays]);
   const startingWeightLbs = user?.profile?.weight_kg ? user.profile.weight_kg * 2.205 : data.current_weight;
   const weightGraphData = useMemo<WeightDataPoint[]>(() => {
     if (!trendDays.length || !startingWeightLbs) return [];
@@ -413,15 +530,15 @@ export default function HomeScreen() {
       >
         <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
         {/* Header */}
-        <View style={styles.header}>
+          <View style={styles.header}>
           <View style={styles.consistencyHeader}>
             <View style={[styles.dayStrip, styles.headerDayStrip]}>
-              {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+              {consistencyDays.map((day) => (
                 <View
-                  key={`header-day-${day}`}
+                  key={`header-day-${day.key}`}
                   style={[
                     styles.dayBar,
-                    day <= data.days_tracked
+                    day.meals_logged > 0
                       ? { backgroundColor: appColors.primary }
                       : { backgroundColor: inactiveDayColor },
                   ]}
@@ -515,7 +632,7 @@ export default function HomeScreen() {
             Today's Meals
           </Text>
         </View>
-        <DailyMealsCard meals={todayMeals} />
+        <DailyMealsCard meals={todayMeals} onMealPress={openMealSheet} />
 
         {/* Upgrade Card (Free Tier) */}
         {isFree && (
@@ -638,33 +755,137 @@ export default function HomeScreen() {
           </TouchableOpacity>
         )}
 
-        <TouchableOpacity activeOpacity={0.9} onPress={handleOpenTrends}>
-          <Card variant="primary" style={styles.trendCard}>
-            <View style={styles.trendHeaderRow}>
-              <View>
-                <Text variant="titleMedium" style={[styles.trendTitle, { color: cardText }]}>
-                  Trends
-                </Text>
-                <Text variant="labelSmall" style={[styles.trendSubtitle, { color: cardTextSoft }]}>
-                  {trendRange ? `Week of ${trendRange}` : 'This week'}
-                </Text>
-              </View>
-              <MaterialCommunityIcons name="chevron-right" size={22} color={cardTextMuted} />
+        <Card variant="primary" style={styles.trendCard}>
+          <View style={styles.trendHeaderRow}>
+            <View>
+              <Text variant="titleMedium" style={[styles.trendTitle, { color: cardText }]}>
+                Trends
+              </Text>
+              <Text variant="labelSmall" style={[styles.trendSubtitle, { color: cardTextSoft }]}>
+                {trendRange ? `Week of ${trendRange}` : 'This week'}
+              </Text>
             </View>
+          </View>
 
-            <View style={styles.graphContainer}>
-              <WeightGraph
-                data={weightGraphData}
-                width={SCREEN_WIDTH - 80}
-                height={320}
-                startingWeight={startingWeightLbs}
-                currentWeight={currentWeightLbs}
-                unit="lbs"
-              />
-            </View>
-          </Card>
-        </TouchableOpacity>
+          <View style={styles.graphContainer}>
+            <WeightGraph
+              data={weightGraphData}
+              width={SCREEN_WIDTH - 80}
+              height={320}
+              startingWeight={startingWeightLbs}
+              currentWeight={currentWeightLbs}
+              unit="lbs"
+            />
+          </View>
+        </Card>
         </ScrollView>
+        <Modal
+          visible={isMealSheetVisible}
+          transparent
+          animationType="none"
+          onRequestClose={closeMealSheet}
+        >
+          <View style={styles.mealSheetModal}>
+            <RNAnimated.View
+              style={[
+                styles.mealSheetBackdrop,
+                { opacity: mealSheetBackdropOpacity },
+              ]}
+            />
+            <Pressable
+              style={[styles.mealSheetBackdropPressable, { bottom: mealSheetHeight }]}
+              onPress={closeMealSheet}
+              accessibilityRole="button"
+              accessibilityLabel="Close meal details"
+            />
+            <RNAnimated.View
+              style={[
+                styles.mealSheetContainer,
+                {
+                  height: mealSheetHeight,
+                  transform: [{ translateY: mealSheetTranslateY }],
+                },
+              ]}
+            >
+              <LinearGradient
+                colors={['#2A0C4E', '#5A23B2', '#6D28D9']}
+                start={{ x: 0.1, y: 0.1 }}
+                end={{ x: 0.9, y: 0.9 }}
+                style={styles.mealSheetGradient}
+              >
+                <ScrollView
+                  contentContainerStyle={styles.mealSheetContent}
+                  showsVerticalScrollIndicator={false}
+                >
+                  <View style={styles.mealSheetHandle} />
+                  <View style={styles.mealSheetHeader}>
+                    <View style={styles.mealSheetTitleGroup}>
+                      <Text
+                        variant="titleMedium"
+                        style={styles.mealSheetTitle}
+                      >
+                        {selectedMeal?.food_name || 'Meal Details'}
+                      </Text>
+                      <Text style={styles.mealSheetSubtitle}>
+                        Logged at {selectedMeal ? formatMealTime(selectedMeal.logged_at) : '--'}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.mealSheetClose}
+                      onPress={closeMealSheet}
+                      activeOpacity={0.8}
+                      accessibilityRole="button"
+                      accessibilityLabel="Close meal details"
+                    >
+                      <MaterialCommunityIcons name="close" size={20} color="#F8F5FF" />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.mealSheetImageWrap}>
+                    {selectedMeal?.image_url ? (
+                      <Image
+                        source={{ uri: selectedMeal.image_url }}
+                        style={[styles.mealSheetImage, { height: mealHeroHeight }]}
+                      />
+                    ) : (
+                      <View style={[styles.mealSheetImage, styles.mealSheetImagePlaceholder, { height: mealHeroHeight }]}>
+                        <MaterialCommunityIcons name="food" size={42} color="rgba(248,245,255,0.7)" />
+                      </View>
+                    )}
+                  </View>
+
+                  <View style={styles.mealSheetStats}>
+                    <View style={styles.mealSheetCalories}>
+                      <Text style={styles.mealSheetCaloriesLabel}>Calories</Text>
+                      <View style={styles.mealSheetCaloriesRow}>
+                        <Text style={styles.mealSheetCaloriesValue}>
+                          {formatMacroValue(selectedMeal?.calories)}
+                        </Text>
+                        <Text style={styles.mealSheetCaloriesUnit}>kcal</Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.mealSheetMacroGrid}>
+                      {[
+                        { label: 'Protein', value: formatMacroValue(selectedMeal?.protein_g), unit: 'g' },
+                        { label: 'Carbs', value: formatMacroValue(selectedMeal?.carbs_g), unit: 'g' },
+                        { label: 'Fats', value: formatMacroValue(selectedMeal?.fat_g), unit: 'g' },
+                      ].map((macro) => (
+                        <View key={macro.label} style={styles.mealSheetMacroTile}>
+                          <Text style={styles.mealSheetMacroLabel}>{macro.label}</Text>
+                          <View style={styles.mealSheetMacroValueRow}>
+                            <Text style={styles.mealSheetMacroValue}>{macro.value}</Text>
+                            <Text style={styles.mealSheetMacroUnit}>{macro.unit}</Text>
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                </ScrollView>
+              </LinearGradient>
+            </RNAnimated.View>
+          </View>
+        </Modal>
         <Snackbar
           visible={toastVisible}
           onDismiss={() => setToastVisible(false)}
@@ -867,13 +1088,14 @@ const styles = StyleSheet.create({
   upNextGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    justifyContent: 'space-between',
   },
   upNextItem: {
-    flexBasis: '48%',
+    width: '48%',
     borderRadius: 12,
     padding: 12,
     gap: 4,
+    marginBottom: 12,
   },
   upNextLabel: {
     letterSpacing: 0.4,
@@ -926,6 +1148,147 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   recapHint: {},
+  mealSheetModal: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  mealSheetBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(8, 6, 16, 0.6)',
+  },
+  mealSheetBackdropPressable: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+  },
+  mealSheetContainer: {
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    overflow: 'hidden',
+  },
+  mealSheetGradient: {
+    flex: 1,
+  },
+  mealSheetContent: {
+    padding: 20,
+    paddingBottom: 36,
+    gap: 16,
+  },
+  mealSheetHandle: {
+    alignSelf: 'center',
+    width: 48,
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(248, 245, 255, 0.35)',
+  },
+  mealSheetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  mealSheetTitleGroup: {
+    flex: 1,
+    paddingRight: 12,
+  },
+  mealSheetTitle: {
+    fontFamily: 'Outfit_700Bold',
+    color: '#F8F5FF',
+  },
+  mealSheetSubtitle: {
+    marginTop: 4,
+    fontFamily: 'Outfit_400Regular',
+    color: 'rgba(248, 245, 255, 0.68)',
+  },
+  mealSheetClose: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mealSheetImageWrap: {
+    borderRadius: 22,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  mealSheetImage: {
+    width: '100%',
+    borderRadius: 22,
+  },
+  mealSheetImagePlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mealSheetStats: {
+    gap: 16,
+  },
+  mealSheetCalories: {
+    padding: 16,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  mealSheetCaloriesLabel: {
+    fontFamily: 'Outfit_600SemiBold',
+    color: 'rgba(248, 245, 255, 0.8)',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    fontSize: 12,
+  },
+  mealSheetCaloriesRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+    marginTop: 6,
+  },
+  mealSheetCaloriesValue: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 40,
+    color: '#F8F5FF',
+  },
+  mealSheetCaloriesUnit: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 16,
+    color: 'rgba(248, 245, 255, 0.75)',
+  },
+  mealSheetMacroGrid: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  mealSheetMacroTile: {
+    flex: 1,
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  mealSheetMacroLabel: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 12,
+    color: 'rgba(248, 245, 255, 0.7)',
+  },
+  mealSheetMacroValueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
+    marginTop: 6,
+  },
+  mealSheetMacroValue: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 22,
+    color: '#F8F5FF',
+  },
+  mealSheetMacroUnit: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 12,
+    color: 'rgba(248, 245, 255, 0.7)',
+  },
 
   trendCard: {
     gap: 12,

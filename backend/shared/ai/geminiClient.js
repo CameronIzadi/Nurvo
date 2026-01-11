@@ -32,8 +32,18 @@ Return your response in this exact JSON format:
   "fiber_g": <number>,
   "sodium_mg": <number>,
   "confidence": <number between 0 and 1>,
-  "notes": "Any relevant notes about the food or portion"
+  "notes": "Any relevant notes about the food or portion",
+  "ingredients": [
+    {
+      "name": "string (ingredient name, e.g., 'Grilled Chicken Breast')",
+      "amount": "string (portion estimate, e.g., '6 oz', '1 cup')",
+      "calories": <number>,
+      "confidence": <number between 0 and 1>
+    }
+  ]
 }
+
+Note: For "ingredients", identify the main visible components of the dish (up to 8 items). Return an empty array [] if ingredients cannot be identified clearly.
 
 Only return valid JSON, no other text.`;
 
