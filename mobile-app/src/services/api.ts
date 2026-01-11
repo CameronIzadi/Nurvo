@@ -397,10 +397,12 @@ class ApiService {
 
   async getMeals(startDate?: string, endDate?: string, options?: { limit?: number; cursor?: string }) {
     const params: Record<string, string | number | undefined> = {};
+    const timezoneOffsetMinutes = new Date().getTimezoneOffset();
     if (startDate) params.startDate = startDate;
     if (endDate) params.endDate = endDate;
     if (options?.limit) params.limit = options.limit;
     if (options?.cursor) params.cursor = options.cursor;
+    params.timezone_offset_minutes = timezoneOffsetMinutes;
     const response = await this.client.get('/food/meals', { params });
     return response.data;
   }
