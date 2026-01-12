@@ -14,7 +14,8 @@ import { useTheme, useAnimatedBackground } from '../../context/ThemeContext';
 import { useUser } from '../../context/UserContext';
 import { api } from '../../services/api';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
-import { Card, DataValue, Skeleton, WeightGraph } from '../../components';
+import { Card, DataValue, WeightGraph } from '../../components';
+import { Skeleton } from '../../components/Skeleton';
 import type { WeightDataPoint } from '../../components/WeightGraph';
 import { TrendsStackParamList } from '../../navigation/TrendsNavigator';
 import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
@@ -944,10 +945,7 @@ export default function TrendsScreen() {
                     >
                       <Text
                         variant="labelSmall"
-                        style={[
-                          styles.statsToggleText,
-                          { color: isActive ? appColors.text : appColors.textMuted },
-                        ]}
+                        style={[styles.statsToggleText, { color: isActive ? appColors.text : appColors.textMuted }]}
                       >
                         {range.label}
                       </Text>
@@ -1446,6 +1444,7 @@ const styles = StyleSheet.create({
   calorieToggleRow: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
+    marginTop: 12,
   },
   calorieToggle: {
     flexDirection: 'row',

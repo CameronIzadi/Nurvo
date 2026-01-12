@@ -23,11 +23,13 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated from 'react-native-reanimated';
 import * as Localization from 'expo-localization';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useUser } from '../../context/UserContext';
 import { useTheme, useAnimatedBackground } from '../../context/ThemeContext';
 import { api } from '../../services/api';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
 import { Card, DataValue, MacroValue, AnimatedProgressBar, SkeletonHeroCard, SkeletonMacros, SkeletonCard, WeightGraph, DailyMealsCard } from '../../components';
+import WaterGlassIcon from '../../components/WaterGlassIcon';
 import type { WeightDataPoint } from '../../components/WeightGraph';
 import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
 import { MACRO_META, MacroMeta } from '../../utils/macros';
@@ -35,6 +37,12 @@ import { MainTabParamList } from '../../navigation/MainTabNavigator';
 import { typography } from '../../config/designSystem';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
+const WATER_TARGET_LITERS = 2;
+const WATER_CUP_LITERS = 0.25;
+const WATER_TARGET_CUPS = Math.round(WATER_TARGET_LITERS / WATER_CUP_LITERS);
+// Calculate glass size to fit 8 in a row: (screen - page margins - minimal internal padding - gaps) / 8
+const WATER_GLASS_GAP = 0;
+const WATER_GLASS_SIZE = Math.floor((SCREEN_WIDTH - 40 - 16 - (7 * WATER_GLASS_GAP)) / 8);
 
 type MealTargets = {
   breakfast: { calories: number; protein_g: number; carbs_g: number; fat_g: number };
@@ -184,6 +192,8 @@ export default function HomeScreen() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [selectedMeal, setSelectedMeal] = useState<TodayMeal | null>(null);
   const [isMealSheetVisible, setIsMealSheetVisible] = useState(false);
+  const [waterCups, setWaterCups] = useState(0);
+  const [waterDateKey, setWaterDateKey] = useState('');
   const hasFetchedRef = useRef(false);
   const mealSheetTranslateY = useRef(new RNAnimated.Value(0)).current;
   const mealSheetBackdropOpacity = useRef(new RNAnimated.Value(0)).current;
@@ -204,6 +214,23 @@ export default function HomeScreen() {
   const { height: windowHeight } = useWindowDimensions();
   const mealSheetHeight = Math.round(windowHeight * 0.8);
   const mealHeroHeight = Math.round(Math.min(280, mealSheetHeight * 0.35));
+  const getWaterDateKey = useCallback(() => {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${now.getFullYear()}-${month}-${day}`;
+  }, []);
+
+  const loadWaterForDate = useCallback(async (dateKey: string) => {
+    try {
+      const stored = await AsyncStorage.getItem(`water_intake_${dateKey}`);
+      const nextValue = stored ? Number.parseInt(stored, 10) : 0;
+      setWaterCups(Number.isFinite(nextValue) ? Math.max(0, nextValue) : 0);
+    } catch (error) {
+      console.warn('Failed to load water intake', error);
+      setWaterCups(0);
+    }
+  }, []);
 
   const fetchDashboard = useCallback(async () => {
     const showLoading = !hasFetchedRef.current;
@@ -250,8 +277,18 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchDashboard();
-    }, [fetchDashboard])
+      const dateKey = getWaterDateKey();
+      setWaterDateKey(dateKey);
+      loadWaterForDate(dateKey);
+    }, [fetchDashboard, getWaterDateKey, loadWaterForDate])
   );
+
+  useEffect(() => {
+    if (!waterDateKey) return;
+    AsyncStorage.setItem(`water_intake_${waterDateKey}`, String(waterCups)).catch((error) => {
+      console.warn('Failed to save water intake', error);
+    });
+  }, [waterCups, waterDateKey]);
 
   useEffect(() => {
     const toast = route.params?.toast;
@@ -373,6 +410,19 @@ export default function HomeScreen() {
     trends: null,
     weekly_recap: null,
   };
+
+  const waterLiters = useMemo(() => waterCups * WATER_CUP_LITERS, [waterCups]);
+  const waterTargetLabel = `${WATER_TARGET_LITERS.toFixed(2)} L`;
+  const waterCurrentLabel = `${waterLiters.toFixed(2)} L`;
+
+  const handleWaterGlassPress = useCallback(
+    (index: number) => {
+      const nextValue = index + 1;
+      const updated = nextValue <= waterCups ? nextValue - 1 : nextValue;
+      setWaterCups(Math.min(WATER_TARGET_CUPS, Math.max(0, updated)));
+    },
+    [waterCups]
+  );
 
   const isOnTrack =
     isLosingWeight
@@ -624,6 +674,37 @@ export default function HomeScreen() {
             cardText={cardText}
             cardTextMuted={cardTextMuted}
           />
+        </Card>
+
+        {/* Water Tracker */}
+        <Card variant="secondary" style={styles.waterCard} noPadding>
+          <View style={styles.waterHeader}>
+            <View>
+              <Text variant="titleMedium" style={[styles.waterTitle, { color: cardText }]}>
+                Water
+              </Text>
+              <Text variant="labelSmall" style={[styles.waterTarget, { color: cardTextMuted }]}>
+                Target: {waterTargetLabel}
+              </Text>
+            </View>
+            <Text variant="titleSmall" style={[styles.waterValue, { color: cardText }]}>
+              {waterCurrentLabel}
+            </Text>
+          </View>
+          <View style={styles.waterGlassesRow}>
+            {Array.from({ length: WATER_TARGET_CUPS }).map((_, index) => {
+              const filled = index < waterCups;
+              return (
+                <Pressable
+                  key={`water-glass-${index}`}
+                  onPress={() => handleWaterGlassPress(index)}
+                  style={({ pressed }) => [styles.waterGlass, pressed && styles.waterGlassPressed]}
+                >
+                  <WaterGlassIcon filled={filled} size={WATER_GLASS_SIZE} />
+                </Pressable>
+              );
+            })}
+          </View>
         </Card>
 
         {/* Today's Meals */}
@@ -994,6 +1075,41 @@ const styles = StyleSheet.create({
   macroCard: {
     marginBottom: 32,
     gap: 16,
+  },
+  waterCard: {
+    marginBottom: 24,
+  },
+  waterHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+  },
+  waterTitle: {
+    fontFamily: 'Outfit_700Bold',
+  },
+  waterTarget: {
+    marginTop: 2,
+  },
+  waterValue: {
+    fontFamily: 'Outfit_700Bold',
+  },
+  waterGlassesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    gap: WATER_GLASS_GAP,
+    paddingHorizontal: 8,
+    paddingBottom: 12,
+  },
+  waterGlass: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  waterGlassPressed: {
+    transform: [{ scale: 0.96 }],
   },
   macroRow: {
     gap: 8,

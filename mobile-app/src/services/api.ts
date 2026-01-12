@@ -366,6 +366,11 @@ class ApiService {
     return response.data;
   }
 
+  async lookupBarcode(barcode: string) {
+    const response = await this.client.post('/food/barcode', { barcode });
+    return response.data;
+  }
+
   async getFoodUploadUrl(contentType = 'image/jpeg', fileExtension = 'jpg') {
     const response = await this.client.post('/food/upload-url', {
       content_type: contentType,

@@ -154,6 +154,16 @@ functions:
           method: post
           cors: true
 
+  lookupBarcode:
+    handler: functions/food/lookupBarcode.handler
+    timeout: 10
+    # NO VPC - needs internet for OpenFoodFacts API
+    events:
+      - http:
+          path: /food/barcode
+          method: post
+          cors: true
+
   getFoodUploadUrl:
     handler: functions/food/getUploadUrl.handler
     # NO VPC - S3 presign and public internet

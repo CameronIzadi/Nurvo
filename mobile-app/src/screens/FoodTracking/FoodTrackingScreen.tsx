@@ -34,6 +34,7 @@ const ANALYSIS_STEPS = [
   'Sniffing out ingredients...',
   'Putting it all together...',
 ];
+const DEFAULT_PREVIEW_ASPECT = 3 / 4;
 
 export default function FoodTrackingScreen() {
   const navigation = useNavigation();
@@ -51,13 +52,21 @@ export default function FoodTrackingScreen() {
   const [analysisProgress, setAnalysisProgress] = useState(0);
   const [analysisPhase, setAnalysisPhase] = useState<'idle' | 'uploading' | 'analyzing' | 'finalizing'>('idle');
   const [analysisStepIndex, setAnalysisStepIndex] = useState(0);
+  const [previewAspectRatio, setPreviewAspectRatio] = useState(DEFAULT_PREVIEW_ASPECT);
   const cameraRef = useRef<CameraView>(null);
   const isFocused = useIsFocused();
   const insets = useSafeAreaInsets();
   const openUpgrade = useUpgradeNavigation();
-  const { height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const analyzeSheetTranslateY = useRef(new RNAnimated.Value(windowHeight)).current;
   const analyzeStepOpacity = useRef(new RNAnimated.Value(1)).current;
+  const shutterScale = useRef(new RNAnimated.Value(1)).current;
+  const [previewSource, setPreviewSource] = useState<'camera' | 'library' | null>(null);
+  const [topBarHeight, setTopBarHeight] = useState(0);
+  const [bottomControlsHeight, setBottomControlsHeight] = useState(0);
+  const [isBarcodeMode, setIsBarcodeMode] = useState(false);
+  const [isLookingUpBarcode, setIsLookingUpBarcode] = useState(false);
+  const [lastScannedBarcode, setLastScannedBarcode] = useState<string | null>(null);
 
   const isFree = user?.tier === 'free';
   const photosRemaining = isFree
@@ -86,6 +95,27 @@ export default function FoodTrackingScreen() {
     setFacing(current => (current === 'back' ? 'front' : 'back'));
   };
 
+  const viewfinderAspectRatio = React.useMemo(() => {
+    const visibleHeight = windowHeight - topBarHeight - bottomControlsHeight;
+    if (!windowWidth || visibleHeight <= 0) return DEFAULT_PREVIEW_ASPECT;
+    return windowWidth / visibleHeight;
+  }, [windowHeight, windowWidth, topBarHeight, bottomControlsHeight]);
+
+  const updatePreviewAspectRatio = useCallback((uri?: string | null, width?: number, height?: number) => {
+    if (width && height) {
+      setPreviewAspectRatio(width / height);
+      return;
+    }
+    if (!uri) return;
+    Image.getSize(
+      uri,
+      (w, h) => {
+        if (w && h) setPreviewAspectRatio(w / h);
+      },
+      () => {}
+    );
+  }, []);
+
   const handleUpgrade = async () => {
     const didNavigate = openUpgrade();
     if (didNavigate) return;
@@ -102,6 +132,19 @@ export default function FoodTrackingScreen() {
       analyzeStepOpacity.setValue(1);
     }
   }, [analyzeStepOpacity, analyzeSheetTranslateY, isAnalyzeSheetVisible, windowHeight]);
+
+  useEffect(() => {
+    if (!imageUri) {
+      setPreviewAspectRatio(DEFAULT_PREVIEW_ASPECT);
+      setPreviewSource(null);
+    }
+  }, [imageUri]);
+
+  useEffect(() => {
+    if (previewSource === 'camera') {
+      setPreviewAspectRatio(viewfinderAspectRatio);
+    }
+  }, [previewSource, viewfinderAspectRatio]);
 
   const stepTransitionLocked = useRef(false);
   const getStepIndexForProgress = (progress: number) => {
@@ -195,7 +238,9 @@ export default function FoodTrackingScreen() {
         quality: 0.8,
       });
       if (photo?.uri) {
+        setPreviewSource('camera');
         setImageUri(photo.uri);
+        setPreviewAspectRatio(viewfinderAspectRatio);
       }
     } catch (error) {
       console.error('Camera error:', error);
@@ -215,7 +260,10 @@ export default function FoodTrackingScreen() {
     });
 
     if (!result.canceled) {
-      setImageUri(result.assets[0].uri);
+      const asset = result.assets[0];
+      setPreviewSource('library');
+      setImageUri(asset.uri);
+      updatePreviewAspectRatio(asset.uri, asset.width, asset.height);
     }
   };
 
@@ -280,6 +328,68 @@ export default function FoodTrackingScreen() {
       closeAnalyzeSheet();
     } finally {
       setIsAnalyzing(false);
+    }
+  };
+
+  const handleBarcodeScanned = async (result: { type: string; data: string }) => {
+    // Prevent duplicate scans
+    if (isLookingUpBarcode || result.data === lastScannedBarcode) {
+      return;
+    }
+
+    haptics.tap();
+    setLastScannedBarcode(result.data);
+    setIsLookingUpBarcode(true);
+
+    try {
+      const response = await api.lookupBarcode(result.data);
+
+      if (response.success && response.found && response.data) {
+        // Product found - go to confirmation screen
+        setAnalysisResult({
+          food_name: response.data.food_name,
+          calories: response.data.calories,
+          protein_g: response.data.protein_g,
+          carbs_g: response.data.carbs_g,
+          fat_g: response.data.fat_g,
+          confidence: response.data.confidence,
+          ingredients: [],
+          source: 'barcode',
+          barcode: result.data,
+          brand: response.data.brand,
+          serving_size: response.data.serving_size,
+        });
+        setImageUri(response.data.image_url || null);
+        setIsBarcodeMode(false);
+      } else {
+        // Product not found - offer photo fallback
+        Alert.alert(
+          'Product Not Found',
+          'This product is not in our database. Would you like to take a photo instead?',
+          [
+            {
+              text: 'Cancel',
+              style: 'cancel',
+              onPress: () => {
+                setLastScannedBarcode(null);
+              },
+            },
+            {
+              text: 'Take Photo',
+              onPress: () => {
+                setIsBarcodeMode(false);
+                setLastScannedBarcode(null);
+              },
+            },
+          ]
+        );
+      }
+    } catch (error) {
+      console.error('Barcode lookup error:', error);
+      Alert.alert('Error', 'Failed to look up product. Please try again.');
+      setLastScannedBarcode(null);
+    } finally {
+      setIsLookingUpBarcode(false);
     }
   };
 
@@ -396,7 +506,12 @@ export default function FoodTrackingScreen() {
       <>
         <View style={[styles.previewContainer, { backgroundColor: previewBackground }]}>
           <View style={styles.previewStage}>
-            <View style={[styles.previewFrame, { backgroundColor: previewFrameSurface, borderColor: previewFrameBorder }]}>
+            <View
+              style={[
+                styles.previewFrame,
+                { backgroundColor: previewFrameSurface, borderColor: previewFrameBorder, aspectRatio: previewAspectRatio },
+              ]}
+            >
               <Image source={{ uri: imageUri }} style={styles.previewImage} />
             </View>
           </View>
@@ -491,17 +606,57 @@ export default function FoodTrackingScreen() {
           style={styles.camera}
           facing={facing}
           flash={flashEnabled ? 'on' : 'off'}
+          barcodeScannerSettings={isBarcodeMode ? {
+            barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e'],
+          } : undefined}
+          onBarcodeScanned={isBarcodeMode ? handleBarcodeScanned : undefined}
         >
+          {/* Barcode Scan Overlay */}
+          {isBarcodeMode && (
+            <View style={styles.barcodeScanOverlay} pointerEvents="none">
+              <View style={styles.barcodeScanFrame}>
+                <View style={styles.barcodeScanCorner} />
+                <View style={[styles.barcodeScanCorner, styles.barcodeScanCornerTopRight]} />
+                <View style={[styles.barcodeScanCorner, styles.barcodeScanCornerBottomLeft]} />
+                <View style={[styles.barcodeScanCorner, styles.barcodeScanCornerBottomRight]} />
+              </View>
+              <Text style={styles.barcodeScanText}>
+                {isLookingUpBarcode ? 'Looking up product...' : 'Point camera at barcode'}
+              </Text>
+              {isLookingUpBarcode && (
+                <ActivityIndicator color="#FFFFFF" style={styles.barcodeLoader} />
+              )}
+            </View>
+          )}
+
           {/* Top App Bar */}
-          <View style={[styles.topBar, { paddingTop: insets.top + 12 }]}>
-            <IconButton
-              icon="close"
-              iconColor="#FFFFFF"
-              size={28}
-              onPress={() => navigation.navigate('Home' as never)}
-              style={styles.topBarButton}
-            />
-            <Text style={styles.title}>Log Meal</Text>
+          <View
+            style={[styles.topBar, { paddingTop: insets.top + 12 }]}
+            onLayout={(event) => setTopBarHeight(event.nativeEvent.layout.height)}
+          >
+            <TouchableOpacity
+              style={[
+                styles.barcodeButton,
+                isBarcodeMode && styles.barcodeButtonActive,
+              ]}
+              onPress={() => {
+                haptics.tap();
+                setIsBarcodeMode(!isBarcodeMode);
+                setIsLookingUpBarcode(false);
+                setLastScannedBarcode(null);
+              }}
+              activeOpacity={0.7}
+            >
+              <IconButton
+                icon="barcode-scan"
+                iconColor={isBarcodeMode ? '#4B19F2' : '#FFFFFF'}
+                size={24}
+                style={{ margin: 0 }}
+              />
+            </TouchableOpacity>
+            <Text style={styles.topBarCenterText}>
+              {photosRemaining} {isFree ? 'this week' : 'today'}
+            </Text>
             <IconButton
               icon={flashEnabled ? 'flash' : 'flash-off'}
               iconColor="#FFFFFF"
@@ -515,12 +670,71 @@ export default function FoodTrackingScreen() {
           <View style={styles.spacer} />
 
           {/* Bottom Controls */}
-          <View style={[styles.bottomControls, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+          <View
+            style={[styles.bottomControls, { paddingBottom: Math.max(insets.bottom, 24) }]}
+            onLayout={(event) => setBottomControlsHeight(event.nativeEvent.layout.height)}
+          >
+            {/* Camera Controls */}
+            <View style={styles.controlsRow}>
+              <View style={styles.controlsSide}>
+                <TouchableOpacity
+                  style={styles.closeButton}
+                  onPress={() => navigation.navigate('Home' as never)}
+                  activeOpacity={0.7}
+                >
+                  <IconButton icon="close" iconColor="#FFFFFF" size={28} />
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.controlsCenterRow}>
+                <TouchableOpacity
+                  style={styles.galleryButton}
+                  onPress={pickImage}
+                  activeOpacity={0.7}
+                >
+                  <IconButton icon="image" iconColor="#FFFFFF" size={26} />
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.controlsSideRight}>
+                {/* Flip Camera Button */}
+                <TouchableOpacity
+                  style={styles.flipButton}
+                  onPress={toggleCameraFacing}
+                  activeOpacity={0.7}
+                >
+                  <IconButton icon="camera-flip" iconColor="#FFFFFF" size={28} />
+                </TouchableOpacity>
+              </View>
+            </View>
+            {/* Shutter Button */}
+            <RNAnimated.View style={[styles.shutterWrap, { transform: [{ scale: shutterScale }] }]}>
+              <TouchableOpacity
+                style={styles.shutterButton}
+                onPress={takePhoto}
+                onPressIn={() => {
+                  RNAnimated.spring(shutterScale, {
+                    toValue: 0.94,
+                    speed: 40,
+                    bounciness: 0,
+                    useNativeDriver: true,
+                  }).start();
+                }}
+                onPressOut={() => {
+                  RNAnimated.spring(shutterScale, {
+                    toValue: 1,
+                    speed: 30,
+                    bounciness: 6,
+                    useNativeDriver: true,
+                  }).start();
+                }}
+                activeOpacity={0.9}
+              >
+                <View style={styles.shutterInner} />
+              </TouchableOpacity>
+            </RNAnimated.View>
             {/* Photos remaining indicator */}
             <View style={styles.photosRemainingContainer}>
-              <Text style={styles.photosRemainingText}>
-                {photosRemaining} {isFree ? 'this week' : 'today'}
-              </Text>
               {resetLabel ? (
                 <Text style={styles.photosResetText}>
                   Resets {resetLabel}
@@ -531,44 +745,6 @@ export default function FoodTrackingScreen() {
                   <Text style={styles.upgradeCtaText}>Upgrade for more</Text>
                 </TouchableOpacity>
               ) : null}
-            </View>
-
-            {/* Camera Controls */}
-            <View style={styles.controlsRow}>
-              {/* Gallery Button */}
-              <TouchableOpacity
-                style={styles.galleryButton}
-                onPress={pickImage}
-                activeOpacity={0.7}
-              >
-                <IconButton
-                  icon="image"
-                  iconColor="#FFFFFF"
-                  size={24}
-                />
-              </TouchableOpacity>
-
-              {/* Shutter Button */}
-              <TouchableOpacity
-                style={styles.shutterButton}
-                onPress={takePhoto}
-                activeOpacity={0.8}
-              >
-                <View style={styles.shutterInner} />
-              </TouchableOpacity>
-
-              {/* Flip Camera Button */}
-              <TouchableOpacity
-                style={styles.flipButton}
-                onPress={toggleCameraFacing}
-                activeOpacity={0.7}
-              >
-                <IconButton
-                  icon="camera-flip"
-                  iconColor="#FFFFFF"
-                  size={24}
-                />
-              </TouchableOpacity>
             </View>
           </View>
 
@@ -590,10 +766,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 8,
+    paddingHorizontal: 12,
+    paddingBottom: 8,
+    backgroundColor: '#000',
   },
   topBarButton: {
     margin: 0,
+  },
+  topBarSide: {
+    width: 44,
+  },
+  topBarCenterText: {
+    textAlign: 'center',
+    color: 'rgba(255,255,255,0.8)',
+    fontSize: 14,
+    fontWeight: '600',
+    letterSpacing: 0.3,
   },
   title: {
     color: '#FFFFFF',
@@ -607,11 +795,20 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   bottomControls: {
-    paddingTop: 16,
+    minHeight: 212,
+    paddingTop: 0,
+    paddingHorizontal: 32,
+    paddingBottom: 12,
+    backgroundColor: '#000',
+    justifyContent: 'flex-end',
+    position: 'relative',
   },
   photosRemainingContainer: {
+    position: 'absolute',
+    top: 98,
+    left: 0,
+    right: 0,
     alignItems: 'center',
-    marginBottom: 16,
   },
   photosRemainingText: {
     color: 'rgba(255,255,255,0.7)',
@@ -638,44 +835,75 @@ const styles = StyleSheet.create({
   controlsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 48,
+    justifyContent: 'space-between',
+    marginTop: 0,
   },
-  galleryButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+  controlsSide: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  controlsCenterRow: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  controlsSideRight: {
+    flex: 1,
+    alignItems: 'flex-end',
+  },
+  shutterWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 8,
+    alignItems: 'center',
+  },
+  closeButton: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  galleryButton: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
   },
   shutterButton: {
     width: 80,
     height: 80,
     borderRadius: 40,
-    borderWidth: 4,
+    borderWidth: 3,
     borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'transparent',
+    backgroundColor: '#000000',
   },
   shutterInner: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     backgroundColor: '#FFFFFF',
   },
   flipButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: 'rgba(255,255,255,0.12)',
   },
   previewContainer: {
     flex: 1,
@@ -853,5 +1081,72 @@ const styles = StyleSheet.create({
     color: '#000000',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  barcodeButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  barcodeButtonActive: {
+    backgroundColor: 'rgba(255,255,255,0.95)',
+  },
+  barcodeScanOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    zIndex: 10,
+  },
+  barcodeScanFrame: {
+    width: 280,
+    height: 160,
+    position: 'relative',
+  },
+  barcodeScanCorner: {
+    position: 'absolute',
+    width: 32,
+    height: 32,
+    borderColor: '#FFFFFF',
+    borderLeftWidth: 3,
+    borderTopWidth: 3,
+    top: 0,
+    left: 0,
+  },
+  barcodeScanCornerTopRight: {
+    left: undefined,
+    right: 0,
+    borderLeftWidth: 0,
+    borderRightWidth: 3,
+  },
+  barcodeScanCornerBottomLeft: {
+    top: undefined,
+    bottom: 0,
+    borderTopWidth: 0,
+    borderBottomWidth: 3,
+  },
+  barcodeScanCornerBottomRight: {
+    top: undefined,
+    left: undefined,
+    bottom: 0,
+    right: 0,
+    borderLeftWidth: 0,
+    borderTopWidth: 0,
+    borderRightWidth: 3,
+    borderBottomWidth: 3,
+  },
+  barcodeScanText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
+    marginTop: 24,
+    textShadowColor: 'rgba(0,0,0,0.5)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  barcodeLoader: {
+    marginTop: 16,
   },
 });
