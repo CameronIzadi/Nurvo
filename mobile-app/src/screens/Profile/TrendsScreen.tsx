@@ -14,7 +14,7 @@ import { useTheme, useAnimatedBackground } from '../../context/ThemeContext';
 import { useUser } from '../../context/UserContext';
 import { api } from '../../services/api';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
-import { Card, DataValue, WeightGraph } from '../../components';
+import { Card, DataValue, WeightGraph, LeaderboardCard } from '../../components';
 import { Skeleton } from '../../components/Skeleton';
 import type { WeightDataPoint } from '../../components/WeightGraph';
 import { TrendsStackParamList } from '../../navigation/TrendsNavigator';
@@ -263,6 +263,22 @@ export default function TrendsScreen() {
   const [calorieTarget, setCalorieTarget] = useState<number>(0);
   const [calorieBarsLoading, setCalorieBarsLoading] = useState(false);
   const [calorieBarsError, setCalorieBarsError] = useState<string | null>(null);
+  const [leaderboardRank, setLeaderboardRank] = useState<number | null>(null);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+
+  const fetchLeaderboardRank = useCallback(async () => {
+    try {
+      setLeaderboardLoading(true);
+      const response = await api.getLeaderboard('weight', 'M');
+      if (response.success) {
+        setLeaderboardRank(response.user_rank);
+      }
+    } catch (err) {
+      console.error('Leaderboard fetch error:', err);
+    } finally {
+      setLeaderboardLoading(false);
+    }
+  }, []);
 
   const fetchTrends = useCallback(async () => {
     try {
@@ -515,7 +531,8 @@ export default function TrendsScreen() {
     useCallback(() => {
       fetchTrends();
       fetchWeeklyRecaps();
-    }, [fetchTrends, fetchWeeklyRecaps])
+      fetchLeaderboardRank();
+    }, [fetchTrends, fetchWeeklyRecaps, fetchLeaderboardRank])
   );
 
   useEffect(() => {
@@ -952,10 +969,17 @@ export default function TrendsScreen() {
                     </PressableScale>
                   );
                 })}
-              </View>
             </View>
+          </View>
 
-            <View style={styles.sectionHeader}>
+          {/* Leaderboard Card */}
+          <LeaderboardCard
+            rank={leaderboardRank}
+            loading={leaderboardLoading}
+            onPress={() => navigation.navigate('Leaderboard')}
+          />
+
+          <View style={styles.sectionHeader}>
               <Text variant="titleMedium" style={[styles.sectionTitle, { color: appColors.cardText }]}>
                 Weekly Recap
               </Text>

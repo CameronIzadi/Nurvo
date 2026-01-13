@@ -20,8 +20,10 @@ exports.handler = async (event) => {
 
     const result = await db.query(
       `SELECT u.id, u.email, u.name, u.tier, u.trial_ends_at, u.created_at,
+              u.profile_picture_url,
               s.status as subscription_status,
               p.height_cm, p.weight_kg, p.age, p.gender, p.goal, p.intensity,
+              p.activity_level,
               p.target_weight_change_per_week, p.allergies, p.food_dislikes,
               p.dietary_preference, p.medical_conditions,
               p.metabolic_adjustment_factor,
@@ -62,6 +64,7 @@ exports.handler = async (event) => {
           gender: user.gender,
           goal: user.goal,
           intensity: user.intensity,
+          activity_level: user.activity_level || 'moderate',
           target_weight_change_per_week: user.target_weight_change_per_week,
           allergies: user.allergies || [],
           food_dislikes: user.food_dislikes || [],
@@ -89,6 +92,7 @@ exports.handler = async (event) => {
           subscription_status: user.subscription_status,
           trial_ends_at: user.trial_ends_at,
           created_at: user.created_at,
+          profile_picture_url: user.profile_picture_url,
           profile,
           has_completed_onboarding: user.has_completed_onboarding ?? false,
         },

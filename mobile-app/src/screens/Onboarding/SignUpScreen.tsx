@@ -83,7 +83,7 @@ export default function SignUpScreen({ navigation }: SignUpScreenProps) {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <StepIndicator currentStep={1} totalSteps={7} />
+          <StepIndicator currentStep={1} totalSteps={9} />
 
           <View style={styles.header}>
             <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>

@@ -6,7 +6,6 @@ import ProfileScreen from '../screens/Profile/ProfileScreen';
 import PersonalInfoScreen from '../screens/Profile/PersonalInfoScreen';
 import AllergiesPreferencesScreen from '../screens/Profile/AllergiesPreferencesScreen';
 import MedicalConditionsEditScreen from '../screens/Profile/MedicalConditionsEditScreen';
-import WeightHistoryScreen from '../screens/Profile/WeightHistoryScreen';
 import MealLogScreen from '../screens/Profile/MealLogScreen';
 import MealPhotoGalleryScreen from '../screens/Profile/MealPhotoGalleryScreen';
 import PrivacyPolicyScreen from '../screens/Profile/PrivacyPolicyScreen';
@@ -18,7 +17,6 @@ export type ProfileStackParamList = {
   PersonalInfo: undefined;
   AllergiesPreferences: undefined;
   MedicalConditionsEdit: undefined;
-  WeightHistory: undefined;
   MealLog: undefined;
   MealPhotoGallery: undefined;
   PrivacyPolicy: undefined;
@@ -43,6 +41,8 @@ export default function ProfileNavigator() {
           color: theme.colors.onBackground,
         },
         headerShadowVisible: false,
+        headerBackTitle: '',
+        headerBackTitleVisible: false,
       }}
     >
       <Stack.Screen
@@ -64,11 +64,6 @@ export default function ProfileNavigator() {
         name="MedicalConditionsEdit"
         component={MedicalConditionsEditScreen}
         options={{ title: 'Medical Conditions' }}
-      />
-      <Stack.Screen
-        name="WeightHistory"
-        component={WeightHistoryScreen}
-        options={{ title: 'Weight History' }}
       />
       <Stack.Screen
         name="MealLog"

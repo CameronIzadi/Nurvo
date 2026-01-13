@@ -1,26 +1,111 @@
-import React from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
-import { Text, Chip } from 'react-native-paper';
+import React, { useState, useLayoutEffect, useCallback } from 'react';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+  Alert,
+} from 'react-native';
+import { Text } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import * as Haptics from 'expo-haptics';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { MEDICAL_CONDITIONS } from '../../config/constants';
 
+const accentColor = '#C4A484';
+
 export default function MedicalConditionsEditScreen() {
-  const { user } = useUser();
+  const navigation = useNavigation();
+  const { user, updateProfile } = useUser();
   const { theme, appColors } = useTheme();
   const profile = user?.profile;
 
-  const cardGradient = appColors.cardGradient;
+  const [isEditing, setIsEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editConditions, setEditConditions] = useState<string[]>(profile?.medical_conditions || []);
 
-  const conditions = profile?.medical_conditions || [];
+  const cardGradient = appColors.cardGradient;
 
   const getConditionLabel = (id: string) => {
     const condition = MEDICAL_CONDITIONS.find((c) => c.id === id);
     return condition?.label || id;
   };
+
+  const handleEdit = useCallback(() => {
+    setEditConditions(profile?.medical_conditions || []);
+    setIsEditing(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  }, [profile]);
+
+  const handleCancel = useCallback(() => {
+    setIsEditing(false);
+  }, []);
+
+  const handleSave = useCallback(async () => {
+    setSaving(true);
+    try {
+      await updateProfile({
+        medical_conditions: editConditions,
+      });
+      setIsEditing(false);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Failed to save changes');
+    } finally {
+      setSaving(false);
+    }
+  }, [editConditions, updateProfile]);
+
+  const toggleCondition = useCallback((id: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+    // Special handling for "none" option
+    if (id === 'none') {
+      setEditConditions(['none']);
+      return;
+    }
+
+    // If selecting a condition, remove "none" if present
+    setEditConditions((prev) => {
+      const filtered = prev.filter((c) => c !== 'none');
+      if (filtered.includes(id)) {
+        return filtered.filter((c) => c !== id);
+      }
+      return [...filtered, id];
+    });
+  }, []);
+
+  // Header buttons
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () =>
+        isEditing ? (
+          <View style={styles.headerButtons}>
+            <TouchableOpacity onPress={handleCancel} style={styles.headerBtn}>
+              <Text style={[styles.headerButtonText, { color: appColors.textMuted }]}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={handleSave} disabled={saving} style={styles.headerBtn}>
+              {saving ? (
+                <ActivityIndicator size={16} color={accentColor} />
+              ) : (
+                <Text style={[styles.headerButtonText, { color: accentColor }]}>Save</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <TouchableOpacity onPress={handleEdit} style={styles.headerBtn}>
+            <Text style={[styles.headerButtonText, { color: accentColor }]}>Edit</Text>
+          </TouchableOpacity>
+        ),
+    });
+  }, [navigation, isEditing, saving, appColors, handleCancel, handleSave, handleEdit]);
+
+  const conditions = profile?.medical_conditions || [];
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
@@ -39,19 +124,60 @@ export default function MedicalConditionsEditScreen() {
             </Text>
           </View>
           <Text variant="bodyMedium" style={[styles.sectionSubtitle, { color: appColors.textSoft }]}>
-            These conditions affect how we calculate your metabolism and weight projections.
+            These conditions affect how we calculate your metabolism and daily targets.
           </Text>
-          {conditions.length > 0 ? (
+
+          {isEditing ? (
+            <View style={styles.conditionsList}>
+              {MEDICAL_CONDITIONS.map((condition) => {
+                const isSelected = editConditions.includes(condition.id);
+                const isNoneSelected = editConditions.includes('none');
+                const isDisabled = condition.id !== 'none' && isNoneSelected;
+
+                return (
+                  <TouchableOpacity
+                    key={condition.id}
+                    style={[
+                      styles.conditionItem,
+                      isSelected && styles.conditionItemSelected,
+                      isDisabled && styles.conditionItemDisabled,
+                    ]}
+                    onPress={() => toggleCondition(condition.id)}
+                    disabled={isDisabled}
+                  >
+                    <View style={styles.conditionContent}>
+                      <MaterialCommunityIcons
+                        name={condition.id === 'none' ? 'check-circle-outline' : 'heart-pulse'}
+                        size={18}
+                        color={isSelected ? '#FF9800' : isDisabled ? appColors.textMuted : appColors.textSoft}
+                      />
+                      <Text
+                        style={[
+                          styles.conditionLabel,
+                          { color: isSelected ? '#FFB74D' : isDisabled ? appColors.textMuted : appColors.textSoft },
+                        ]}
+                      >
+                        {condition.label}
+                      </Text>
+                    </View>
+                    {isSelected && (
+                      <MaterialCommunityIcons name="check" size={20} color="#FF9800" />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ) : conditions.length > 0 ? (
             <View style={styles.chipContainer}>
               {conditions.map((conditionId) => (
-                <Chip
-                  key={conditionId}
-                  style={styles.conditionChip}
-                  textStyle={styles.conditionChipText}
-                  icon={() => <MaterialCommunityIcons name="heart-pulse" size={16} color="#FF9800" />}
-                >
-                  {getConditionLabel(conditionId)}
-                </Chip>
+                <View key={conditionId} style={styles.conditionChip}>
+                  <MaterialCommunityIcons
+                    name={conditionId === 'none' ? 'check-circle-outline' : 'heart-pulse'}
+                    size={14}
+                    color="#FF9800"
+                  />
+                  <Text style={styles.conditionChipText}>{getConditionLabel(conditionId)}</Text>
+                </View>
               ))}
             </View>
           ) : (
@@ -61,41 +187,13 @@ export default function MedicalConditionsEditScreen() {
           )}
         </LinearGradient>
 
-        {/* Disclaimer Card */}
-        <LinearGradient
-          colors={['#3E2723', '#4E342E']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.disclaimerCard}
-        >
-          <View style={styles.disclaimerHeader}>
-            <MaterialCommunityIcons name="shield-alert-outline" size={20} color="#FFAB91" />
-            <Text variant="labelMedium" style={[styles.disclaimerBadge, { color: theme.colors.primary }]}>
-              DISCLAIMER
-            </Text>
-          </View>
-          <Text variant="bodyMedium" style={[styles.disclaimerText, { color: appColors.textSoft }]}>
-            This information is kept private and only used to improve the accuracy of your weight projections. We are not medical professionals and this app does not provide medical advice.
+        {/* Disclaimer */}
+        <View style={[styles.disclaimer, { backgroundColor: 'rgba(255, 171, 145, 0.1)' }]}>
+          <MaterialCommunityIcons name="shield-alert-outline" size={18} color="#FFAB91" />
+          <Text style={[styles.disclaimerText, { color: appColors.textSoft }]}>
+            This information is private and only used to improve the accuracy of your nutrition targets. We are not medical professionals and this app does not provide medical advice.
           </Text>
-        </LinearGradient>
-
-        {/* Info Card */}
-        <LinearGradient
-          colors={['#1E3A5F', '#2A4A6F']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.infoCard}
-        >
-          <View style={styles.infoCardHeader}>
-            <MaterialCommunityIcons name="information-outline" size={20} color="#64B5F6" />
-            <Text variant="labelMedium" style={[styles.infoCardBadge, { color: theme.colors.primary }]}>
-              INFO
-            </Text>
-          </View>
-          <Text variant="bodyMedium" style={[styles.infoCardText, { color: appColors.textSoft }]}>
-            To update your medical conditions, please contact support.
-          </Text>
-        </LinearGradient>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -107,91 +205,119 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 32,
+    paddingBottom: 40,
   },
 
-  // Medical Conditions Section
+  // Header
+  headerButtons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  headerBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+  },
+  headerButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+
+  // Section
   section: {
-    padding: 24,
-    borderRadius: 20,
-    marginBottom: 24,
+    padding: 20,
+    borderRadius: 16,
+    marginBottom: 16,
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginBottom: 12,
+    marginBottom: 8,
   },
   sectionTitle: {
-    color: '#E8EEF2',
-    fontWeight: 'bold',
+    fontWeight: '700',
+    fontSize: 17,
   },
   sectionSubtitle: {
-    color: '#90A4AE',
     marginBottom: 20,
     lineHeight: 20,
+    fontSize: 14,
   },
 
-  // Chips
+  // Conditions list (edit mode)
+  conditionsList: {
+    gap: 8,
+  },
+  conditionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(255,255,255,0.03)',
+  },
+  conditionItemSelected: {
+    backgroundColor: 'rgba(255, 152, 0, 0.15)',
+    borderColor: '#FF9800',
+  },
+  conditionItemDisabled: {
+    opacity: 0.4,
+  },
+  conditionContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  conditionLabel: {
+    fontSize: 14,
+    fontWeight: '500',
+    flex: 1,
+  },
+
+  // Chips (display mode)
   chipContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 8,
   },
   conditionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     backgroundColor: 'rgba(255, 152, 0, 0.15)',
     borderWidth: 1,
     borderColor: '#FF9800',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 16,
   },
   conditionChipText: {
     color: '#FFB74D',
     fontWeight: '600',
+    fontSize: 14,
   },
+
+  // Empty state
   emptyText: {
-    color: '#78909C',
     fontStyle: 'italic',
   },
 
-  // Disclaimer Card
-  disclaimerCard: {
-    padding: 20,
-    borderRadius: 20,
-    marginBottom: 24,
-  },
-  disclaimerHeader: {
+  // Disclaimer
+  disclaimer: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 12,
-  },
-  disclaimerBadge: {
-    color: '#FFAB91',
-    fontWeight: '700',
-    letterSpacing: 0.5,
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 14,
+    borderRadius: 12,
   },
   disclaimerText: {
-    color: '#FFCCBC',
-    lineHeight: 20,
-  },
-
-  // Info Card
-  infoCard: {
-    padding: 20,
-    borderRadius: 20,
-  },
-  infoCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 12,
-  },
-  infoCardBadge: {
-    color: '#64B5F6',
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  infoCardText: {
-    color: '#90CAF9',
-    lineHeight: 20,
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 18,
   },
 });

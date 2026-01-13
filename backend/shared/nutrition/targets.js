@@ -30,7 +30,19 @@ const calculateBMR = (weightKg, heightCm, age, gender) => {
   return (10 * weightKg) + (6.25 * heightCm) - (5 * age) - 161;
 };
 
-const calculateTDEE = (bmr) => Math.round(bmr * 1.55);
+// Physical Activity Level (PAL) multipliers
+const ACTIVITY_MULTIPLIERS = {
+  sedentary: 1.2,      // Little to no exercise
+  light: 1.375,        // Light exercise 1-3 days/week
+  moderate: 1.55,      // Moderate exercise 3-5 days/week
+  very_active: 1.725,  // Hard exercise 6-7 days/week
+  extra_active: 1.9,   // Very hard exercise/physical job
+};
+
+const calculateTDEE = (bmr, activityLevel) => {
+  const pal = ACTIVITY_MULTIPLIERS[activityLevel] || ACTIVITY_MULTIPLIERS.moderate;
+  return Math.round(bmr * pal);
+};
 
 const calculateTargetCalories = (tdee, goal, weightChangePerWeek) => {
   const weeklyCalorieAdjustment = weightChangePerWeek * 3500;
@@ -92,13 +104,14 @@ const computeMacroTargets = (profile) => {
   const goal = profile.goal;
   const gender = profile.gender;
   const targetChange = toNumber(profile.target_weight_change_per_week);
+  const activityLevel = profile.activity_level || 'moderate';
 
   if (!weightKg || !heightCm || !age || !goal || !gender || targetChange == null) {
     return null;
   }
 
   const bmr = calculateBMR(weightKg, heightCm, age, gender);
-  const tdee = calculateTDEE(bmr);
+  const tdee = calculateTDEE(bmr, activityLevel);
   const dailyCalories = calculateTargetCalories(tdee, goal, targetChange);
 
   const proteinMultiplier = goal === 'gain_weight' ? 2.0 : 1.6;
@@ -124,6 +137,7 @@ const computeMacroTargets = (profile) => {
 
 module.exports = {
   MEAL_WINDOWS,
+  ACTIVITY_MULTIPLIERS,
   calculateBMR,
   calculateTDEE,
   calculateTargetCalories,

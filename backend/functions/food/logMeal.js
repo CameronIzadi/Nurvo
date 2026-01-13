@@ -100,6 +100,16 @@ exports.handler = async (event) => {
       }),
     })).catch((err) => console.warn('updateDailySummary invoke failed:', err.message));
 
+    // Update streak (fire and forget)
+    lambda.send(new InvokeCommand({
+      FunctionName: `ophem-api-${STAGE}-updateStreak`,
+      InvocationType: 'Event',
+      Payload: JSON.stringify({
+        userId,
+        timezone_offset_minutes: offsetMinutes,
+      }),
+    })).catch((err) => console.warn('updateStreak invoke failed:', err.message));
+
     return {
       statusCode: 201,
       headers,

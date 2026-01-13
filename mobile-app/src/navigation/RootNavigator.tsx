@@ -1,9 +1,13 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useUser } from '../context/UserContext';
 
 // Launch Screen
 import LaunchScreen from '../screens/LaunchScreen';
+
+// Splash Animation Screen
+import SplashAnimationScreen from '../screens/Onboarding/SplashAnimationScreen';
 
 // Welcome/Landing Screen
 import WelcomeScreen from '../screens/Onboarding/WelcomeScreen';
@@ -24,6 +28,7 @@ import UpgradeToProScreen from '../screens/Onboarding/UpgradeToProScreen';
 import MainTabNavigator from './MainTabNavigator';
 
 export type RootStackParamList = {
+  SplashAnimation: undefined;
   Welcome: undefined;
   AuthMethod: undefined;
   Login: undefined;
@@ -38,15 +43,29 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default function RootNavigator() {
   const { user, isLoading, isAuthenticated } = useUser();
+  const [hasSeenSplash, setHasSeenSplash] = useState<boolean | null>(null);
 
-  if (isLoading) {
+  useEffect(() => {
+    const checkSplash = async () => {
+      try {
+        const value = await AsyncStorage.getItem('has_seen_splash');
+        setHasSeenSplash(value === 'true');
+      } catch (e) {
+        setHasSeenSplash(false);
+      }
+    };
+    checkSplash();
+  }, []);
+
+  if (isLoading || hasSeenSplash === null) {
     return <LaunchScreen />;
   }
 
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="SplashAnimation" component={SplashAnimationScreen} />
       {!isAuthenticated ? (
-        // Auth Flow - Start with Welcome screen
+        // Auth Flow
         <>
           <Stack.Screen name="Welcome" component={WelcomeScreen} />
           <Stack.Screen name="AuthMethod" component={AuthMethodScreen} />

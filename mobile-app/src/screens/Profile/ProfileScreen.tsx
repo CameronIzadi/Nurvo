@@ -1,28 +1,119 @@
-import React from 'react';
-import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, Button, Surface, Avatar, Divider, List, Switch, SegmentedButtons } from 'react-native-paper';
+import React, { useState, useRef } from 'react';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  Alert,
+  Pressable,
+  Text as RNText,
+  Image,
+  ActivityIndicator,
+  Dimensions,
+} from 'react-native';
+import { Text, Button } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import Animated from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import * as Haptics from 'expo-haptics';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { useUser } from '../../context/UserContext';
 import { RATE_LIMITS } from '../../config/constants';
-import { useTheme, useAnimatedBackground } from '../../context/ThemeContext';
+import { useTheme, useAnimatedBackground, useAnimatedText, useAnimatedTextMuted } from '../../context/ThemeContext';
 import { showRevenueCatPaywall } from '../../services/revenuecat';
 import { ProfileStackParamList } from '../../navigation/ProfileNavigator';
 import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
+import { api } from '../../services/api';
 
 type ProfileScreenNavigationProp = NativeStackNavigationProp<ProfileStackParamList, 'ProfileMain'>;
 
+const AnimatedView = Animated.createAnimatedComponent(View);
+const AnimatedText = Animated.createAnimatedComponent(RNText);
+
+type PressableScaleProps = {
+  onPress: () => void;
+  children: React.ReactNode;
+  style?: any;
+  disabled?: boolean;
+};
+
+const PressableScale = ({ onPress, children, style, disabled }: PressableScaleProps) => {
+  const scale = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  const handlePressIn = () => {
+    if (disabled) return;
+    scale.value = withTiming(0.97, { duration: 100 });
+  };
+
+  const handlePressOut = () => {
+    if (disabled) return;
+    scale.value = withTiming(1, { duration: 100 });
+  };
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      disabled={disabled}
+    >
+      <AnimatedView style={[style, animatedStyle]}>
+        {children}
+      </AnimatedView>
+    </Pressable>
+  );
+};
+
+type SettingsRowProps = {
+  icon: string;
+  iconColor?: string;
+  title: string;
+  subtitle?: string;
+  onPress: () => void;
+  appColors: any;
+};
+
+const SettingsRow = ({ icon, iconColor, title, subtitle, onPress, appColors }: SettingsRowProps) => {
+  const animatedText = useAnimatedText();
+  const animatedTextMuted = useAnimatedTextMuted();
+
+  return (
+    <PressableScale onPress={onPress}>
+      <View style={styles.settingsRow}>
+        <View style={[styles.settingsIconContainer, { backgroundColor: `${iconColor || appColors.text}15` }]}>
+          <MaterialCommunityIcons name={icon as any} size={20} color={iconColor || appColors.text} />
+        </View>
+        <View style={styles.settingsTextContainer}>
+          <AnimatedText style={[styles.settingsTitle, animatedText]}>{title}</AnimatedText>
+          {subtitle && <AnimatedText style={[styles.settingsSubtitle, animatedTextMuted]}>{subtitle}</AnimatedText>}
+        </View>
+        <MaterialCommunityIcons name="chevron-right" size={22} color={appColors.textMuted} />
+      </View>
+    </PressableScale>
+  );
+};
+
 export default function ProfileScreen() {
   const navigation = useNavigation<ProfileScreenNavigationProp>();
-  const { user, usage, logout, refreshUsage } = useUser();
-  const { theme, themeMode, setThemeMode, isDark } = useTheme();
+  const { user, usage, logout, refreshUsage, refreshUser } = useUser();
+  const { appColors, isDark } = useTheme();
   const animatedBg = useAnimatedBackground();
+  const animatedText = useAnimatedText();
+  const animatedTextMuted = useAnimatedTextMuted();
   const tabBarHeight = useBottomTabBarHeight();
   const isPro = user?.tier === 'pro';
   const openUpgrade = useUpgradeNavigation();
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  const accentColor = '#C4A484';
+  const cardGradient = appColors.cardGradient;
 
   useFocusEffect(
     React.useCallback(() => {
@@ -45,39 +136,34 @@ export default function ProfileScreen() {
     },
   ];
 
-  const iconColors = {
-    neutral: theme.colors.onSurface,
-    warning: '#FFC107',
-    danger: theme.colors.error,
-    accent: theme.colors.secondary,
-  };
+  const handleChangeProfilePicture = async () => {
+    try {
+      Haptics.selectionAsync().catch(() => {});
 
-  const renderUsageRow = (item: { key: string; label: string; used: number; limit: number }) => {
-    const isUnlimited = item.limit === Infinity;
-    const isLocked = !isUnlimited && item.limit === 0;
-    const progress = isUnlimited ? 1 : item.limit > 0 ? Math.min(item.used / item.limit, 1) : 0;
-    const barColor = isLocked
-      ? theme.colors.outline
-      : !isUnlimited && item.limit > 0 && item.used >= item.limit
-        ? theme.colors.error
-        : theme.colors.primary;
-    const limitLabel = isUnlimited ? 'Unlimited' : isLocked ? 'Locked' : `${item.used}/${item.limit}`;
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.8,
+        allowsEditing: true,
+        aspect: [1, 1],
+      });
 
-    return (
-      <View key={item.key} style={styles.usageRow}>
-        <View style={styles.usageRowHeader}>
-          <Text variant="bodyMedium" style={[styles.usageLabel, { color: theme.colors.onSurface }]}>
-            {item.label}
-          </Text>
-          <Text variant="bodySmall" style={[styles.usageValue, { color: theme.colors.onSurfaceVariant }]}>
-            {limitLabel}
-          </Text>
-        </View>
-        <View style={[styles.usageTrack, { backgroundColor: theme.colors.surfaceVariant }]}>
-          <View style={[styles.usageFill, { width: `${progress * 100}%`, backgroundColor: barColor }]} />
-        </View>
-      </View>
-    );
+      if (result.canceled || !result.assets?.[0]?.uri) {
+        return;
+      }
+
+      setUploadingPhoto(true);
+      const imageUri = result.assets[0].uri;
+
+      await api.uploadProfilePicture(imageUri);
+      await refreshUser();
+
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch (error: any) {
+      console.error('Profile picture upload error:', error);
+      Alert.alert('Upload Failed', error?.message || 'Unable to upload profile picture.');
+    } finally {
+      setUploadingPhoto(false);
+    }
   };
 
   const handleLogout = () => {
@@ -102,295 +188,456 @@ export default function ProfileScreen() {
     }
   };
 
-  const getInitials = (email: string) => {
-    return email.charAt(0).toUpperCase();
+  const getInitials = (name?: string | null, email?: string) => {
+    if (name && name.trim()) {
+      const parts = name.trim().split(' ');
+      if (parts.length >= 2) {
+        return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+      }
+      return name.charAt(0).toUpperCase();
+    }
+    return email?.charAt(0).toUpperCase() || 'U';
+  };
+
+  const renderUsageBar = (item: { key: string; label: string; used: number; limit: number }) => {
+    const isUnlimited = item.limit === Infinity;
+    const isLocked = !isUnlimited && item.limit === 0;
+    const progress = isUnlimited ? 1 : item.limit > 0 ? Math.min(item.used / item.limit, 1) : 0;
+    const barColor = isLocked
+      ? appColors.textMuted
+      : !isUnlimited && item.limit > 0 && item.used >= item.limit
+        ? appColors.error
+        : accentColor;
+    const limitLabel = isUnlimited ? 'Unlimited' : isLocked ? 'Locked' : `${item.used}/${item.limit}`;
+
+    return (
+      <View key={item.key} style={styles.usageRow}>
+        <View style={styles.usageRowHeader}>
+          <Text style={[styles.usageLabel, { color: appColors.cardText }]}>
+            {item.label}
+          </Text>
+          <Text style={[styles.usageValue, { color: appColors.textMuted }]}>
+            {limitLabel}
+          </Text>
+        </View>
+        <View style={[styles.usageTrack, { backgroundColor: `${appColors.cardText}20` }]}>
+          <View style={[styles.usageFill, { width: `${progress * 100}%`, backgroundColor: barColor }]} />
+        </View>
+      </View>
+    );
   };
 
   return (
-    <Animated.View style={[styles.container, animatedBg]}>
-      <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-        <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
-        <View style={styles.header}>
-          <Avatar.Text
-            size={80}
-            label={getInitials(user?.email || 'U')}
-            style={[styles.avatar, { backgroundColor: theme.colors.primary }]}
-          />
-          <Text variant="headlineSmall" style={[styles.email, { color: theme.colors.onBackground }]}>
-            {user?.email}
-          </Text>
-          <View style={[styles.tierBadge, { backgroundColor: isDark ? theme.colors.surfaceVariant : '#E8F5E9' }]}>
-            <Text style={[styles.tierText, { color: theme.colors.primary }]}>
-              {user?.tier === 'pro' ? 'Pro Member' : 'Free Trial'}
-            </Text>
-          </View>
-        </View>
+    <AnimatedView style={[styles.container, animatedBg]}>
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <ScrollView
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight + 20 }]}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Profile Header */}
+          <View style={styles.header}>
+            <PressableScale onPress={handleChangeProfilePicture} disabled={uploadingPhoto}>
+              <View style={styles.avatarContainer}>
+                {user?.profile_picture_url ? (
+                  <Image
+                    source={{ uri: user.profile_picture_url }}
+                    style={styles.avatarImage}
+                  />
+                ) : (
+                  <LinearGradient
+                    colors={[accentColor, '#A08060']}
+                    style={styles.avatarPlaceholder}
+                  >
+                    <Text style={styles.avatarInitials}>
+                      {getInitials(user?.name, user?.email)}
+                    </Text>
+                  </LinearGradient>
+                )}
+                <View style={[styles.editBadge, { backgroundColor: appColors.surface }]}>
+                  {uploadingPhoto ? (
+                    <ActivityIndicator size={14} color={accentColor} />
+                  ) : (
+                    <MaterialCommunityIcons name="camera" size={14} color={accentColor} />
+                  )}
+                </View>
+              </View>
+            </PressableScale>
 
-        {user?.tier === 'free' && (
-          <Surface style={[styles.upgradeCard, { backgroundColor: theme.colors.primary }]} elevation={2}>
-            <Text variant="titleMedium" style={styles.upgradeTitle}>
-              Upgrade to Pro
-            </Text>
-            <Text variant="bodyMedium" style={styles.upgradeDescription}>
-              Get unlimited photo uploads and unlock all features.
-            </Text>
-            <Button
-              mode="contained"
-              onPress={handleUpgrade}
-              style={styles.upgradeButton}
-              buttonColor="#FFFFFF"
-              textColor={theme.colors.primary}
-            >
-              $14.99/month
-            </Button>
-          </Surface>
-        )}
+            <AnimatedText style={[styles.userName, animatedText]}>
+              {user?.name || user?.email}
+            </AnimatedText>
 
-        <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
-          <View style={styles.sectionContent}>
-            <View style={styles.usageHeader}>
-              <Text variant="titleMedium" style={[styles.usageTitle, { color: theme.colors.onSurface }]}>
-                Usage & Limits
+            <View style={[styles.tierBadge, { backgroundColor: isPro ? `${accentColor}20` : appColors.cardItem }]}>
+              <Text style={[styles.tierText, { color: isPro ? accentColor : appColors.textMuted }]}>
+                {isPro ? 'Pro Member' : 'Free Trial'}
               </Text>
-              <Text variant="bodySmall" style={[styles.usageSubtitle, { color: theme.colors.onSurfaceVariant }]}>
-                Track how much of your monthly plan you have left.
+            </View>
+          </View>
+
+          {/* Upgrade Card (Free users only) */}
+          {!isPro && (
+            <LinearGradient
+              colors={[accentColor, '#A08060']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.upgradeCard}
+            >
+              <View style={styles.upgradeContent}>
+                <Text style={styles.upgradeTitle}>Upgrade to Pro</Text>
+                <Text style={styles.upgradeDescription}>
+                  Unlimited photo uploads and unlock all features.
+                </Text>
+              </View>
+              <Button
+                mode="contained"
+                onPress={handleUpgrade}
+                style={styles.upgradeButton}
+                buttonColor="#FFFFFF"
+                textColor={accentColor}
+                labelStyle={styles.upgradeButtonLabel}
+              >
+                $14.99/mo
+              </Button>
+            </LinearGradient>
+          )}
+
+          {/* Usage Card */}
+          <LinearGradient
+            colors={cardGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
+          >
+            <View style={styles.cardHeader}>
+              <Text variant="labelSmall" style={[styles.cardLabel, { color: appColors.textMuted }]}>
+                USAGE & LIMITS
               </Text>
             </View>
             <View style={styles.usageList}>
-              {usageItems.map(renderUsageRow)}
+              {usageItems.map(renderUsageBar)}
             </View>
-          </View>
-        </Surface>
+          </LinearGradient>
 
-        <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
-          <View style={styles.sectionContent}>
-            <List.Item
-              title="Personal Info"
-              description="Height, weight, age, gender"
-              titleStyle={{ color: theme.colors.onSurface }}
-              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="account" color={iconColors.neutral} />}
-              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-              onPress={() => navigation.navigate('PersonalInfo')}
-            />
-            <Divider style={{ backgroundColor: theme.colors.outline }} />
-            <List.Item
-              title="Allergies & Preferences"
-              description="View food restrictions"
-              titleStyle={{ color: theme.colors.onSurface }}
-              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="food-off" color={iconColors.warning} />}
-              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-              onPress={() => navigation.navigate('AllergiesPreferences')}
-            />
-            <Divider style={{ backgroundColor: theme.colors.outline }} />
-            <List.Item
-              title="Medical Conditions"
-              description="Conditions affecting metabolism"
-              titleStyle={{ color: theme.colors.onSurface }}
-              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="medical-bag" color={iconColors.danger} />}
-              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-              onPress={() => navigation.navigate('MedicalConditionsEdit')}
-            />
-          </View>
-        </Surface>
-
-        <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
-          <View style={styles.sectionContent}>
-            <List.Item
-              title="Weight History"
-              description="View your projected progress"
-              titleStyle={{ color: theme.colors.onSurface }}
-              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="chart-line" color={theme.colors.primary} />}
-              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-              onPress={() => navigation.navigate('WeightHistory')}
-            />
-            <Divider style={{ backgroundColor: theme.colors.outline }} />
-            <List.Item
-              title="Meal Log"
-              description="View past meals"
-              titleStyle={{ color: theme.colors.onSurface }}
-              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="history" color={theme.colors.primary} />}
-              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-              onPress={() => navigation.navigate('MealLog')}
-            />
-            <Divider style={{ backgroundColor: theme.colors.outline }} />
-            <List.Item
-              title="Meal Gallery"
-              description="7-day photo history"
-              titleStyle={{ color: theme.colors.onSurface }}
-              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="image-multiple" color={theme.colors.primary} />}
-              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-              onPress={() => navigation.navigate('MealPhotoGallery')}
-            />
-          </View>
-        </Surface>
-
-        <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
-          <View style={styles.sectionContent}>
-            <List.Item
-              title="Appearance"
-              description="Choose your theme"
-              titleStyle={{ color: theme.colors.onSurface }}
-              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="brightness-6" color={iconColors.warning} />}
-            />
-            <View style={styles.themeSelector}>
-              <SegmentedButtons
-                value={themeMode}
-                onValueChange={(value) => setThemeMode(value as 'light' | 'dark' | 'system')}
-                buttons={[
-                  { value: 'light', label: 'Light', icon: 'white-balance-sunny' },
-                  { value: 'dark', label: 'Dark', icon: 'moon-waning-crescent' },
-                  { value: 'system', label: 'Auto', icon: 'cellphone' },
-                ]}
-                style={styles.segmentedButtons}
+          {/* Profile Settings */}
+          <LinearGradient
+            colors={cardGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
+          >
+            <View style={styles.cardHeader}>
+              <Text variant="labelSmall" style={[styles.cardLabel, { color: appColors.textMuted }]}>
+                PROFILE SETTINGS
+              </Text>
+            </View>
+            <View style={styles.settingsGroup}>
+              <SettingsRow
+                icon="account"
+                iconColor={accentColor}
+                title="Personal Info"
+                subtitle="Height, weight, age, gender"
+                onPress={() => navigation.navigate('PersonalInfo')}
+                appColors={appColors}
+              />
+              <SettingsRow
+                icon="food-off"
+                iconColor="#FFC107"
+                title="Allergies & Preferences"
+                subtitle="View food restrictions"
+                onPress={() => navigation.navigate('AllergiesPreferences')}
+                appColors={appColors}
+              />
+              <SettingsRow
+                icon="medical-bag"
+                iconColor={appColors.error}
+                title="Medical Conditions"
+                subtitle="Conditions affecting metabolism"
+                onPress={() => navigation.navigate('MedicalConditionsEdit')}
+                appColors={appColors}
               />
             </View>
-          </View>
-        </Surface>
+          </LinearGradient>
 
-        <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]} elevation={1}>
-          <View style={styles.sectionContent}>
-            <List.Item
-              title="Subscription"
-              description={user?.tier === 'pro' ? 'Manage your subscription' : 'Upgrade to Pro'}
-              titleStyle={{ color: theme.colors.onSurface }}
-              descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-              left={(props) => <List.Icon {...props} icon="credit-card" color={theme.colors.primary} />}
-              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-              onPress={handleUpgrade}
-            />
-            <Divider style={{ backgroundColor: theme.colors.outline }} />
-            <List.Item
-              title="Privacy Policy"
-              titleStyle={{ color: theme.colors.onSurface }}
-              left={(props) => <List.Icon {...props} icon="shield-account" color={iconColors.neutral} />}
-              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-              onPress={() => navigation.navigate('PrivacyPolicy')}
-            />
-            <Divider style={{ backgroundColor: theme.colors.outline }} />
-            <List.Item
-              title="Terms of Service"
-              titleStyle={{ color: theme.colors.onSurface }}
-              left={(props) => <List.Icon {...props} icon="file-document" color={iconColors.neutral} />}
-              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-              onPress={() => navigation.navigate('TermsOfService')}
-            />
-            <Divider style={{ backgroundColor: theme.colors.outline }} />
-            <List.Item
-              title="Help & Support"
-              titleStyle={{ color: theme.colors.onSurface }}
-              left={(props) => <List.Icon {...props} icon="help-circle" color={iconColors.neutral} />}
-              right={(props) => <List.Icon {...props} icon="chevron-right" color={theme.colors.onSurfaceVariant} />}
-              onPress={() => navigation.navigate('HelpSupport')}
-            />
-          </View>
-        </Surface>
+          {/* History */}
+          <LinearGradient
+            colors={cardGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
+          >
+            <View style={styles.cardHeader}>
+              <Text variant="labelSmall" style={[styles.cardLabel, { color: appColors.textMuted }]}>
+                HISTORY
+              </Text>
+            </View>
+            <View style={styles.settingsGroup}>
+              <SettingsRow
+                icon="history"
+                iconColor={accentColor}
+                title="Meal Log"
+                subtitle="View past meals"
+                onPress={() => navigation.navigate('MealLog')}
+                appColors={appColors}
+              />
+              <SettingsRow
+                icon="image-multiple"
+                iconColor={accentColor}
+                title="Meal Gallery"
+                subtitle="7-day photo history"
+                onPress={() => navigation.navigate('MealPhotoGallery')}
+                appColors={appColors}
+              />
+            </View>
+          </LinearGradient>
 
-        <Button
-          mode="outlined"
-          onPress={handleLogout}
-          style={[styles.logoutButton, { borderColor: theme.colors.error }]}
-          textColor={theme.colors.error}
-        >
-          Logout
-        </Button>
+          {/* Appearance */}
+          <LinearGradient
+            colors={cardGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
+          >
+            <View style={styles.cardHeader}>
+              <Text variant="labelSmall" style={[styles.cardLabel, { color: appColors.textMuted }]}>
+                APPEARANCE
+              </Text>
+            </View>
+            <ThemePicker appColors={appColors} accentColor={accentColor} />
+          </LinearGradient>
 
-          <Text variant="bodySmall" style={[styles.version, { color: theme.colors.onSurfaceVariant }]}>
+          {/* Legal & Support */}
+          <LinearGradient
+            colors={cardGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
+          >
+            <View style={styles.cardHeader}>
+              <Text variant="labelSmall" style={[styles.cardLabel, { color: appColors.textMuted }]}>
+                SUBSCRIPTION & LEGAL
+              </Text>
+            </View>
+            <View style={styles.settingsGroup}>
+              <SettingsRow
+                icon="credit-card"
+                iconColor={accentColor}
+                title="Subscription"
+                subtitle={isPro ? 'Manage your subscription' : 'Upgrade to Pro'}
+                onPress={handleUpgrade}
+                appColors={appColors}
+              />
+              <SettingsRow
+                icon="shield-account"
+                title="Privacy Policy"
+                onPress={() => navigation.navigate('PrivacyPolicy')}
+                appColors={appColors}
+              />
+              <SettingsRow
+                icon="file-document"
+                title="Terms of Service"
+                onPress={() => navigation.navigate('TermsOfService')}
+                appColors={appColors}
+              />
+              <SettingsRow
+                icon="help-circle"
+                title="Help & Support"
+                onPress={() => navigation.navigate('HelpSupport')}
+                appColors={appColors}
+              />
+            </View>
+          </LinearGradient>
+
+          {/* Logout Button */}
+          <PressableScale onPress={handleLogout}>
+            <View style={[styles.logoutButton, { borderColor: appColors.error }]}>
+              <MaterialCommunityIcons name="logout" size={20} color={appColors.error} />
+              <AnimatedText style={[styles.logoutText, { color: appColors.error }]}>Logout</AnimatedText>
+            </View>
+          </PressableScale>
+
+          <AnimatedText style={[styles.version, animatedTextMuted]}>
             Ophem v1.0.0
-          </Text>
+          </AnimatedText>
         </ScrollView>
       </SafeAreaView>
-    </Animated.View>
+    </AnimatedView>
   );
 }
+
+// Theme Picker Component
+const ThemePicker = ({ appColors, accentColor }: { appColors: any; accentColor: string }) => {
+  const { themeMode, setThemeMode } = useTheme();
+  const animatedTextMuted = useAnimatedTextMuted();
+
+  const options: { key: 'light' | 'dark' | 'system'; icon: string; label: string }[] = [
+    { key: 'light', icon: 'white-balance-sunny', label: 'Light' },
+    { key: 'dark', icon: 'moon-waning-crescent', label: 'Dark' },
+    { key: 'system', icon: 'cellphone', label: 'Auto' },
+  ];
+
+  return (
+    <View style={styles.themeSelector}>
+      {options.map((option) => {
+        const isActive = themeMode === option.key;
+        return (
+          <PressableScale
+            key={option.key}
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              setThemeMode(option.key);
+            }}
+          >
+            <View
+              style={[
+                styles.themeOption,
+                { backgroundColor: isActive ? `${accentColor}20` : 'transparent' },
+              ]}
+            >
+              <MaterialCommunityIcons
+                name={option.icon as any}
+                size={20}
+                color={isActive ? accentColor : appColors.textMuted}
+              />
+              <AnimatedText
+                style={[
+                  styles.themeLabel,
+                  isActive ? { color: accentColor } : animatedTextMuted,
+                ]}
+              >
+                {option.label}
+              </AnimatedText>
+            </View>
+          </PressableScale>
+        );
+      })}
+    </View>
+  );
+};
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
   scrollContent: {
-    padding: 16,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    gap: 16,
   },
   header: {
     alignItems: 'center',
-    marginBottom: 24,
+    paddingVertical: 8,
   },
-  avatar: {},
-  email: {
-    marginTop: 12,
+  avatarContainer: {
+    position: 'relative',
+    marginBottom: 12,
+  },
+  avatarImage: {
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+  },
+  avatarPlaceholder: {
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInitials: {
+    fontSize: 32,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  editBadge: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  userName: {
+    fontSize: 24,
+    fontWeight: '700',
+    marginBottom: 8,
   },
   tierBadge: {
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 20,
-    marginTop: 8,
   },
   tierText: {
+    fontSize: 13,
     fontWeight: '600',
   },
   upgradeCard: {
+    borderRadius: 18,
     padding: 20,
-    borderRadius: 16,
-    marginBottom: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  upgradeContent: {
+    flex: 1,
+    marginRight: 16,
   },
   upgradeTitle: {
+    fontSize: 17,
+    fontWeight: '700',
     color: '#FFFFFF',
-    fontWeight: 'bold',
+    marginBottom: 4,
   },
   upgradeDescription: {
-    color: 'rgba(255,255,255,0.9)',
-    marginTop: 8,
+    fontSize: 14,
+    color: 'rgba(255,255,255,0.85)',
   },
   upgradeButton: {
-    marginTop: 16,
+    borderRadius: 999,
   },
-  section: {
-    borderRadius: 12,
-    marginBottom: 16,
+  upgradeButtonLabel: {
+    fontWeight: '700',
   },
-  sectionContent: {
-    borderRadius: 12,
+  card: {
+    borderRadius: 18,
+    padding: 16,
     overflow: 'hidden',
   },
-  usageHeader: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 8,
+  cardHeader: {
+    marginBottom: 12,
   },
-  usageTitle: {
+  cardLabel: {
+    fontSize: 11,
     fontWeight: '600',
-  },
-  usageSubtitle: {
-    marginTop: 4,
+    letterSpacing: 1,
   },
   usageList: {
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    gap: 12,
+    gap: 14,
   },
   usageRow: {
-    gap: 6,
+    gap: 8,
   },
   usageRowHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
   },
   usageLabel: {
-    flexShrink: 1,
+    fontSize: 14,
+    fontWeight: '500',
   },
   usageValue: {
+    fontSize: 13,
     fontWeight: '600',
   },
   usageTrack: {
-    height: 8,
+    height: 6,
     borderRadius: 999,
     overflow: 'hidden',
   },
@@ -398,18 +645,65 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 999,
   },
-  themeSelector: {
-    paddingHorizontal: 16,
-    paddingBottom: 16,
+  settingsGroup: {
+    gap: 2,
   },
-  segmentedButtons: {
-    marginTop: 8,
+  settingsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    gap: 12,
+  },
+  settingsIconContainer: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  settingsTextContainer: {
+    flex: 1,
+  },
+  settingsTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  settingsSubtitle: {
+    fontSize: 13,
+    marginTop: 2,
+  },
+  themeSelector: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  themeOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+  },
+  themeLabel: {
+    fontSize: 14,
+    fontWeight: '600',
   },
   logoutButton: {
-    marginBottom: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1.5,
+  },
+  logoutText: {
+    fontSize: 15,
+    fontWeight: '600',
   },
   version: {
     textAlign: 'center',
-    marginBottom: 16,
+    fontSize: 13,
+    marginTop: 8,
   },
 });
