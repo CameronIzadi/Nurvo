@@ -54,11 +54,11 @@ export default function GoalSelectionScreen({ navigation }: GoalSelectionScreenP
         intensity: 'medium',
         target_weight_change_per_week: 0,
       });
-      navigation.navigate('PersonalInfo');
     } else {
       await updateProfile({ goal: selectedGoal });
-      navigation.navigate('IntensitySelection');
     }
+    // All goals go to ActivityLevel first
+    navigation.navigate('ActivityLevel');
   };
 
   return (
@@ -81,7 +81,7 @@ export default function GoalSelectionScreen({ navigation }: GoalSelectionScreenP
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <StepIndicator currentStep={2} totalSteps={7} />
+        <StepIndicator currentStep={2} totalSteps={9} />
 
         <View style={styles.header}>
           <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>

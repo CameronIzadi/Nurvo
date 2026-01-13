@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import {
   View,
   StyleSheet,
@@ -6,23 +6,19 @@ import {
   Image,
   TouchableOpacity,
   Dimensions,
+  RefreshControl,
+  Animated,
+  Easing,
+  Pressable,
+  useWindowDimensions,
   Modal,
-  LayoutAnimation,
-  Platform,
-  UIManager,
 } from 'react-native';
-import { Text, ActivityIndicator, IconButton } from 'react-native-paper';
+import { Text, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { api } from '../../services/api';
-import { Card } from '../../components';
-import { colors } from '../../config/designSystem';
-
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
 
 type Meal = {
   id: string;
@@ -41,12 +37,14 @@ type DayGroup = {
   meals: Meal[];
 };
 
-const DAYS_TO_SHOW = 7;
+const DAYS_TO_SHOW = 14;
 const NUM_COLUMNS = 3;
 const SCREEN_WIDTH = Dimensions.get('window').width;
-const GRID_SPACING = 4;
-const ENVELOPE_PADDING = 20;
-const IMAGE_SIZE = (SCREEN_WIDTH - ENVELOPE_PADDING * 2 - 24 - GRID_SPACING * (NUM_COLUMNS - 1)) / NUM_COLUMNS;
+const GRID_SPACING = 3;
+const PADDING = 20;
+const IMAGE_SIZE = (SCREEN_WIDTH - PADDING * 2 - GRID_SPACING * (NUM_COLUMNS - 1)) / NUM_COLUMNS;
+
+const accentColor = '#C4A484';
 
 const formatDateLabel = (dateString: string): string => {
   const date = new Date(dateString + 'T00:00:00');
@@ -60,7 +58,7 @@ const formatDateLabel = (dateString: string): string => {
   if (date.getTime() === yesterday.getTime()) return 'Yesterday';
 
   return date.toLocaleDateString('en-US', {
-    weekday: 'long',
+    weekday: 'short',
     month: 'short',
     day: 'numeric',
   });
@@ -74,54 +72,96 @@ const getLocalDateKey = (dateString: string): string => {
   return `${year}-${month}-${day}`;
 };
 
-const customLayoutAnimation = {
-  duration: 300,
-  create: {
-    type: LayoutAnimation.Types.easeInEaseOut,
-    property: LayoutAnimation.Properties.opacity,
-  },
-  update: {
-    type: LayoutAnimation.Types.easeInEaseOut,
-  },
-  delete: {
-    type: LayoutAnimation.Types.easeInEaseOut,
-    property: LayoutAnimation.Properties.opacity,
-  },
-};
-
 export default function MealPhotoGalleryScreen() {
   const { theme, appColors } = useTheme();
-  // Keep envelope-specific gradients for the unique envelope UI metaphor
-  const envelopeGradient = appColors.cardGradient;
-  const envelopeFlapGradient = appColors.elevatedGradient;
+  const { height: windowHeight } = useWindowDimensions();
   const [meals, setMeals] = useState<Meal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Modal state
   const [selectedMeal, setSelectedMeal] = useState<Meal | null>(null);
-  const [openEnvelope, setOpenEnvelope] = useState<string | null>(null);
+  const [isSheetVisible, setIsSheetVisible] = useState(false);
+  const sheetHeight = Math.round(windowHeight * 0.75);
+  const sheetTranslateY = useRef(new Animated.Value(sheetHeight)).current;
+  const backdropOpacity = useRef(new Animated.Value(0)).current;
+
+  const fetchMeals = async (isRefresh = false) => {
+    if (!isRefresh) setLoading(true);
+    try {
+      const end = new Date();
+      const start = new Date(end);
+      start.setDate(end.getDate() - (DAYS_TO_SHOW - 1));
+
+      const response = await api.getMeals(start.toISOString(), end.toISOString());
+      if (response.success && Array.isArray(response.meals)) {
+        const mealsWithPhotos = response.meals.filter((m: Meal) => m.image_url);
+        setMeals(mealsWithPhotos);
+      } else {
+        setMeals([]);
+      }
+    } catch (err) {
+      console.error('Failed to fetch meals:', err);
+      setMeals([]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchMeals = async () => {
-      try {
-        const end = new Date();
-        const start = new Date(end);
-        start.setDate(end.getDate() - (DAYS_TO_SHOW - 1));
-
-        const response = await api.getMeals(start.toISOString(), end.toISOString());
-        if (response.success && Array.isArray(response.meals)) {
-          const mealsWithPhotos = response.meals.filter((m: Meal) => m.image_url);
-          setMeals(mealsWithPhotos);
-        } else {
-          setMeals([]);
-        }
-      } catch (err) {
-        console.error('Failed to fetch meals:', err);
-        setMeals([]);
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchMeals();
   }, []);
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    fetchMeals(true);
+  };
+
+  // Modal functions
+  const openSheet = useCallback((meal: Meal) => {
+    setSelectedMeal(meal);
+    sheetTranslateY.setValue(sheetHeight);
+    backdropOpacity.setValue(0);
+    setIsSheetVisible(true);
+
+    Animated.parallel([
+      Animated.timing(sheetTranslateY, {
+        toValue: 0,
+        duration: 360,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(backdropOpacity, {
+        toValue: 1,
+        duration: 280,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [sheetHeight, sheetTranslateY, backdropOpacity]);
+
+  const closeSheet = useCallback(() => {
+    Animated.parallel([
+      Animated.timing(sheetTranslateY, {
+        toValue: sheetHeight,
+        duration: 300,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(backdropOpacity, {
+        toValue: 0,
+        duration: 220,
+        easing: Easing.in(Easing.quad),
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) {
+        setIsSheetVisible(false);
+        setSelectedMeal(null);
+      }
+    });
+  }, [sheetHeight, sheetTranslateY, backdropOpacity]);
 
   const groupedMeals = useMemo((): DayGroup[] => {
     const groups: Record<string, Meal[]> = {};
@@ -147,23 +187,27 @@ export default function MealPhotoGalleryScreen() {
 
   const totalPhotos = meals.length;
 
-  const handleOpenEnvelope = (date: string) => {
-    LayoutAnimation.configureNext(customLayoutAnimation);
-    setOpenEnvelope(openEnvelope === date ? null : date);
+  const formatTime = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
   };
 
-  const handleCloseEnvelope = () => {
-    LayoutAnimation.configureNext(customLayoutAnimation);
-    setOpenEnvelope(null);
+  const formatMacro = (value?: number | null) => {
+    const num = Number(value);
+    return Number.isFinite(num) ? Math.round(num) : 0;
   };
 
   if (loading) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text variant="bodyLarge" style={[styles.loadingText, { color: theme.colors.onSurfaceVariant }]}>
-            Loading your meal photos...
+          <ActivityIndicator size="large" color={accentColor} />
+          <Text variant="bodyMedium" style={[styles.loadingText, { color: appColors.textMuted }]}>
+            Loading photos...
           </Text>
         </View>
       </SafeAreaView>
@@ -172,169 +216,156 @@ export default function MealPhotoGalleryScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Card variant="hero" style={styles.headerCard}>
-          <MaterialCommunityIcons name="image-multiple" size={48} color={appColors.primary} />
-          <Text variant="headlineMedium" style={[styles.headerTitle, { color: appColors.cardText }]}>
-            Meal Gallery
-          </Text>
-          <Text variant="bodyMedium" style={[styles.headerSubtitle, { color: appColors.textMuted }]}>
-            {totalPhotos > 0 ? `${totalPhotos} photos from the last ${DAYS_TO_SHOW} days` : 'No photos yet'}
-          </Text>
-        </Card>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={accentColor} />
+        }
+      >
+        {/* Stats bar */}
+        {totalPhotos > 0 && (
+          <View style={styles.statsBar}>
+            <Text style={[styles.statsText, { color: appColors.textMuted }]}>
+              {totalPhotos} {totalPhotos === 1 ? 'photo' : 'photos'} from the last {DAYS_TO_SHOW} days
+            </Text>
+          </View>
+        )}
 
         {groupedMeals.length > 0 ? (
-          groupedMeals.map((group) => {
-            const isOpen = openEnvelope === group.date;
-            const previewMeals = group.meals.slice(0, 3);
+          groupedMeals.map((group) => (
+            <View key={group.date} style={styles.dateGroup}>
+              {/* Date Header */}
+              <Text style={[styles.dateLabel, { color: appColors.cardText }]}>
+                {group.label}
+              </Text>
 
-            return (
-              <View key={group.date} style={styles.envelopeContainer}>
-                {/* Envelope Flap (Top) */}
-                {!isOpen && (
+              {/* Photo Grid */}
+              <View style={styles.photoGrid}>
+                {group.meals.map((meal) => (
                   <TouchableOpacity
-                    activeOpacity={0.85}
-                    onPress={() => handleOpenEnvelope(group.date)}
+                    key={meal.id}
+                    style={styles.photoItem}
+                    onPress={() => openSheet(meal)}
+                    activeOpacity={0.8}
                   >
+                    <Image source={{ uri: meal.image_url }} style={styles.photoImage} />
                     <LinearGradient
-                      colors={envelopeFlapGradient}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 0, y: 1 }}
-                      style={styles.envelopeFlap}
+                      colors={['transparent', 'rgba(0,0,0,0.7)']}
+                      style={styles.photoGradient}
                     >
-                      <View style={styles.flapTriangle} />
-                    </LinearGradient>
-
-                    {/* Envelope Body (Collapsed) */}
-                    <LinearGradient
-                      colors={envelopeGradient}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 0, y: 1 }}
-                      style={styles.envelopeClosed}
-                    >
-                      <View style={styles.envelopeClosedContent}>
-                        <View style={styles.envelopeInfo}>
-                          <MaterialCommunityIcons name="email" size={20} color={appColors.primary} />
-                          <Text variant="titleSmall" style={[styles.envelopeLabel, { color: appColors.cardText }]}>
-                            {group.label}
-                          </Text>
-                        </View>
-                        <View style={styles.envelopeMeta}>
-                          <Text variant="bodySmall" style={[styles.envelopeCount, { color: appColors.textMuted }]}>
-                            {group.meals.length} {group.meals.length === 1 ? 'photo' : 'photos'}
-                          </Text>
-                          <MaterialCommunityIcons name="chevron-down" size={20} color={appColors.textMuted} />
-                        </View>
-                      </View>
-
-                      {/* Preview Thumbnails */}
-                      <View style={styles.previewRow}>
-                        {previewMeals.map((meal, idx) => (
-                          <View key={meal.id} style={styles.previewThumb}>
-                            <Image
-                              source={{ uri: meal.image_url }}
-                              style={styles.previewImage}
-                            />
-                            {idx === 2 && group.meals.length > 3 && (
-                              <View style={styles.previewOverlay}>
-                                <Text style={styles.previewMoreText}>+{group.meals.length - 3}</Text>
-                              </View>
-                            )}
-                          </View>
-                        ))}
-                      </View>
+                      <Text style={styles.photoCalories}>{formatMacro(meal.calories)}</Text>
                     </LinearGradient>
                   </TouchableOpacity>
-                )}
-
-                {/* Envelope Open State */}
-                {isOpen && (
-                  <LinearGradient
-                    colors={envelopeGradient}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 0, y: 1 }}
-                    style={styles.envelopeOpen}
-                  >
-                    <View style={styles.envelopeOpenHeader}>
-                      <View style={styles.envelopeInfo}>
-                        <MaterialCommunityIcons name="email-open" size={20} color={appColors.primary} />
-                        <Text variant="titleSmall" style={[styles.envelopeLabel, { color: appColors.cardText }]}>
-                          {group.label}
-                        </Text>
-                      </View>
-                      <TouchableOpacity
-                        onPress={handleCloseEnvelope}
-                        style={styles.closeButton}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                      >
-                        <MaterialCommunityIcons name="close" size={22} color={appColors.textMuted} />
-                      </TouchableOpacity>
-                    </View>
-
-                    <View style={styles.photoGrid}>
-                      {group.meals.map((meal) => (
-                        <TouchableOpacity
-                          key={meal.id}
-                          style={styles.photoItem}
-                          onPress={() => setSelectedMeal(meal)}
-                          activeOpacity={0.8}
-                        >
-                          <Image source={{ uri: meal.image_url }} style={styles.photoThumbnail} />
-                          <View style={styles.photoOverlay}>
-                            <Text style={styles.photoCalories}>{meal.calories} cal</Text>
-                          </View>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  </LinearGradient>
-                )}
+                ))}
               </View>
-            );
-          })
+            </View>
+          ))
         ) : (
-          <Card variant="hero" style={styles.emptyCard}>
-            <MaterialCommunityIcons name="camera-off" size={64} color={appColors.textMuted} />
-            <Text variant="titleMedium" style={[styles.emptyTitle, { color: appColors.cardText }]}>
+          <LinearGradient
+            colors={appColors.cardGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.emptyCard}
+          >
+            <MaterialCommunityIcons name="camera-off" size={48} color={appColors.textMuted} />
+            <Text style={[styles.emptyTitle, { color: appColors.cardText }]}>
               No Photos Yet
             </Text>
-            <Text variant="bodyMedium" style={[styles.emptyText, { color: appColors.textMuted }]}>
-              Take photos of your meals to see them here!
+            <Text style={[styles.emptyText, { color: appColors.textMuted }]}>
+              Take photos of your meals to see them here
             </Text>
-          </Card>
+          </LinearGradient>
         )}
       </ScrollView>
 
-      <Modal visible={!!selectedMeal} transparent animationType="fade" onRequestClose={() => setSelectedMeal(null)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text variant="titleLarge" style={[styles.modalTitle, { color: appColors.cardText }]} numberOfLines={1}>
-                {selectedMeal?.food_name}
-              </Text>
-              <IconButton icon="close" iconColor={appColors.cardText} size={24} onPress={() => setSelectedMeal(null)} />
-            </View>
-            {selectedMeal?.image_url && (
-              <Image source={{ uri: selectedMeal.image_url }} style={styles.modalImage} resizeMode="contain" />
-            )}
-            <View style={styles.modalMacros}>
-              <View style={styles.macroItem}>
-                <MaterialCommunityIcons name="fire" size={18} color={colors.macros.calories} />
-                <Text style={[styles.macroText, { color: appColors.cardText }]}>{selectedMeal?.calories} cal</Text>
-              </View>
-              <View style={styles.macroItem}>
-                <MaterialCommunityIcons name="food-drumstick" size={18} color={colors.macros.protein} />
-                <Text style={[styles.macroText, { color: appColors.cardText }]}>{selectedMeal?.protein_g}g protein</Text>
-              </View>
-              <View style={styles.macroItem}>
-                <MaterialCommunityIcons name="bread-slice" size={18} color={colors.macros.carbs} />
-                <Text style={[styles.macroText, { color: appColors.cardText }]}>{selectedMeal?.carbs_g}g carbs</Text>
-              </View>
-              <View style={styles.macroItem}>
-                <MaterialCommunityIcons name="water" size={18} color={colors.macros.fat} />
-                <Text style={[styles.macroText, { color: appColors.cardText }]}>{selectedMeal?.fat_g}g fat</Text>
-              </View>
-            </View>
-          </View>
+      {/* Meal Detail Sheet */}
+      <Modal
+        visible={isSheetVisible}
+        transparent
+        statusBarTranslucent
+        animationType="none"
+        onRequestClose={closeSheet}
+      >
+        <View style={styles.modalContainer}>
+          <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]} />
+          <Pressable
+            style={[styles.backdropPressable, { bottom: sheetHeight }]}
+            onPress={closeSheet}
+          />
+          <Animated.View
+            style={[
+              styles.sheetContainer,
+              { height: sheetHeight, transform: [{ translateY: sheetTranslateY }] },
+            ]}
+          >
+            <LinearGradient
+              colors={['#2A0C4E', '#5A23B2', '#6D28D9']}
+              start={{ x: 0.1, y: 0.1 }}
+              end={{ x: 0.9, y: 0.9 }}
+              style={styles.sheetGradient}
+            >
+              <ScrollView contentContainerStyle={styles.sheetContent} showsVerticalScrollIndicator={false}>
+                <View style={styles.sheetHandle} />
+                <View style={styles.sheetHeader}>
+                  <View style={styles.sheetTitleGroup}>
+                    <Text style={styles.sheetTitle} numberOfLines={2}>
+                      {selectedMeal?.food_name || 'Meal Details'}
+                    </Text>
+                    <Text style={styles.sheetSubtitle}>
+                      Logged at {selectedMeal ? formatTime(selectedMeal.logged_at) : '--'}
+                    </Text>
+                  </View>
+                  <TouchableOpacity style={styles.sheetClose} onPress={closeSheet}>
+                    <MaterialCommunityIcons name="close" size={20} color="#F8F5FF" />
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.sheetImageWrap}>
+                  {selectedMeal?.image_url ? (
+                    <Image source={{ uri: selectedMeal.image_url }} style={styles.sheetImage} />
+                  ) : (
+                    <View style={[styles.sheetImage, styles.sheetImagePlaceholder]}>
+                      <MaterialCommunityIcons name="food" size={42} color="rgba(248,245,255,0.7)" />
+                    </View>
+                  )}
+                </View>
+
+                <View style={styles.sheetStats}>
+                  <View style={styles.sheetCalories}>
+                    <Text style={styles.sheetCaloriesLabel}>Calories</Text>
+                    <View style={styles.sheetCaloriesRow}>
+                      <Text style={styles.sheetCaloriesValue}>{formatMacro(selectedMeal?.calories)}</Text>
+                      <Text style={styles.sheetCaloriesUnit}>kcal</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.sheetMacroGrid}>
+                    <View style={styles.sheetMacroTile}>
+                      <Text style={styles.sheetMacroLabel}>Protein</Text>
+                      <View style={styles.sheetMacroValueRow}>
+                        <Text style={styles.sheetMacroValue}>{formatMacro(selectedMeal?.protein_g)}</Text>
+                        <Text style={styles.sheetMacroUnit}>g</Text>
+                      </View>
+                    </View>
+                    <View style={styles.sheetMacroTile}>
+                      <Text style={styles.sheetMacroLabel}>Carbs</Text>
+                      <View style={styles.sheetMacroValueRow}>
+                        <Text style={styles.sheetMacroValue}>{formatMacro(selectedMeal?.carbs_g)}</Text>
+                        <Text style={styles.sheetMacroUnit}>g</Text>
+                      </View>
+                    </View>
+                    <View style={styles.sheetMacroTile}>
+                      <Text style={styles.sheetMacroLabel}>Fat</Text>
+                      <View style={styles.sheetMacroValueRow}>
+                        <Text style={styles.sheetMacroValue}>{formatMacro(selectedMeal?.fat_g)}</Text>
+                        <Text style={styles.sheetMacroUnit}>g</Text>
+                      </View>
+                    </View>
+                  </View>
+                </View>
+              </ScrollView>
+            </LinearGradient>
+          </Animated.View>
         </View>
       </Modal>
     </SafeAreaView>
@@ -349,120 +380,35 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 16,
-  },
-  scrollContent: {
-    padding: ENVELOPE_PADDING,
-    paddingBottom: 32,
-    gap: 16,
-  },
-  headerCard: {
-    padding: 28,
-    borderRadius: 20,
-    alignItems: 'center',
-  },
-  headerTitle: {
-    fontWeight: 'bold',
-    marginTop: 12,
-    marginBottom: 4,
-  },
-  headerSubtitle: {},
-
-  // Envelope Styles
-  envelopeContainer: {
-    marginBottom: 4,
-  },
-  envelopeFlap: {
-    height: 24,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  flapTriangle: {
-    position: 'absolute',
-    bottom: 0,
-    left: '50%',
-    marginLeft: -12,
-    width: 0,
-    height: 0,
-    borderLeftWidth: 12,
-    borderRightWidth: 12,
-    borderBottomWidth: 10,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderBottomColor: 'rgba(0,0,0,0.08)',
-  },
-  envelopeClosed: {
-    padding: 16,
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
     gap: 12,
   },
-  envelopeClosedContent: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  envelopeInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  envelopeLabel: {
-    fontWeight: '600',
-  },
-  envelopeMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  envelopeCount: {},
-  previewRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  previewThumb: {
-    width: 56,
-    height: 56,
-    borderRadius: 10,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  previewImage: {
-    width: '100%',
-    height: '100%',
-  },
-  previewOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  previewMoreText: {
-    color: '#fff',
+  loadingText: {
     fontSize: 14,
-    fontWeight: '700',
+  },
+  scrollContent: {
+    padding: PADDING,
+    paddingBottom: 40,
   },
 
-  // Open Envelope
-  envelopeOpen: {
-    padding: 16,
-    borderRadius: 16,
-    gap: 16,
+  // Stats
+  statsBar: {
+    marginBottom: 20,
   },
-  envelopeOpenHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  statsText: {
+    fontSize: 13,
   },
-  closeButton: {
-    padding: 4,
-    borderRadius: 12,
-    backgroundColor: 'rgba(0,0,0,0.08)',
+
+  // Date groups
+  dateGroup: {
+    marginBottom: 24,
   },
+  dateLabel: {
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 10,
+  },
+
+  // Photo grid
   photoGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -471,85 +417,192 @@ const styles = StyleSheet.create({
   photoItem: {
     width: IMAGE_SIZE,
     height: IMAGE_SIZE,
-    borderRadius: 12,
+    borderRadius: 8,
     overflow: 'hidden',
   },
-  photoThumbnail: {
+  photoImage: {
     width: '100%',
     height: '100%',
   },
-  photoOverlay: {
+  photoGradient: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    paddingVertical: 4,
+    height: 32,
+    justifyContent: 'flex-end',
+    paddingBottom: 4,
     paddingHorizontal: 6,
   },
   photoCalories: {
     color: '#fff',
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
   },
 
-  // Empty State
+  // Empty state
   emptyCard: {
-    padding: 48,
-    borderRadius: 20,
+    padding: 40,
+    borderRadius: 16,
     alignItems: 'center',
+    gap: 12,
   },
   emptyTitle: {
-    fontWeight: '600',
-    marginTop: 16,
-    marginBottom: 8,
+    fontSize: 18,
+    fontWeight: '700',
+    marginTop: 8,
   },
   emptyText: {
+    fontSize: 14,
     textAlign: 'center',
+    lineHeight: 20,
   },
 
-  // Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.9)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalContent: {
-    width: '100%',
-    maxWidth: 400,
-    alignItems: 'center',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: '100%',
-    paddingHorizontal: 16,
-    marginBottom: 12,
-  },
-  modalTitle: {
-    fontWeight: '600',
+  // Sheet modal
+  modalContainer: {
     flex: 1,
   },
-  modalImage: {
-    width: SCREEN_WIDTH - 32,
-    height: SCREEN_WIDTH - 32,
-    borderRadius: 16,
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(8, 6, 16, 0.6)',
   },
-  modalMacros: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
+  backdropPressable: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+  },
+  sheetContainer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    overflow: 'hidden',
+  },
+  sheetGradient: {
+    flex: 1,
+  },
+  sheetContent: {
+    padding: 20,
+    paddingBottom: 36,
     gap: 16,
-    marginTop: 20,
   },
-  macroItem: {
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 48,
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(248, 245, 255, 0.35)',
+  },
+  sheetHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
   },
-  macroText: {
+  sheetTitleGroup: {
+    flex: 1,
+    paddingRight: 12,
+  },
+  sheetTitle: {
+    fontWeight: '700',
+    fontSize: 18,
+    color: '#F8F5FF',
+  },
+  sheetSubtitle: {
+    marginTop: 4,
     fontSize: 14,
+    color: 'rgba(248, 245, 255, 0.68)',
+  },
+  sheetClose: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetImageWrap: {
+    borderRadius: 22,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  sheetImage: {
+    width: '100%',
+    height: 240,
+    borderRadius: 22,
+  },
+  sheetImagePlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetStats: {
+    gap: 16,
+  },
+  sheetCalories: {
+    padding: 16,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  sheetCaloriesLabel: {
+    fontWeight: '600',
+    color: 'rgba(248, 245, 255, 0.8)',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    fontSize: 12,
+  },
+  sheetCaloriesRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+    marginTop: 6,
+  },
+  sheetCaloriesValue: {
+    fontWeight: '700',
+    fontSize: 40,
+    color: '#F8F5FF',
+  },
+  sheetCaloriesUnit: {
+    fontWeight: '500',
+    fontSize: 16,
+    color: 'rgba(248, 245, 255, 0.75)',
+  },
+  sheetMacroGrid: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  sheetMacroTile: {
+    flex: 1,
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  sheetMacroLabel: {
+    fontWeight: '500',
+    fontSize: 12,
+    color: 'rgba(248, 245, 255, 0.7)',
+  },
+  sheetMacroValueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
+    marginTop: 6,
+  },
+  sheetMacroValue: {
+    fontWeight: '700',
+    fontSize: 22,
+    color: '#F8F5FF',
+  },
+  sheetMacroUnit: {
+    fontWeight: '500',
+    fontSize: 12,
+    color: 'rgba(248, 245, 255, 0.7)',
   },
 });

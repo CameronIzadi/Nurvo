@@ -60,7 +60,7 @@ export default function MedicalConditionsScreen({ navigation }: MedicalCondition
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <StepIndicator currentStep={5} totalSteps={7} />
+        <StepIndicator currentStep={6} totalSteps={9} />
 
         <View style={styles.header}>
           <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>

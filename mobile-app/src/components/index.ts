@@ -8,6 +8,8 @@ export { default as OfflineBanner } from './OfflineBanner';
 export { default as AnimatedProgressBar } from './AnimatedProgressBar';
 export { default as AnimatedListItem } from './AnimatedList';
 export { default as DailyMealsCard } from './DailyMealsCard';
+export { default as LeaderboardCard } from './LeaderboardCard';
+export { default as FriendsRankingCard } from './FriendsRankingCard';
 export {
   Skeleton,
   SkeletonText,

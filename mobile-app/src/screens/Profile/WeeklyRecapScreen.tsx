@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, ScrollView, Image, TouchableOpacity, Modal, Dimensions, Animated as RNAnimated } from 'react-native';
+import { View, StyleSheet, FlatList, Image, TouchableOpacity, Modal, Dimensions, ViewToken } from 'react-native';
 import { Text, ActivityIndicator, Button } from 'react-native-paper';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRoute, useNavigation } from '@react-navigation/native';
@@ -10,11 +10,16 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Animated, {
   useSharedValue,
   useAnimatedProps,
+  useAnimatedStyle,
   withRepeat,
   withTiming,
+  withDelay,
+  withSequence,
   interpolateColor,
+  interpolate,
   Easing,
   SharedValue,
+  runOnJS,
 } from 'react-native-reanimated';
 import { useTheme } from '../../context/ThemeContext';
 import { useUser } from '../../context/UserContext';
@@ -29,7 +34,7 @@ const SCREEN_WIDTH = SCREEN.width;
 const SCREEN_HEIGHT = SCREEN.height;
 const AnimatedLinearGradient = Animated.createAnimatedComponent(LinearGradient);
 
-const UNLOCK_DELAY_MS = 700;
+const UNLOCK_DELAY_MS = 600;
 
 const PALETTES = [
   {
@@ -112,40 +117,59 @@ const normalizeGradient = (colors: string[], pulseColors: string[]) => {
   };
 };
 
-const RecapGradientAnimated = ({
+const RecapGradientAnimated = React.memo(({
   colors,
   pulseColors,
   progress,
+  rotation,
+  style,
 }: {
   colors: string[];
   pulseColors: string[];
   progress: SharedValue<number>;
+  rotation: SharedValue<number>;
+  style?: any;
 }) => {
-  const normalized = normalizeGradient(colors, pulseColors);
-  const animatedProps = useAnimatedProps(() => ({
-    colors: normalized.base.map((color, index) =>
-      interpolateColor(progress.value, [0, 1], [color, normalized.pulse[index]], 'HSV')
-    ),
-  }));
+  const normalized = useMemo(() => normalizeGradient(colors, pulseColors), [colors, pulseColors]);
+  
+  const animatedProps = useAnimatedProps(() => {
+    // Calculate rotating start/end points
+    const angle = rotation.value * 2 * Math.PI;
+    const cx = 0.5;
+    const cy = 0.5;
+    const r = 0.7; // Radius of rotation
+
+    return {
+      colors: normalized.base.map((color, index) =>
+        interpolateColor(progress.value, [0, 1], [color, normalized.pulse[index]], 'HSV')
+      ),
+      start: {
+        x: cx + r * Math.cos(angle),
+        y: cy + r * Math.sin(angle),
+      },
+      end: {
+        x: cx + r * Math.cos(angle + Math.PI),
+        y: cy + r * Math.sin(angle + Math.PI),
+      },
+    };
+  });
 
   return (
     <AnimatedLinearGradient
       animatedProps={animatedProps}
-      start={{ x: 0.1, y: 0.1 }}
-      end={{ x: 0.9, y: 0.9 }}
-      style={styles.gradientFill}
+      style={[styles.gradientFill, style]}
     />
   );
-};
+});
 
-const RecapGradientStatic = ({ colors }: { colors: string[] }) => (
+const RecapGradientStatic = React.memo(({ colors }: { colors: string[] }) => (
   <LinearGradient
     colors={colors}
     start={{ x: 0.1, y: 0.1 }}
     end={{ x: 0.9, y: 0.9 }}
     style={styles.gradientFill}
   />
-);
+));
 
 type MealDetail = {
   id?: string;
@@ -171,6 +195,13 @@ type Recap = {
 type WeeklyRecapRouteProp = RouteProp<TrendsStackParamList, 'WeeklyRecap'>;
 
 type RecapStepType = 'intro' | 'best' | 'tough' | 'rating';
+
+type StepData = {
+  key: string;
+  type: RecapStepType;
+  palette: string[];
+  pulsePalette: string[];
+};
 
 export default function WeeklyRecapScreen() {
   const { theme, appColors } = useTheme();
@@ -220,12 +251,9 @@ export default function WeeklyRecapScreen() {
     }, [fetchRecap])
   );
 
-  const [isModalReady, setIsModalReady] = useState(false);
-
   useLayoutEffect(() => {
     const parent = navigation.getParent();
     parent?.setOptions({ tabBarStyle: { display: 'none' } });
-    setIsModalReady(true);
     return () => parent?.setOptions({ tabBarStyle: undefined });
   }, [navigation]);
 
@@ -239,9 +267,7 @@ export default function WeeklyRecapScreen() {
     return types;
   }, [recap]);
 
-  const stepSignature = useMemo(() => stepTypes.join('|'), [stepTypes]);
-
-  const steps = useMemo(() => {
+  const steps = useMemo<StepData[]>(() => {
     const palettes = paletteOrder.slice(0, stepTypes.length);
     return stepTypes.map((type, index) => ({
       key: `${type}-${index}`,
@@ -253,138 +279,67 @@ export default function WeeklyRecapScreen() {
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [stepUnlocked, setStepUnlocked] = useState<boolean[]>([]);
-  const scrollRef = useRef<ScrollView>(null);
+  const flatListRef = useRef<FlatList>(null);
 
-  const modalEnter = useRef(new RNAnimated.Value(0)).current;
-  const gradientShift = useRef(new RNAnimated.Value(0)).current;
+  // Reanimated Shared Values
+  const modalEnter = useSharedValue(0);
+  const gradientShift = useSharedValue(0);
   const gradientProgress = useSharedValue(0);
-  const textOpacities = useRef(
-    Array.from({ length: 4 }, () => [new RNAnimated.Value(0), new RNAnimated.Value(0), new RNAnimated.Value(0)])
-  ).current;
-  const textScales = useRef(Array.from({ length: 4 }, () => new RNAnimated.Value(0.88))).current;
+  const rotationProgress = useSharedValue(0);
+  
+  // Create shared values for each step's animations
+  // We use a Map or array of shared values to avoid hooks in loops issues
+  // Since steps length is dynamic but usually small, we can use a fixed hook setup or key-based
+  // To keep it simple given the constraints, we'll use a single currentStepProgress
+  // and trigger animations imperatively. 
+  
+  // Actually, better to have a component for each Step item that handles its own entry animation
+  // when it becomes active.
 
   useEffect(() => {
-    if (!isModalReady) return;
-    modalEnter.setValue(0);
-    const frame = requestAnimationFrame(() => {
-      RNAnimated.timing(modalEnter, {
-        toValue: 1,
-        duration: 520,
-        useNativeDriver: true,
-      }).start();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [isModalReady, modalEnter]);
+    modalEnter.value = withTiming(1, { duration: 520 });
+    
+    // Background drift animation
+    gradientShift.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 12000, easing: Easing.linear }),
+        withTiming(0, { duration: 12000, easing: Easing.linear })
+      ),
+      -1,
+      true
+    );
 
-  useEffect(() => {
-    RNAnimated.loop(
-      RNAnimated.sequence([
-        RNAnimated.timing(gradientShift, {
-          toValue: 1,
-          duration: 12000,
-          useNativeDriver: true,
-        }),
-        RNAnimated.timing(gradientShift, {
-          toValue: 0,
-          duration: 12000,
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-  }, [gradientShift]);
-
-  useEffect(() => {
+    // Color pulse animation
     gradientProgress.value = withRepeat(
       withTiming(1, { duration: 9000, easing: Easing.inOut(Easing.quad) }),
       -1,
       true
     );
-  }, [gradientProgress]);
+
+    // Rotation animation
+    rotationProgress.value = withRepeat(
+      withTiming(1, { duration: 15000, easing: Easing.linear }),
+      -1,
+      false
+    );
+  }, []);
 
   useEffect(() => {
-    if (!stepSignature) return;
-    setActiveIndex(0);
-    setStepUnlocked(Array(stepTypes.length).fill(false));
-    scrollRef.current?.scrollTo({ x: 0, animated: false });
-    textOpacities.forEach((group) => group.forEach((value) => value.setValue(0)));
-    textScales.forEach((value) => value.setValue(0.88));
-  }, [stepSignature, stepTypes.length, textOpacities, textScales]);
-
-  const runStepAnimation = useCallback(
-    (index: number) => {
-      const group = textOpacities[index];
-      if (!group) return;
-      const isIntro = stepTypes[index] === 'intro';
-      group.forEach((value) => value.setValue(0));
-      const initialDelay = isIntro ? 1400 : 900;
-      const midDelay = isIntro ? 220 : 120;
-      const detailDelay = isIntro ? 520 : 200;
-
-      RNAnimated.sequence([
-        RNAnimated.delay(initialDelay),
-        RNAnimated.timing(group[0], {
-          toValue: 1,
-          duration: 700,
-          useNativeDriver: true,
-        }),
-        RNAnimated.delay(midDelay),
-        RNAnimated.timing(group[1], {
-          toValue: 1,
-          duration: 650,
-          useNativeDriver: true,
-        }),
-        RNAnimated.delay(detailDelay),
-        RNAnimated.parallel([
-          RNAnimated.timing(group[2], {
-            toValue: 1,
-            duration: 650,
-            useNativeDriver: true,
-          }),
-          isIntro
-            ? RNAnimated.spring(textScales[index], {
-                toValue: 1,
-                useNativeDriver: true,
-                friction: 5,
-                tension: 120,
-              })
-            : RNAnimated.timing(textScales[index], {
-                toValue: 1,
-                duration: 1,
-                useNativeDriver: true,
-              }),
-        ]),
-        RNAnimated.delay(UNLOCK_DELAY_MS),
-      ]).start(({ finished }) => {
-        if (!finished) return;
-        setStepUnlocked((prev) => {
-          if (!prev[index]) {
-            const next = [...prev];
-            next[index] = true;
-            return next;
-          }
-          return prev;
-        });
-      });
-    },
-    [textOpacities]
-  );
-
-  useEffect(() => {
-    if (!steps.length || !stepUnlocked.length) return;
-    if (activeIndex >= steps.length) return;
-    if (stepUnlocked[activeIndex]) {
-      const group = textOpacities[activeIndex];
-      if (group) {
-        group.forEach((value) => value.setValue(1));
-      }
-      const scaleValue = textScales[activeIndex];
-      if (scaleValue) {
-        scaleValue.setValue(1);
-      }
-      return;
+    if (steps.length > 0) {
+      // Initialize locked state, but do NOT auto-unlock. 
+      // StepItem will call onUnlock when ready.
+      setStepUnlocked(Array(steps.length).fill(false));
     }
-    runStepAnimation(activeIndex);
-  }, [activeIndex, runStepAnimation, stepUnlocked, steps.length, textOpacities, textScales]);
+  }, [steps.length]);
+
+  const unlockStep = useCallback((index: number) => {
+    setStepUnlocked(prev => {
+      if (prev[index]) return prev;
+      const next = [...prev];
+      next[index] = true;
+      return next;
+    });
+  }, []);
 
   const handleUpgrade = async () => {
     const didNavigate = openUpgrade();
@@ -396,21 +351,68 @@ export default function WeeklyRecapScreen() {
     }
   };
 
-  const handleScrollEnd = (event: any) => {
-    const index = Math.round(event.nativeEvent.contentOffset.x / SCREEN_WIDTH);
-    setActiveIndex(index);
-  };
+  const onViewableItemsChanged = useCallback(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    if (viewableItems.length > 0 && viewableItems[0].index !== null) {
+      setActiveIndex(viewableItems[0].index);
+    }
+  }, []);
 
-  const handleContinue = () => {
-    if (!stepUnlocked[activeIndex]) return;
+  const viewabilityConfig = useMemo(() => ({
+    itemVisiblePercentThreshold: 50,
+    minimumViewTime: 100,
+  }), []);
+
+  const handleContinue = useCallback(() => {
+    // If current step isn't unlocked (animation finishing), ignore
+    // But usually we disable the button visually.
+    
     const nextIndex = activeIndex + 1;
     if (nextIndex < steps.length) {
-      scrollRef.current?.scrollTo({ x: nextIndex * SCREEN_WIDTH, animated: true });
-      setActiveIndex(nextIndex);
+      flatListRef.current?.scrollToIndex({ index: nextIndex, animated: true });
+      // Unlock next step logic is handled by the StepItem component on mount/focus
     } else {
       navigation.goBack();
     }
-  };
+  }, [activeIndex, steps.length, navigation]);
+
+  const recapWeekRange = useMemo(() => 
+    formatDateRange(recap?.week_start || weekStart, recap?.week_end), 
+  [recap, weekStart]);
+
+  const modalStyle = useAnimatedStyle(() => ({
+    opacity: modalEnter.value,
+    transform: [
+      {
+        translateY: interpolate(modalEnter.value, [0, 1], [SCREEN_HEIGHT, 0]),
+      },
+    ],
+  }));
+
+  const driftStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: interpolate(gradientShift.value, [0, 1], [-24, 24]) },
+      { translateY: interpolate(gradientShift.value, [0, 1], [18, -18]) },
+    ],
+  }));
+
+  const renderItem = useCallback(({ item, index }: { item: StepData; index: number }) => {
+    return (
+      <StepItem
+        item={item}
+        index={index}
+        activeIndex={activeIndex}
+        recap={recap}
+        recapWeekRange={recapWeekRange}
+        onUnlock={unlockStep}
+        onImagePress={setSelectedMeal}
+        insetsTop={insets.top}
+        onClose={() => navigation.goBack()}
+        gradientProgress={gradientProgress}
+        rotationProgress={rotationProgress}
+        driftStyle={driftStyle}
+      />
+    );
+  }, [activeIndex, recap, recapWeekRange, unlockStep, insets.top, navigation, gradientProgress, rotationProgress, driftStyle]);
 
   if (loading) {
     return (
@@ -495,162 +497,26 @@ export default function WeeklyRecapScreen() {
     );
   }
 
-  const recapWeekRange = formatDateRange(recap?.week_start || weekStart, recap?.week_end);
-  const bestMeal = recap?.best_meal;
-  const toughestMeal = recap?.worst_meal;
-  const canContinue = stepUnlocked[activeIndex] === true;
-
-  const modalStyle = {
-    opacity: modalEnter,
-    transform: [
-      {
-        translateY: modalEnter.interpolate({
-          inputRange: [0, 1],
-          outputRange: [SCREEN_HEIGHT, 0],
-        }),
-      },
-    ],
-  };
-
-  const driftX = gradientShift.interpolate({ inputRange: [0, 1], outputRange: [-24, 24] });
-  const driftY = gradientShift.interpolate({ inputRange: [0, 1], outputRange: [18, -18] });
+  const canContinue = stepUnlocked[activeIndex];
 
   return (
     <SafeAreaView style={styles.container} edges={[]}>
-      <RNAnimated.View style={[styles.modalStage, modalStyle]}>
-        <ScrollView
-          ref={scrollRef}
+      <Animated.View style={[styles.modalStage, modalStyle]}>
+        <FlatList
+          ref={flatListRef}
+          data={steps}
+          renderItem={renderItem}
+          keyExtractor={(item) => item.key}
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
           scrollEnabled={canContinue}
-          onMomentumScrollEnd={handleScrollEnd}
-        >
-          {steps.map((step, index) => {
-            const [titleOpacity, subtitleOpacity, detailOpacity] = textOpacities[index] || [];
-            const detailScale = textScales[index] || new RNAnimated.Value(1);
-            const isActive = index === activeIndex;
-            return (
-              <View key={step.key} style={styles.stepContainer}>
-                <RNAnimated.View
-                  style={[
-                    styles.gradientMotion,
-                    isActive ? { transform: [{ translateX: driftX }, { translateY: driftY }] } : null,
-                  ]}
-                >
-                  {isActive ? (
-                    <RecapGradientAnimated
-                      colors={step.palette}
-                      pulseColors={step.pulsePalette}
-                      progress={gradientProgress}
-                    />
-                  ) : (
-                    <RecapGradientStatic colors={step.palette} />
-                  )}
-                </RNAnimated.View>
-                <View style={styles.gradientShade} />
-
-                <View style={[styles.stepHeader, { paddingTop: 12 + insets.top }]}>
-                  <TouchableOpacity
-                    style={styles.closeButton}
-                    onPress={() => navigation.goBack()}
-                    accessibilityRole="button"
-                    accessibilityLabel="Close weekly recap"
-                  >
-                    <MaterialCommunityIcons name="close" size={20} color="#F8F7FF" />
-                  </TouchableOpacity>
-                </View>
-
-                <View style={styles.stepBody}>
-                  {step.type === 'intro' && (
-                    <View style={[styles.centerStack, styles.introStack]}>
-                      <RNAnimated.Text style={[styles.heroTitle, { opacity: titleOpacity }]}>Weekly Recap</RNAnimated.Text>
-                      <RNAnimated.Text style={[styles.heroSubtitle, { opacity: subtitleOpacity }]}
-                      >{recapWeekRange ? `Week of ${recapWeekRange}` : 'Last week'}</RNAnimated.Text>
-                      <RNAnimated.Text
-                        style={[
-                          styles.heroTagline,
-                          { opacity: detailOpacity, transform: [{ scale: detailScale }] },
-                        ]}
-                      >Let's see how you did this week!</RNAnimated.Text>
-                    </View>
-                  )}
-
-                  {step.type === 'best' && bestMeal && (
-                    <View style={styles.cardStack}>
-                      <RNAnimated.Text style={[styles.sectionLabel, { opacity: titleOpacity }]}>BEST MEAL</RNAnimated.Text>
-                      <RNAnimated.Text style={[styles.sectionTitle, { opacity: subtitleOpacity }]}
-                      >{bestMeal.name}</RNAnimated.Text>
-                      <RNAnimated.Text style={[styles.sectionBody, { opacity: detailOpacity }]}
-                      >{bestMeal.reason}</RNAnimated.Text>
-                      {bestMeal.image_url ? (
-                        <RNAnimated.View style={[styles.mealImageWrap, { opacity: detailOpacity }]}
-                        >
-                          <TouchableOpacity
-                            activeOpacity={0.85}
-                            onPress={() => setSelectedMeal(bestMeal)}
-                            accessibilityRole="button"
-                            accessibilityLabel={`View photo for ${bestMeal.name}`}
-                          >
-                            <Image source={{ uri: bestMeal.image_url }} style={styles.mealImage} />
-                          </TouchableOpacity>
-                        </RNAnimated.View>
-                      ) : null}
-                    </View>
-                  )}
-
-                  {step.type === 'tough' && toughestMeal && (
-                    <View style={styles.cardStack}>
-                      <RNAnimated.Text style={[styles.sectionLabel, { opacity: titleOpacity }]}>TOUGHEST MEAL</RNAnimated.Text>
-                      <RNAnimated.Text style={[styles.sectionTitle, { opacity: subtitleOpacity }]}
-                      >{toughestMeal.name}</RNAnimated.Text>
-                      <RNAnimated.Text style={[styles.sectionBody, { opacity: detailOpacity }]}
-                      >{toughestMeal.reason}</RNAnimated.Text>
-                      {toughestMeal.image_url ? (
-                        <RNAnimated.View style={[styles.mealImageWrap, { opacity: detailOpacity }]}
-                        >
-                          <TouchableOpacity
-                            activeOpacity={0.85}
-                            onPress={() => setSelectedMeal(toughestMeal)}
-                            accessibilityRole="button"
-                            accessibilityLabel={`View photo for ${toughestMeal.name}`}
-                          >
-                            <Image source={{ uri: toughestMeal.image_url }} style={styles.mealImage} />
-                          </TouchableOpacity>
-                        </RNAnimated.View>
-                      ) : null}
-                    </View>
-                  )}
-
-                  {step.type === 'rating' && (
-                    <View style={styles.cardStack}>
-                      <RNAnimated.Text style={[styles.sectionLabel, { opacity: titleOpacity }]}>WEEKLY RATING</RNAnimated.Text>
-                      <RNAnimated.Text style={[styles.ratingValue, { opacity: subtitleOpacity }]}
-                      >{recap?.rating ?? '--'}<Text style={styles.ratingUnit}>/10</Text></RNAnimated.Text>
-                      <RNAnimated.View style={{ opacity: detailOpacity }}>
-                        {recap?.summary ? (
-                          <Text style={styles.sectionBody}>{recap.summary}</Text>
-                        ) : null}
-                        {recap?.notes?.length ? (
-                          <View style={styles.notesList}>
-                            {recap.notes.map((note, noteIndex) => (
-                              <View key={`note-${noteIndex}`} style={styles.noteRow}>
-                                <View style={styles.noteDot} />
-                                <Text style={styles.noteText}>{note}</Text>
-                              </View>
-                            ))}
-                          </View>
-                        ) : (
-                          <Text style={styles.sectionBody}>No notes this week. Keep logging to see more insight.</Text>
-                        )}
-                      </RNAnimated.View>
-                    </View>
-                  )}
-                </View>
-              </View>
-            );
-          })}
-        </ScrollView>
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={viewabilityConfig}
+          initialNumToRender={1}
+          maxToRenderPerBatch={2}
+          windowSize={3}
+        />
 
         <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 16 }]}>
           <TouchableOpacity
@@ -664,7 +530,7 @@ export default function WeeklyRecapScreen() {
             <Text style={[styles.continueText, !canContinue && styles.continueTextDisabled]}>Continue</Text>
           </TouchableOpacity>
         </View>
-      </RNAnimated.View>
+      </Animated.View>
 
       <Modal visible={!!selectedMeal} transparent animationType="fade" onRequestClose={() => setSelectedMeal(null)}>
         <View style={styles.modalOverlay}>
@@ -691,6 +557,194 @@ export default function WeeklyRecapScreen() {
     </SafeAreaView>
   );
 }
+
+// Separated component for performance optimization
+const StepItem = React.memo(({ 
+  item, 
+  index, 
+  activeIndex, 
+  recap, 
+  recapWeekRange, 
+  onUnlock, 
+  onImagePress,
+  insetsTop,
+  onClose,
+  gradientProgress,
+  rotationProgress,
+  driftStyle
+}: {
+  item: StepData;
+  index: number;
+  activeIndex: number;
+  recap: Recap | null;
+  recapWeekRange: string;
+  onUnlock: (index: number) => void;
+  onImagePress: (meal: MealDetail) => void;
+  insetsTop: number;
+  onClose: () => void;
+  gradientProgress: SharedValue<number>;
+  rotationProgress: SharedValue<number>;
+  driftStyle: any;
+}) => {
+  const isActive = index === activeIndex;
+  
+  // Animation values for this specific step's content
+  const titleOpacity = useSharedValue(0);
+  const subtitleOpacity = useSharedValue(0);
+  const detailOpacity = useSharedValue(0);
+  const detailScale = useSharedValue(0.88);
+
+  useEffect(() => {
+    if (isActive) {
+      const isIntro = item.type === 'intro';
+      const initialDelay = isIntro ? 1200 : 600;
+      
+      titleOpacity.value = withDelay(initialDelay, withTiming(1, { duration: 800 }));
+      subtitleOpacity.value = withDelay(initialDelay + 1500, withTiming(1, { duration: 800 }));
+      
+      detailOpacity.value = withDelay(initialDelay + 3200, withTiming(1, { duration: 800 }));
+      
+      if (isIntro) {
+        detailScale.value = withDelay(initialDelay + 3200, withTiming(1, { duration: 1000, easing: Easing.out(Easing.back(1.2)) }));
+      } else {
+        detailScale.value = withDelay(initialDelay + 3200, withTiming(1, { duration: 800 }));
+      }
+
+      // Signal unlock after animations
+      // Last animation starts at initialDelay + 3200 and takes ~1000ms
+      // We want a delay AFTER that before button unlocks.
+      const unlockTimer = setTimeout(() => {
+        onUnlock(index);
+      }, initialDelay + 5000);
+      
+      return () => clearTimeout(unlockTimer);
+    } else {
+      if (titleOpacity.value === 0) {
+        // If never shown, stay hidden
+      }
+    }
+  }, [isActive, item.type, onUnlock, index]);
+
+  const animatedTitleStyle = useAnimatedStyle(() => ({ opacity: titleOpacity.value }));
+  const animatedSubtitleStyle = useAnimatedStyle(() => ({ opacity: subtitleOpacity.value }));
+  const animatedDetailStyle = useAnimatedStyle(() => ({ 
+    opacity: detailOpacity.value,
+    transform: [{ scale: detailScale.value }] 
+  }));
+  // Special style for non-scaling details
+  const animatedDetailFadeStyle = useAnimatedStyle(() => ({ opacity: detailOpacity.value }));
+
+  return (
+    <View style={styles.stepContainer}>
+      <Animated.View style={[styles.gradientMotion, isActive && driftStyle]}>
+        {isActive ? (
+          <RecapGradientAnimated
+            colors={item.palette}
+            pulseColors={item.pulsePalette}
+            progress={gradientProgress}
+            rotation={rotationProgress}
+          />
+        ) : (
+          <RecapGradientStatic colors={item.palette} />
+        )}
+      </Animated.View>
+      <View style={styles.gradientShade} />
+
+      <View style={[styles.stepHeader, { paddingTop: 12 + insetsTop }]}>
+        <TouchableOpacity
+          style={styles.closeButton}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close weekly recap"
+        >
+          <MaterialCommunityIcons name="close" size={20} color="#F8F7FF" />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.stepBody}>
+        {item.type === 'intro' && (
+          <View style={[styles.centerStack, styles.introStack]}>
+            <Animated.Text style={[styles.heroTitle, animatedTitleStyle]}>Weekly Recap</Animated.Text>
+            <Animated.Text style={[styles.heroSubtitle, animatedSubtitleStyle]}
+            >{recapWeekRange ? `Week of ${recapWeekRange}` : 'Last week'}</Animated.Text>
+            <Animated.Text style={[styles.heroTagline, animatedDetailStyle]}>Let's see how you did this week!</Animated.Text>
+          </View>
+        )}
+
+        {item.type === 'best' && recap?.best_meal && (
+          <View style={styles.cardStack}>
+            <Animated.Text style={[styles.sectionLabel, animatedTitleStyle]}>BEST MEAL</Animated.Text>
+            <Animated.Text style={[styles.sectionTitle, animatedSubtitleStyle]}
+            >{recap.best_meal.name}</Animated.Text>
+            <Animated.Text style={[styles.sectionBody, animatedDetailFadeStyle]}
+            >{recap.best_meal.reason}</Animated.Text>
+            {recap.best_meal.image_url ? (
+              <Animated.View style={[styles.mealImageWrap, animatedDetailFadeStyle]}
+              >
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => onImagePress(recap.best_meal!)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`View photo for ${recap.best_meal.name}`}
+                >
+                  <Image source={{ uri: recap.best_meal.image_url }} style={styles.mealImage} />
+                </TouchableOpacity>
+              </Animated.View>
+            ) : null}
+          </View>
+        )}
+
+        {item.type === 'tough' && recap?.worst_meal && (
+          <View style={styles.cardStack}>
+            <Animated.Text style={[styles.sectionLabel, animatedTitleStyle]}>TOUGHEST MEAL</Animated.Text>
+            <Animated.Text style={[styles.sectionTitle, animatedSubtitleStyle]}
+            >{recap.worst_meal.name}</Animated.Text>
+            <Animated.Text style={[styles.sectionBody, animatedDetailFadeStyle]}
+            >{recap.worst_meal.reason}</Animated.Text>
+            {recap.worst_meal.image_url ? (
+              <Animated.View style={[styles.mealImageWrap, animatedDetailFadeStyle]}
+              >
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => onImagePress(recap.worst_meal!)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`View photo for ${recap.worst_meal.name}`}
+                >
+                  <Image source={{ uri: recap.worst_meal.image_url }} style={styles.mealImage} />
+                </TouchableOpacity>
+              </Animated.View>
+            ) : null}
+          </View>
+        )}
+
+        {item.type === 'rating' && (
+          <View style={styles.cardStack}>
+            <Animated.Text style={[styles.sectionLabel, animatedTitleStyle]}>WEEKLY RATING</Animated.Text>
+            <Animated.Text style={[styles.ratingValue, animatedSubtitleStyle]}
+            >{recap?.rating ?? '--'}<Text style={styles.ratingUnit}>/10</Text></Animated.Text>
+            <Animated.View style={animatedDetailFadeStyle}>
+              {recap?.summary ? (
+                <Text style={styles.sectionBody}>{recap.summary}</Text>
+              ) : null}
+              {recap?.notes?.length ? (
+                <View style={styles.notesList}>
+                  {recap.notes.map((note, noteIndex) => (
+                    <View key={`note-${noteIndex}`} style={styles.noteRow}>
+                      <View style={styles.noteDot} />
+                      <Text style={styles.noteText}>{note}</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <Text style={styles.sectionBody}>No notes this week. Keep logging to see more insight.</Text>
+              )}
+            </Animated.View>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+});
 
 const styles = StyleSheet.create({
   container: {

@@ -25,6 +25,35 @@ export const RATE_LIMITS = {
   },
 };
 
+// Activity Levels (Physical Activity Level multipliers)
+export const ACTIVITY_LEVELS = {
+  sedentary: {
+    label: 'Sedentary',
+    description: 'Little to no exercise',
+    multiplier: 1.2,
+  },
+  light: {
+    label: 'Lightly Active',
+    description: 'Light exercise 1-3 days/week',
+    multiplier: 1.375,
+  },
+  moderate: {
+    label: 'Moderately Active',
+    description: 'Moderate exercise 3-5 days/week',
+    multiplier: 1.55,
+  },
+  very_active: {
+    label: 'Very Active',
+    description: 'Hard exercise 6-7 days/week',
+    multiplier: 1.725,
+  },
+  extra_active: {
+    label: 'Extra Active',
+    description: 'Very hard exercise/physical job',
+    multiplier: 1.9,
+  },
+};
+
 // Intensity Levels (lbs per week)
 export const INTENSITY_LEVELS = {
   low: {
@@ -71,6 +100,13 @@ export const COMMON_ALLERGENS = [
   { id: 'wheat', label: 'Wheat/Gluten' },
   { id: 'soy', label: 'Soy' },
   { id: 'sesame', label: 'Sesame' },
+];
+
+// Dietary Preferences
+export const DIETARY_PREFERENCES = [
+  { id: 'none', label: 'No Restrictions', icon: 'food' },
+  { id: 'vegetarian', label: 'Vegetarian', icon: 'leaf' },
+  { id: 'vegan', label: 'Vegan', icon: 'sprout' },
 ];
 
 // RevenueCat Configuration

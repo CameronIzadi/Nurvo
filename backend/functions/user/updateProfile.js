@@ -24,10 +24,10 @@ exports.handler = async (event) => {
     // Upsert profile
     await db.query(
       `INSERT INTO user_profiles (
-        user_id, height_cm, weight_kg, age, gender, goal, intensity,
+        user_id, height_cm, weight_kg, age, gender, goal, intensity, activity_level,
         target_weight_change_per_week, allergies, food_dislikes, dietary_preference,
         medical_conditions, metabolic_adjustment_factor, has_completed_onboarding, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14, FALSE), NOW(), NOW())
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, COALESCE($15, FALSE), NOW(), NOW())
       ON CONFLICT (user_id) DO UPDATE SET
         height_cm = COALESCE(EXCLUDED.height_cm, user_profiles.height_cm),
         weight_kg = COALESCE(EXCLUDED.weight_kg, user_profiles.weight_kg),
@@ -35,6 +35,7 @@ exports.handler = async (event) => {
         gender = COALESCE(EXCLUDED.gender, user_profiles.gender),
         goal = COALESCE(EXCLUDED.goal, user_profiles.goal),
         intensity = COALESCE(EXCLUDED.intensity, user_profiles.intensity),
+        activity_level = COALESCE(EXCLUDED.activity_level, user_profiles.activity_level),
         target_weight_change_per_week = COALESCE(EXCLUDED.target_weight_change_per_week, user_profiles.target_weight_change_per_week),
         allergies = COALESCE(EXCLUDED.allergies, user_profiles.allergies),
         food_dislikes = COALESCE(EXCLUDED.food_dislikes, user_profiles.food_dislikes),
@@ -42,8 +43,8 @@ exports.handler = async (event) => {
         medical_conditions = COALESCE(EXCLUDED.medical_conditions, user_profiles.medical_conditions),
         metabolic_adjustment_factor = COALESCE(EXCLUDED.metabolic_adjustment_factor, user_profiles.metabolic_adjustment_factor),
         has_completed_onboarding = CASE
-          WHEN $14 IS NULL THEN user_profiles.has_completed_onboarding
-          ELSE $14
+          WHEN $15 IS NULL THEN user_profiles.has_completed_onboarding
+          ELSE $15
         END,
         updated_at = NOW()`,
       [
@@ -54,6 +55,7 @@ exports.handler = async (event) => {
         body.gender || null,
         body.goal || null,
         body.intensity || null,
+        body.activity_level || null,
         body.target_weight_change_per_week ?? null,
         body.allergies || null,
         body.food_dislikes || null,
@@ -65,7 +67,7 @@ exports.handler = async (event) => {
     );
 
     const profileResult = await db.query(
-      `SELECT height_cm, weight_kg, age, gender, goal, intensity,
+      `SELECT height_cm, weight_kg, age, gender, goal, intensity, activity_level,
               target_weight_change_per_week, metabolic_adjustment_factor
        FROM user_profiles WHERE user_id = $1`,
       [userId]
@@ -96,7 +98,7 @@ exports.handler = async (event) => {
     }
 
     const refreshedResult = await db.query(
-      `SELECT height_cm, weight_kg, age, gender, goal, intensity,
+      `SELECT height_cm, weight_kg, age, gender, goal, intensity, activity_level,
               target_weight_change_per_week, allergies, food_dislikes,
               dietary_preference, medical_conditions, metabolic_adjustment_factor,
               has_completed_onboarding,
@@ -129,6 +131,7 @@ exports.handler = async (event) => {
               gender: refreshedProfile.gender,
               goal: refreshedProfile.goal,
               intensity: refreshedProfile.intensity,
+              activity_level: refreshedProfile.activity_level || 'moderate',
               target_weight_change_per_week: refreshedProfile.target_weight_change_per_week,
               allergies: refreshedProfile.allergies || [],
               food_dislikes: refreshedProfile.food_dislikes || [],

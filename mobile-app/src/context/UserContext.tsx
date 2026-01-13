@@ -7,6 +7,7 @@ import { configureRevenueCat, loginRevenueCat, logoutRevenueCat } from '../servi
 export type UserTier = 'free' | 'pro';
 export type Goal = 'lose_weight' | 'gain_weight' | 'maintain';
 export type Intensity = 'low' | 'medium' | 'high';
+export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'very_active' | 'extra_active';
 export type Gender = 'male' | 'female' | 'other';
 export type DietaryPreference = 'none' | 'vegetarian' | 'vegan';
 
@@ -17,6 +18,7 @@ export interface UserProfile {
   gender: Gender;
   goal: Goal;
   intensity: Intensity;
+  activity_level?: ActivityLevel;
   target_weight_change_per_week: number;
   allergies: string[];
   food_dislikes: string[];
@@ -50,6 +52,7 @@ export interface User {
   subscription_status: 'active' | 'canceled' | 'expired' | null;
   trial_ends_at: string | null;
   created_at?: string | null;
+  profile_picture_url?: string | null;
   profile: UserProfile | null;
   has_completed_onboarding: boolean;
 }

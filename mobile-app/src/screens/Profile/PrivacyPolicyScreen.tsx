@@ -6,17 +6,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 
+const accentColor = '#C4A484';
+
 export default function PrivacyPolicyScreen() {
-  const { theme, isDark, appColors } = useTheme();
+  const { theme, appColors } = useTheme();
   const cardGradient = appColors.cardGradient;
-  const infoGradient = isDark ? ['#1E3A5F', '#2A4A6F'] : ['#e3f2fd', '#f1f8ff'];
 
   const Section = ({ title, content }: { title: string; content: string }) => (
     <View style={styles.section}>
-      <Text variant="titleMedium" style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>
+      <Text style={[styles.sectionTitle, { color: appColors.cardText }]}>
         {title}
       </Text>
-      <Text variant="bodyMedium" style={[styles.sectionContent, { color: theme.colors.onSurfaceVariant }]}>
+      <Text style={[styles.sectionContent, { color: appColors.textSoft }]}>
         {content}
       </Text>
     </View>
@@ -25,21 +26,10 @@ export default function PrivacyPolicyScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Header Card */}
-        <LinearGradient
-          colors={cardGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.headerCard}
-        >
-          <MaterialCommunityIcons name="shield-account" size={48} color="#13c8ec" />
-          <Text variant="headlineMedium" style={[styles.headerTitle, { color: theme.colors.onSurface }]}>
-            Privacy Policy
-          </Text>
-          <Text variant="bodyMedium" style={[styles.headerSubtitle, { color: theme.colors.onSurfaceVariant }]}>
-            Last updated: March 2025
-          </Text>
-        </LinearGradient>
+        {/* Last Updated */}
+        <Text style={[styles.lastUpdated, { color: appColors.textMuted }]}>
+          Last updated: March 2025
+        </Text>
 
         {/* Content Card */}
         <LinearGradient
@@ -73,29 +63,24 @@ export default function PrivacyPolicyScreen() {
             content="You can access and update your information in the app. You may also request a copy of your data or account deletion by contacting support."
           />
 
-          <Section
-            title="Contact Us"
-            content="If you have questions about this Privacy Policy, please contact us at privacy@ophem.com"
-          />
-        </LinearGradient>
-
-        {/* Info Card */}
-        <LinearGradient
-          colors={infoGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.infoCard}
-        >
-          <View style={styles.infoCardHeader}>
-            <MaterialCommunityIcons name="information-outline" size={20} color="#64B5F6" />
-            <Text variant="labelMedium" style={[styles.infoCardBadge, { color: theme.colors.primary }]}>
-              YOUR PRIVACY MATTERS
+          <View style={[styles.section, { marginBottom: 0 }]}>
+            <Text style={[styles.sectionTitle, { color: appColors.cardText }]}>
+              Contact Us
+            </Text>
+            <Text style={[styles.sectionContent, { color: appColors.textSoft }]}>
+              If you have questions about this Privacy Policy, please contact us at{' '}
+              <Text style={{ color: accentColor }}>privacy@ophem.com</Text>
             </Text>
           </View>
-          <Text variant="bodyMedium" style={[styles.infoCardText, { color: theme.colors.onSurfaceVariant }]}>
+        </LinearGradient>
+
+        {/* Info Note */}
+        <View style={[styles.infoNote, { backgroundColor: 'rgba(100, 181, 246, 0.1)' }]}>
+          <MaterialCommunityIcons name="shield-check" size={18} color="#64B5F6" />
+          <Text style={[styles.infoNoteText, { color: appColors.textSoft }]}>
             We are committed to transparent data practices and giving you control over your information.
           </Text>
-        </LinearGradient>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -107,63 +92,45 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 32,
+    paddingBottom: 40,
   },
 
-  // Header Card
-  headerCard: {
-    padding: 32,
-    borderRadius: 20,
-    marginBottom: 24,
-    alignItems: 'center',
-  },
-  headerTitle: {
-    color: '#E8EEF2',
-    fontWeight: 'bold',
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  headerSubtitle: {
-    color: '#90A4AE',
+  // Last updated
+  lastUpdated: {
+    fontSize: 13,
+    marginBottom: 16,
   },
 
   // Content Card
   contentCard: {
-    padding: 24,
-    borderRadius: 20,
-    marginBottom: 24,
+    padding: 20,
+    borderRadius: 16,
+    marginBottom: 16,
   },
   section: {
     marginBottom: 24,
   },
   sectionTitle: {
-    color: '#E8EEF2',
-    fontWeight: '600',
-    marginBottom: 12,
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 10,
   },
   sectionContent: {
-    color: '#B0BEC5',
+    fontSize: 14,
     lineHeight: 22,
   },
 
-  // Info Card
-  infoCard: {
-    padding: 20,
-    borderRadius: 20,
-  },
-  infoCardHeader: {
+  // Info note
+  infoNote: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 12,
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 14,
+    borderRadius: 12,
   },
-  infoCardBadge: {
-    color: '#64B5F6',
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  infoCardText: {
-    color: '#90CAF9',
-    lineHeight: 20,
+  infoNoteText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
   },
 });

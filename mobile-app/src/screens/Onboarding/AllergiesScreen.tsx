@@ -65,7 +65,7 @@ export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
       allergies: selectedAllergens,
       food_dislikes: foodDislikes,
     });
-    navigation.navigate('UpgradeToPro');
+    navigation.navigate('ContactsSync');
   };
 
   return (
@@ -94,7 +94,7 @@ export default function AllergiesScreen({ navigation }: AllergiesScreenProps) {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <StepIndicator currentStep={6} totalSteps={7} />
+          <StepIndicator currentStep={7} totalSteps={9} />
 
           <View style={styles.header}>
             <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>

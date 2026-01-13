@@ -96,7 +96,7 @@ export default function IntensitySelectionScreen({ navigation }: IntensitySelect
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <StepIndicator currentStep={3} totalSteps={7} />
+        <StepIndicator currentStep={4} totalSteps={9} />
 
         <View style={styles.header}>
           <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>

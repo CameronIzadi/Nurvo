@@ -6,17 +6,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 
+const accentColor = '#C4A484';
+
 export default function TermsOfServiceScreen() {
-  const { theme, isDark, appColors } = useTheme();
+  const { theme, appColors } = useTheme();
   const cardGradient = appColors.cardGradient;
-  const warningGradient = isDark ? ['#3E2723', '#4E342E'] : ['#fff1e6', '#ffe8d6'];
 
   const Section = ({ title, content }: { title: string; content: string }) => (
     <View style={styles.section}>
-      <Text variant="titleMedium" style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>
+      <Text style={[styles.sectionTitle, { color: appColors.cardText }]}>
         {title}
       </Text>
-      <Text variant="bodyMedium" style={[styles.sectionContent, { color: theme.colors.onSurfaceVariant }]}>
+      <Text style={[styles.sectionContent, { color: appColors.textSoft }]}>
         {content}
       </Text>
     </View>
@@ -25,21 +26,10 @@ export default function TermsOfServiceScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Header Card */}
-        <LinearGradient
-          colors={cardGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.headerCard}
-        >
-          <MaterialCommunityIcons name="file-document" size={48} color="#13c8ec" />
-          <Text variant="headlineMedium" style={[styles.headerTitle, { color: theme.colors.onSurface }]}>
-            Terms of Service
-          </Text>
-          <Text variant="bodyMedium" style={[styles.headerSubtitle, { color: theme.colors.onSurfaceVariant }]}>
-            Last updated: March 2025
-          </Text>
-        </LinearGradient>
+        {/* Last Updated */}
+        <Text style={[styles.lastUpdated, { color: appColors.textMuted }]}>
+          Last updated: March 2025
+        </Text>
 
         {/* Content Card */}
         <LinearGradient
@@ -83,29 +73,24 @@ export default function TermsOfServiceScreen() {
             content="We may update these Terms over time. Continued use of the service after changes means you accept the updated Terms."
           />
 
-          <Section
-            title="Contact"
-            content="For questions about these Terms, contact us at legal@ophem.com"
-          />
-        </LinearGradient>
-
-        {/* Warning Card */}
-        <LinearGradient
-          colors={warningGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.warningCard}
-        >
-          <View style={styles.warningCardHeader}>
-            <MaterialCommunityIcons name="alert-outline" size={20} color="#FFAB91" />
-            <Text variant="labelMedium" style={[styles.warningCardBadge, { color: theme.colors.primary }]}>
-              IMPORTANT
+          <View style={[styles.section, { marginBottom: 0 }]}>
+            <Text style={[styles.sectionTitle, { color: appColors.cardText }]}>
+              Contact
+            </Text>
+            <Text style={[styles.sectionContent, { color: appColors.textSoft }]}>
+              For questions about these Terms, contact us at{' '}
+              <Text style={{ color: accentColor }}>legal@ophem.com</Text>
             </Text>
           </View>
-          <Text variant="bodyMedium" style={[styles.warningCardText, { color: theme.colors.onSurfaceVariant }]}>
+        </LinearGradient>
+
+        {/* Warning Note */}
+        <View style={[styles.warningNote, { backgroundColor: 'rgba(255, 171, 145, 0.1)' }]}>
+          <MaterialCommunityIcons name="alert-outline" size={18} color="#FFAB91" />
+          <Text style={[styles.warningNoteText, { color: appColors.textSoft }]}>
             Please read these terms carefully. Using Ophem means you agree to these Terms and our Privacy Policy.
           </Text>
-        </LinearGradient>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -117,63 +102,45 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 32,
+    paddingBottom: 40,
   },
 
-  // Header Card
-  headerCard: {
-    padding: 32,
-    borderRadius: 20,
-    marginBottom: 24,
-    alignItems: 'center',
-  },
-  headerTitle: {
-    color: '#E8EEF2',
-    fontWeight: 'bold',
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  headerSubtitle: {
-    color: '#90A4AE',
+  // Last updated
+  lastUpdated: {
+    fontSize: 13,
+    marginBottom: 16,
   },
 
   // Content Card
   contentCard: {
-    padding: 24,
-    borderRadius: 20,
-    marginBottom: 24,
+    padding: 20,
+    borderRadius: 16,
+    marginBottom: 16,
   },
   section: {
     marginBottom: 24,
   },
   sectionTitle: {
-    color: '#E8EEF2',
-    fontWeight: '600',
-    marginBottom: 12,
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 10,
   },
   sectionContent: {
-    color: '#B0BEC5',
+    fontSize: 14,
     lineHeight: 22,
   },
 
-  // Warning Card
-  warningCard: {
-    padding: 20,
-    borderRadius: 20,
-  },
-  warningCardHeader: {
+  // Warning note
+  warningNote: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 12,
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 14,
+    borderRadius: 12,
   },
-  warningCardBadge: {
-    color: '#FFAB91',
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  warningCardText: {
-    color: '#FFCCBC',
-    lineHeight: 20,
+  warningNoteText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
   },
 });

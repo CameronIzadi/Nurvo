@@ -352,6 +352,79 @@ class ApiService {
     return response.data;
   }
 
+  // ============ PROFILE PICTURE ============
+
+  async getProfilePictureUploadUrl(contentType = 'image/jpeg', fileExtension = 'jpg') {
+    const response = await this.client.post('/user/profile-picture', {
+      content_type: contentType,
+      file_extension: fileExtension,
+    });
+    return response.data;
+  }
+
+  async uploadProfilePicture(imageUri: string) {
+    // Extract extension from URI
+    const uriWithoutQuery = imageUri.split('?')[0];
+    const lastDotIndex = uriWithoutQuery.lastIndexOf('.');
+    let rawExtension = lastDotIndex > 0 ? uriWithoutQuery.slice(lastDotIndex + 1).toLowerCase() : '';
+
+    let extension: string;
+    let contentType: string;
+    if (rawExtension === 'png') {
+      extension = 'png';
+      contentType = 'image/png';
+    } else {
+      extension = 'jpg';
+      contentType = 'image/jpeg';
+    }
+
+    const uploadResponse = await this.getProfilePictureUploadUrl(contentType, extension);
+
+    if (!uploadResponse?.success || !uploadResponse.upload_url || !uploadResponse.file_url) {
+      throw new Error(uploadResponse?.error || 'Failed to get upload URL');
+    }
+
+    const uploadResult = await FileSystem.uploadAsync(
+      uploadResponse.upload_url,
+      imageUri,
+      {
+        httpMethod: 'PUT',
+        headers: { 'Content-Type': contentType },
+        uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+      }
+    );
+
+    if (uploadResult.status < 200 || uploadResult.status >= 300) {
+      throw new Error('Profile picture upload failed');
+    }
+
+    return uploadResponse.file_url as string;
+  }
+
+  // ============ CONTACTS & FRIENDS ============
+
+  async syncContacts(phoneHashes: string[], userPhoneHash?: string) {
+    const response = await this.client.post('/user/contacts/sync', {
+      phone_hashes: phoneHashes,
+      user_phone_hash: userPhoneHash,
+    });
+    return response.data;
+  }
+
+  async getFriends() {
+    const response = await this.client.get('/user/friends');
+    return response.data;
+  }
+
+  // ============ LEADERBOARD ============
+
+  async getLeaderboard(mode: 'weight' | 'streak', period: string) {
+    const response = await this.client.get('/leaderboard', {
+      params: { mode, period },
+    });
+    return response.data;
+  }
+
   // ============ PROGRAMS ============
 
   // ============ FOOD ============
@@ -363,6 +436,11 @@ class ApiService {
       },
       onUploadProgress: options?.onUploadProgress,
     });
+    return response.data;
+  }
+
+  async lookupBarcode(barcode: string) {
+    const response = await this.client.post('/food/barcode', { barcode });
     return response.data;
   }
 

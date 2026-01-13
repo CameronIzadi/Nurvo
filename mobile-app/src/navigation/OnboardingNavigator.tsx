@@ -5,19 +5,23 @@ import { useUser } from '../context/UserContext';
 // Onboarding Screens
 import SignUpScreen from '../screens/Onboarding/SignUpScreen';
 import GoalSelectionScreen from '../screens/Onboarding/GoalSelectionScreen';
+import ActivityLevelScreen from '../screens/Onboarding/ActivityLevelScreen';
 import IntensitySelectionScreen from '../screens/Onboarding/IntensitySelectionScreen';
 import PersonalInfoScreen from '../screens/Onboarding/PersonalInfoScreen';
 import MedicalConditionsScreen from '../screens/Onboarding/MedicalConditionsScreen';
 import AllergiesScreen from '../screens/Onboarding/AllergiesScreen';
+import ContactsSyncScreen from '../screens/Onboarding/ContactsSyncScreen';
 import UpgradeToProScreen from '../screens/Onboarding/UpgradeToProScreen';
 
 export type OnboardingStackParamList = {
   SignUp: undefined;
   GoalSelection: undefined;
+  ActivityLevel: undefined;
   IntensitySelection: undefined;
   PersonalInfo: undefined;
   MedicalConditions: undefined;
   Allergies: undefined;
+  ContactsSync: undefined;
   UpgradeToPro: undefined;
 };
 
@@ -39,10 +43,12 @@ export default function OnboardingNavigator() {
     >
       <Stack.Screen name="SignUp" component={SignUpScreen} />
       <Stack.Screen name="GoalSelection" component={GoalSelectionScreen} />
+      <Stack.Screen name="ActivityLevel" component={ActivityLevelScreen} />
       <Stack.Screen name="IntensitySelection" component={IntensitySelectionScreen} />
       <Stack.Screen name="PersonalInfo" component={PersonalInfoScreen} />
       <Stack.Screen name="MedicalConditions" component={MedicalConditionsScreen} />
       <Stack.Screen name="Allergies" component={AllergiesScreen} />
+      <Stack.Screen name="ContactsSync" component={ContactsSyncScreen} />
       <Stack.Screen name="UpgradeToPro" component={UpgradeToProScreen} />
     </Stack.Navigator>
   );

@@ -28,7 +28,7 @@ interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 const THEME_STORAGE_KEY = 'ophem_theme_mode';
-const TRANSITION_DURATION = 350;
+const TRANSITION_DURATION = 500;
 
 const getIsDarkForMode = (mode: ThemeMode, systemColorScheme: string | null) =>
   mode === 'dark' || (mode === 'system' && systemColorScheme === 'dark');
@@ -171,6 +171,66 @@ export function useAnimatedSurface(): ViewStyle {
         themeProgress.value,
         [0, 1],
         [colors.baseLight.surface, colors.base.surface]
+      ),
+    };
+  });
+
+  return animatedStyle as unknown as ViewStyle;
+}
+
+/**
+ * Hook to get animated text color style.
+ */
+export function useAnimatedText(): any {
+  const { themeProgress } = useTheme();
+
+  const animatedStyle = useAnimatedStyle(() => {
+    'worklet';
+    return {
+      color: interpolateColor(
+        themeProgress.value,
+        [0, 1],
+        [colors.textLight.primary, colors.text.primary]
+      ),
+    };
+  });
+
+  return animatedStyle;
+}
+
+/**
+ * Hook to get animated muted text color style.
+ */
+export function useAnimatedTextMuted(): any {
+  const { themeProgress } = useTheme();
+
+  const animatedStyle = useAnimatedStyle(() => {
+    'worklet';
+    return {
+      color: interpolateColor(
+        themeProgress.value,
+        [0, 1],
+        [colors.textLight.muted, colors.text.muted]
+      ),
+    };
+  });
+
+  return animatedStyle;
+}
+
+/**
+ * Hook to get animated border color style.
+ */
+export function useAnimatedBorder(): ViewStyle {
+  const { themeProgress } = useTheme();
+
+  const animatedStyle = useAnimatedStyle(() => {
+    'worklet';
+    return {
+      borderColor: interpolateColor(
+        themeProgress.value,
+        [0, 1],
+        [colors.baseLight.border, colors.base.border]
       ),
     };
   });

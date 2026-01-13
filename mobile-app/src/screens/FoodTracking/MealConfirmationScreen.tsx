@@ -79,7 +79,7 @@ interface GeminiIngredient {
 }
 
 interface MealConfirmationScreenProps {
-  imageUri: string;
+  imageUri: string | null;
   analysisResult: {
     food_name: string;
     confidence: number;
@@ -88,6 +88,10 @@ interface MealConfirmationScreenProps {
     carbs_g: number;
     fat_g: number;
     ingredients?: GeminiIngredient[];
+    source?: 'photo' | 'barcode';
+    barcode?: string;
+    brand?: string;
+    serving_size?: string;
   };
   onRetake: () => void;
   onConfirm: (mealData: any) => void;
@@ -386,7 +390,16 @@ export default function MealConfirmationScreen({
         >
         {/* Hero Image */}
         <View style={styles.heroContainer}>
-          <Image source={{ uri: imageUri }} style={styles.heroImage} />
+          {imageUri ? (
+            <Image source={{ uri: imageUri }} style={styles.heroImage} />
+          ) : (
+            <View style={[styles.heroImage, styles.heroPlaceholder]}>
+              <IconButton icon="barcode" iconColor="#9ca3af" size={64} style={{ margin: 0 }} />
+              {analysisResult.brand && (
+                <Text style={styles.heroPlaceholderBrand}>{analysisResult.brand}</Text>
+              )}
+            </View>
+          )}
           <View style={styles.heroGradient} />
 
           {/* Top App Bar */}
@@ -409,11 +422,13 @@ export default function MealConfirmationScreen({
           </View>
 
           {/* AI Confidence Badge */}
-          <View style={[styles.confidenceBadge, { borderColor: `${confidenceTone}55` }]}>
-            <Text style={styles.confidenceText}>AI Confidence</Text>
-            <View style={[styles.confidenceValuePill, { borderColor: `${confidenceTone}55` }]}>
-              <Text style={[styles.confidenceValueText, { color: confidenceTone }]}>
-                {confidencePercent}%
+          <View style={[styles.confidenceBadge, { borderColor: analysisResult.source === 'barcode' ? '#22c55e55' : `${confidenceTone}55` }]}>
+            <Text style={styles.confidenceText}>
+              {analysisResult.source === 'barcode' ? 'Database Match' : 'AI Confidence'}
+            </Text>
+            <View style={[styles.confidenceValuePill, { borderColor: analysisResult.source === 'barcode' ? '#22c55e55' : `${confidenceTone}55` }]}>
+              <Text style={[styles.confidenceValueText, { color: analysisResult.source === 'barcode' ? '#22c55e' : confidenceTone }]}>
+                {analysisResult.source === 'barcode' ? '100%' : `${confidencePercent}%`}
               </Text>
             </View>
           </View>
@@ -890,6 +905,17 @@ const styles = StyleSheet.create({
   heroImage: {
     width: '100%',
     height: '100%',
+  },
+  heroPlaceholder: {
+    backgroundColor: '#1f2937',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroPlaceholderBrand: {
+    color: '#9ca3af',
+    fontSize: 18,
+    fontWeight: '600',
+    marginTop: 8,
   },
   heroGradient: {
     ...StyleSheet.absoluteFillObject,

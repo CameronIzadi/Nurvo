@@ -25,6 +25,7 @@ provider:
     VERTEX_LOCATION: ${env:VERTEX_LOCATION, 'us-central1'}
     JWT_SECRET: ${env:JWT_SECRET}
     S3_BUCKET: ophem-food-photos-${self:provider.stage}
+    S3_PROFILE_PICTURES_BUCKET: ophem-profile-pictures-${self:provider.stage}
     REVENUECAT_WEBHOOK_SECRET: ${env:REVENUECAT_WEBHOOK_SECRET}
     FOODY_FINDS_CACHE_TABLE: ophem-foody-finds-cache-${self:provider.stage}
     FOODY_FINDS_DEBUG: 'true'
@@ -38,6 +39,11 @@ provider:
             - s3:GetObject
             - s3:DeleteObject
           Resource: arn:aws:s3:::ophem-food-photos-${self:provider.stage}/*
+        - Effect: Allow
+          Action:
+            - s3:PutObject
+            - s3:GetObject
+          Resource: arn:aws:s3:::ophem-profile-pictures-${self:provider.stage}/*
         - Effect: Allow
           Action:
             - dynamodb:GetItem
@@ -143,6 +149,65 @@ functions:
           method: get
           cors: true
 
+  # Profile Picture
+  uploadProfilePicture:
+    handler: functions/user/uploadProfilePicture.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /user/profile-picture
+          method: post
+          cors: true
+
+  # Contacts & Friends
+  syncContacts:
+    handler: functions/user/syncContacts.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /user/contacts/sync
+          method: post
+          cors: true
+
+  getFriends:
+    handler: functions/user/getFriends.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /user/friends
+          method: get
+          cors: true
+
+  # Leaderboard
+  getLeaderboard:
+    handler: functions/leaderboard/getLeaderboard.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /leaderboard
+          method: get
+          cors: true
+
   # Food - analyzeFood is Orchestrator (NO VPC - needs Gemini access)
   analyzeFood:
     handler: functions/food/analyzeFoodOrchestrator.handler
@@ -151,6 +216,16 @@ functions:
     events:
       - http:
           path: /food/analyze
+          method: post
+          cors: true
+
+  lookupBarcode:
+    handler: functions/food/lookupBarcode.handler
+    timeout: 10
+    # NO VPC - needs internet for OpenFoodFacts API
+    events:
+      - http:
+          path: /food/barcode
           method: post
           cors: true
 
@@ -375,12 +450,37 @@ functions:
         - subnet-0e17a4687b890fb1e
     # No HTTP events - invoked by Lambda only
 
+  # Helper: Update user streak when meals are logged
+  updateStreak:
+    handler: functions/helpers/updateStreak.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    # No HTTP events - invoked by Lambda only
+
 resources:
   Resources:
     FoodPhotosBucket:
       Type: AWS::S3::Bucket
       Properties:
         BucketName: ophem-food-photos-${self:provider.stage}
+        CorsConfiguration:
+          CorsRules:
+            - AllowedHeaders:
+                - '*'
+              AllowedMethods:
+                - PUT
+                - GET
+              AllowedOrigins:
+                - '*'
+
+    ProfilePicturesBucket:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: ophem-profile-pictures-${self:provider.stage}
         CorsConfiguration:
           CorsRules:
             - AllowedHeaders:

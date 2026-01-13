@@ -392,11 +392,11 @@ export const getDarkThemeTokens = (): AppThemeTokens => ({
   // Gradients
   heroGradient: gradients.hero,
   cardGradient: gradients.card,
-  elevatedGradient: gradients.elevated,
+  elevatedGradient: gradients.card,
   successGradient: gradients.success,
   aiGradient: gradients.ai,
   celebrateGradient: gradients.celebrate,
-  cardGradientStrong: gradients.elevated,
+  cardGradientStrong: gradients.card,
 
   // Accent
   primary: colors.accent.primary,
