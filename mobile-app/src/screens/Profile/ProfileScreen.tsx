@@ -9,6 +9,9 @@ import {
   Image,
   ActivityIndicator,
   Dimensions,
+  Modal,
+  TouchableOpacity,
+  Platform,
 } from 'react-native';
 import { Text, Button } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -111,6 +114,8 @@ export default function ProfileScreen() {
   const isPro = user?.tier === 'pro';
   const openUpgrade = useUpgradeNavigation();
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [selectedProfilePic, setSelectedProfilePic] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<'pickPhoto' | null>(null);
 
   const accentColor = '#C4A484';
   const cardGradient = appColors.cardGradient;
@@ -121,12 +126,24 @@ export default function ProfileScreen() {
     }, [refreshUsage])
   );
 
+  // Handle actions after modal closes
+  React.useEffect(() => {
+    // For Android, we use a small timeout after state change
+    if (Platform.OS === 'android' && !selectedProfilePic && pendingAction === 'pickPhoto') {
+      const timer = setTimeout(() => {
+        handleChangeProfilePicture();
+        setPendingAction(null);
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [selectedProfilePic, pendingAction]);
+
   const usageItems = [
     {
       key: 'photos',
-      label: isPro ? 'Photos (per day)' : 'Photos (per week)',
-      used: isPro ? usage.photos_today : usage.photos_this_week,
-      limit: isPro ? RATE_LIMITS.pro.photos_per_day : RATE_LIMITS.free.photos_per_week,
+      label: 'Photos (per day)',
+      used: usage.photos_today || 0,
+      limit: isPro ? RATE_LIMITS.pro.photos_per_day : RATE_LIMITS.free.photos_per_day,
     },
     {
       key: 'foody',
@@ -139,6 +156,12 @@ export default function ProfileScreen() {
   const handleChangeProfilePicture = async () => {
     try {
       Haptics.selectionAsync().catch(() => {});
+
+      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permissionResult.granted) {
+        Alert.alert('Permission Required', 'We need access to your photos to update your profile picture.');
+        return;
+      }
 
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
@@ -236,7 +259,7 @@ export default function ProfileScreen() {
         >
           {/* Profile Header */}
           <View style={styles.header}>
-            <PressableScale onPress={handleChangeProfilePicture} disabled={uploadingPhoto}>
+            <PressableScale onPress={() => user?.profile_picture_url ? setSelectedProfilePic(user.profile_picture_url) : handleChangeProfilePicture()} disabled={uploadingPhoto}>
               <View style={styles.avatarContainer}>
                 {user?.profile_picture_url ? (
                   <Image
@@ -444,6 +467,12 @@ export default function ProfileScreen() {
                 onPress={() => navigation.navigate('HelpSupport')}
                 appColors={appColors}
               />
+              <SettingsRow
+                icon="message-alert-outline"
+                title="Feedback & Bug Report"
+                onPress={() => navigation.navigate('Feedback')}
+                appColors={appColors}
+              />
             </View>
           </LinearGradient>
 
@@ -456,9 +485,44 @@ export default function ProfileScreen() {
           </PressableScale>
 
           <AnimatedText style={[styles.version, animatedTextMuted]}>
-            Ophem v1.0.0
+            Nurvo v1.0.0
           </AnimatedText>
         </ScrollView>
+
+        <Modal
+          visible={!!selectedProfilePic}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setSelectedProfilePic(null)}
+          onDismiss={() => {
+            if (pendingAction === 'pickPhoto') {
+              handleChangeProfilePicture();
+              setPendingAction(null);
+            }
+          }}
+        >
+          <Pressable style={styles.profilePicModalOverlay} onPress={() => setSelectedProfilePic(null)}>
+            <Pressable activeOpacity={1} style={styles.profilePicModalContent}>
+              {selectedProfilePic ? (
+                <Image
+                  source={{ uri: selectedProfilePic }}
+                  style={styles.profilePicLarge}
+                  resizeMode="cover"
+                />
+              ) : null}
+            </Pressable>
+            <TouchableOpacity
+              style={[styles.changePhotoButton, { backgroundColor: accentColor }]}
+              onPress={() => {
+                setPendingAction('pickPhoto');
+                setSelectedProfilePic(null);
+              }}
+            >
+              <MaterialCommunityIcons name="camera" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
+              <Text style={styles.changePhotoText}>Change Photo</Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Modal>
       </SafeAreaView>
     </AnimatedView>
   );
@@ -705,5 +769,35 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 13,
     marginTop: 8,
+  },
+  profilePicModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.9)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  profilePicModalContent: {
+    width: Dimensions.get('window').width - 40,
+    aspectRatio: 1,
+    borderRadius: 20,
+    overflow: 'hidden',
+    backgroundColor: '#000',
+    marginBottom: 24,
+  },
+  profilePicLarge: {
+    width: '100%',
+    height: '100%',
+  },
+  changePhotoButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 25,
+  },
+  changePhotoText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: 16,
   },
 });

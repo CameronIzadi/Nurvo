@@ -27,7 +27,7 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-const THEME_STORAGE_KEY = 'ophem_theme_mode';
+const THEME_STORAGE_KEY = 'nurvo_theme_mode';
 const TRANSITION_DURATION = 500;
 
 const getIsDarkForMode = (mode: ThemeMode, systemColorScheme: string | null) =>

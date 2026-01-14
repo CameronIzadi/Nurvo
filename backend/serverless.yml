@@ -29,6 +29,9 @@ provider:
     REVENUECAT_WEBHOOK_SECRET: ${env:REVENUECAT_WEBHOOK_SECRET}
     FOODY_FINDS_CACHE_TABLE: ophem-foody-finds-cache-${self:provider.stage}
     FOODY_FINDS_DEBUG: 'true'
+    SES_REGION: us-east-1
+    SES_FROM_EMAIL: cameronmizadi@gmail.com
+    SUPPORT_TO_EMAIL: cameronmizadi@gmail.com
 
   iam:
     role:
@@ -44,6 +47,10 @@ provider:
             - s3:PutObject
             - s3:GetObject
           Resource: arn:aws:s3:::ophem-profile-pictures-${self:provider.stage}/*
+        - Effect: Allow
+          Action:
+            - ses:SendEmail
+          Resource: "*"
         - Effect: Allow
           Action:
             - dynamodb:GetItem
@@ -147,6 +154,21 @@ functions:
       - http:
           path: /user/usage
           method: get
+          cors: true
+
+  # Water Intake
+  updateWater:
+    handler: functions/user/updateWater.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /user/water
+          method: put
           cors: true
 
   # Profile Picture
@@ -376,6 +398,12 @@ functions:
   # Webhooks
   revenuecatWebhook:
     handler: functions/webhooks/revenuecat.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
     events:
       - http:
           path: /webhooks/revenuecat
@@ -461,6 +489,27 @@ functions:
         - subnet-0e17a4687b890fb1e
     # No HTTP events - invoked by Lambda only
 
+  # Helper: Get weight history for graphing
+  getWeightHistory:
+    handler: functions/helpers/getWeightHistory.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    # No HTTP events - invoked by Lambda only
+
+  # Feedback
+  submitFeedback:
+    handler: functions/user/submitFeedback.handler
+    # NO VPC - needs internet for AWS SES email sending
+    events:
+      - http:
+          path: /user/feedback
+          method: post
+          cors: true
+
 resources:
   Resources:
     FoodPhotosBucket:
@@ -481,6 +530,11 @@ resources:
       Type: AWS::S3::Bucket
       Properties:
         BucketName: ophem-profile-pictures-${self:provider.stage}
+        PublicAccessBlockConfiguration:
+          BlockPublicAcls: false
+          IgnorePublicAcls: false
+          BlockPublicPolicy: false
+          RestrictPublicBuckets: false
         CorsConfiguration:
           CorsRules:
             - AllowedHeaders:
@@ -490,6 +544,18 @@ resources:
                 - GET
               AllowedOrigins:
                 - '*'
+
+    ProfilePicturesBucketPolicy:
+      Type: AWS::S3::BucketPolicy
+      Properties:
+        Bucket: !Ref ProfilePicturesBucket
+        PolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Principal: '*'
+              Action: 's3:GetObject'
+              Resource: !Join ['', ['arn:aws:s3:::', !Ref ProfilePicturesBucket, '/*']]
 
     RateLimitsTable:
       Type: AWS::DynamoDB::Table

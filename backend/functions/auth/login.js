@@ -36,7 +36,7 @@ exports.handler = async (event) => {
     // Find user
     const result = await db.query(
       `SELECT u.id, u.email, u.password_hash, u.tier, u.trial_ends_at, u.created_at,
-              u.name,
+              u.name, u.profile_picture_url,
               s.status as subscription_status,
               p.height_cm, p.weight_kg, p.age, p.gender, p.goal, p.intensity,
               p.target_weight_change_per_week, p.allergies, p.food_dislikes,
@@ -133,6 +133,7 @@ exports.handler = async (event) => {
           subscription_status: user.subscription_status,
           trial_ends_at: user.trial_ends_at,
           created_at: user.created_at,
+          profile_picture_url: user.profile_picture_url,
           profile,
           has_completed_onboarding: user.has_completed_onboarding ?? false,
         },

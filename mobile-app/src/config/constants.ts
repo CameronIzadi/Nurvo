@@ -15,13 +15,13 @@ export const API_URL = API_URL_ENV || (__DEV__ ? DEV_API_FALLBACK : '');
 // Rate Limits
 export const RATE_LIMITS = {
   free: {
-    photos_per_week: 5,
+    photos_per_day: 4,
     foody_finds_per_month: 0,
     trial_days: 7,
   },
   pro: {
-    photos_per_day: 5,
-    foody_finds_per_month: 15,
+    photos_per_day: 10,
+    foody_finds_per_month: 28,
   },
 };
 
@@ -115,5 +115,5 @@ export const REVENUECAT_ENABLED = Boolean(REVENUECAT_API_KEY);
 
 // App Store Product IDs
 export const PRODUCT_IDS = {
-  pro_monthly: 'ophem_pro_monthly',
+  pro_monthly: 'nurvo_pro_monthly',
 };

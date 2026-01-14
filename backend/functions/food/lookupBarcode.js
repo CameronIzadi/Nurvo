@@ -84,7 +84,7 @@ exports.handler = async (event) => {
     const response = await axios.get(`${OPENFOODFACTS_API}/${cleanBarcode}.json`, {
       timeout: 8000,
       headers: {
-        'User-Agent': 'Ophem Nutrition App - https://ophem.app',
+        'User-Agent': 'Nurvo Nutrition App - https://nurvo.com',
       },
     });
 

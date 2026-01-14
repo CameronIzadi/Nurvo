@@ -4,7 +4,7 @@ import { Text, Checkbox, Surface } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
-import { useUser } from '../../context/UserContext';
+import { useOnboarding } from '../../context/OnboardingContext';
 import { MEDICAL_CONDITIONS } from '../../config/constants';
 import { useTheme } from '../../context/ThemeContext';
 import StepIndicator from '../../components/StepIndicator';
@@ -16,11 +16,10 @@ type MedicalConditionsScreenProps = {
 };
 
 export default function MedicalConditionsScreen({ navigation }: MedicalConditionsScreenProps) {
-  const { updateProfile } = useUser();
+  const { data, setField } = useOnboarding();
   const { theme } = useTheme();
   const onboardingColors = getOnboardingColors(theme);
-  const [selectedConditions, setSelectedConditions] = useState<string[]>([]);
-  const canGoBack = navigation.canGoBack();
+  const [selectedConditions, setSelectedConditions] = useState<string[]>(data.medicalConditions);
 
   const toggleCondition = (conditionId: string) => {
     if (conditionId === 'none') {
@@ -37,37 +36,29 @@ export default function MedicalConditionsScreen({ navigation }: MedicalCondition
     });
   };
 
-  const handleContinue = async () => {
+  const handleBack = () => {
+    navigation.goBack();
+  };
+
+  const handleContinue = () => {
     const conditions = selectedConditions.filter((id) => id !== 'none');
-    await updateProfile({ medical_conditions: conditions });
-    navigation.navigate('Allergies');
+    setField('medicalConditions', conditions);
+    navigation.navigate('Dietary');
   };
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: onboardingColors.background }]}>
-      <View style={styles.topBar}>
-        <TouchableOpacity
-          onPress={() => {
-            if (canGoBack) {
-              navigation.goBack();
-            }
-          }}
-          style={styles.backButton}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <MaterialCommunityIcons name="chevron-left" size={28} color={onboardingColors.text} />
-        </TouchableOpacity>
-      </View>
+      <StepIndicator
+        currentStep={12}
+        totalSteps={19}
+        onBack={handleBack}
+        showBackButton
+      />
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <StepIndicator currentStep={6} totalSteps={9} />
-
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>
-            Any medical conditions?
-          </Text>
-          <Text variant="bodyLarge" style={[styles.subtitle, { color: onboardingColors.textMuted }]}>
-            These can affect your metabolism and how we calculate your projections
+            Any health conditions we should know about?
           </Text>
         </View>
 
@@ -114,13 +105,15 @@ export default function MedicalConditionsScreen({ navigation }: MedicalCondition
           </Text>
         </View>
 
+        <View style={styles.spacer} />
+
         <TouchableOpacity
           style={[styles.continueButton, { backgroundColor: onboardingColors.buttonEnabled }]}
           onPress={handleContinue}
           activeOpacity={0.8}
         >
           <Text style={[styles.continueButtonText, { color: onboardingColors.buttonTextEnabled }]}>
-            Continue
+            Next
           </Text>
         </TouchableOpacity>
       </ScrollView>
@@ -132,17 +125,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  topBar: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 8,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-  },
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: 24,
@@ -152,10 +134,6 @@ const styles = StyleSheet.create({
   },
   title: {
     fontWeight: '700',
-    marginBottom: 12,
-  },
-  subtitle: {
-    lineHeight: 24,
   },
   optionsContainer: {
     gap: 8,
@@ -183,11 +161,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   },
+  spacer: {
+    flex: 1,
+    minHeight: 24,
+  },
   continueButton: {
-    borderRadius: 12,
+    borderRadius: 14,
     paddingVertical: 16,
     alignItems: 'center',
-    marginTop: 24,
     marginBottom: 24,
   },
   continueButtonText: {

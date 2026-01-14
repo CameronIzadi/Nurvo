@@ -15,7 +15,7 @@ import {
   Animated as RNAnimated,
   Easing,
 } from 'react-native';
-import { Text, Button, ActivityIndicator, Snackbar } from 'react-native-paper';
+import { Text, Button, ActivityIndicator, Snackbar, Avatar } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
@@ -50,6 +50,18 @@ type MealTargets = {
   dinner: { calories: number; protein_g: number; carbs_g: number; fat_g: number };
 };
 
+type WeightHistoryPoint = {
+  date: string;
+  weight: number;
+  days_logged: number;
+};
+
+type WeightHistoryData = {
+  starting_weight_lbs: number;
+  current_weight_lbs: number;
+  history: WeightHistoryPoint[];
+};
+
 type DashboardData = {
   projected_weight_change: number;
   avg_daily_calories: number;
@@ -67,6 +79,7 @@ type DashboardData = {
   meal_window?: MealWindow | null;
   trends?: TrendsData | null;
   weekly_recap?: WeeklyRecapInfo | null;
+  weight_history?: WeightHistoryData | null;
 };
 
 type TrendDay = {
@@ -192,6 +205,7 @@ export default function HomeScreen() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [selectedMeal, setSelectedMeal] = useState<TodayMeal | null>(null);
   const [isMealSheetVisible, setIsMealSheetVisible] = useState(false);
+  const [selectedProfilePic, setSelectedProfilePic] = useState<string | null>(null);
   const [waterCups, setWaterCups] = useState(0);
   const [waterDateKey, setWaterDateKey] = useState('');
   const hasFetchedRef = useRef(false);
@@ -209,7 +223,7 @@ export default function HomeScreen() {
   const inactiveDayColor = appColors.surfaceAlt;
   const upgradeTitleColor = appColors.cardText;
   const upgradeSubtitleColor = appColors.cardTextMuted;
-  const locale = Localization.getLocales?.()?.[0]?.languageTag || Localization.locale || 'en-US';
+  const locale = Localization.getLocales?.()?.[0]?.languageTag ?? 'en-US';
   const shortDateFormatter = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
   const { height: windowHeight } = useWindowDimensions();
   const mealSheetHeight = Math.round(windowHeight * 0.8);
@@ -258,6 +272,7 @@ export default function HomeScreen() {
           meal_window: d.meal_window || null,
           trends: d.trends || null,
           weekly_recap: d.weekly_recap || null,
+          weight_history: d.weight_history || null,
         });
       }
 
@@ -274,20 +289,36 @@ export default function HomeScreen() {
     }
   }, []);
 
+  // Track water values that need syncing on screen exit
+  const waterSyncRef = useRef<{ dateKey: string; cups: number } | null>(null);
+
   useFocusEffect(
     useCallback(() => {
       fetchDashboard();
       const dateKey = getWaterDateKey();
       setWaterDateKey(dateKey);
       loadWaterForDate(dateKey);
+
+      // Cleanup: sync water to backend when leaving screen
+      return () => {
+        if (waterSyncRef.current) {
+          const { dateKey: syncDateKey, cups } = waterSyncRef.current;
+          api.updateWater(syncDateKey, cups).catch((error) => {
+            console.warn('Failed to sync water intake on screen exit', error);
+          });
+        }
+      };
     }, [fetchDashboard, getWaterDateKey, loadWaterForDate])
   );
 
+  // Save to AsyncStorage immediately (local backup) and track pending sync
   useEffect(() => {
     if (!waterDateKey) return;
     AsyncStorage.setItem(`water_intake_${waterDateKey}`, String(waterCups)).catch((error) => {
       console.warn('Failed to save water intake', error);
     });
+    // Track latest value for sync on screen exit
+    waterSyncRef.current = { dateKey: waterDateKey, cups: waterCups };
   }, [waterCups, waterDateKey]);
 
   useEffect(() => {
@@ -409,6 +440,7 @@ export default function HomeScreen() {
     meal_window: null,
     trends: null,
     weekly_recap: null,
+    weight_history: null,
   };
 
   const waterLiters = useMemo(() => waterCups * WATER_CUP_LITERS, [waterCups]);
@@ -469,8 +501,22 @@ export default function HomeScreen() {
       key: `empty-${index}`,
     }));
   }, [trendDays]);
-  const startingWeightLbs = user?.profile?.weight_kg ? user.profile.weight_kg * 2.205 : data.current_weight;
+  // Use weight history from API for the graph (historical weekly data)
+  const weightHistory = data.weight_history;
+  const startingWeightLbs = weightHistory?.starting_weight_lbs || (user?.profile?.weight_kg ? user.profile.weight_kg * 2.205 : data.current_weight);
+  const currentWeightLbs = weightHistory?.current_weight_lbs || startingWeightLbs;
+
   const weightGraphData = useMemo<WeightDataPoint[]>(() => {
+    // Use historical weight data if available
+    if (weightHistory?.history?.length) {
+      return weightHistory.history.map((point, index) => ({
+        date: point.date,
+        weight: point.weight,
+        label: `W${index + 1}`,
+      }));
+    }
+
+    // Fallback to current week trendDays if no history
     if (!trendDays.length || !startingWeightLbs) return [];
     let cumulativeChange = 0;
     return trendDays.map((day, index) => {
@@ -481,16 +527,7 @@ export default function HomeScreen() {
         label: dayLabels[index] || '',
       };
     });
-  }, [trendDays, startingWeightLbs]);
-  const currentWeightLbs = useMemo(() => {
-    if (!weightGraphData.length) return startingWeightLbs;
-    const todayIndex = data.trends?.today_index;
-    const effectiveIndex =
-      typeof todayIndex === 'number'
-        ? Math.min(Math.max(todayIndex, 0), weightGraphData.length - 1)
-        : weightGraphData.length - 1;
-    return weightGraphData[effectiveIndex]?.weight ?? startingWeightLbs;
-  }, [weightGraphData, data.trends?.today_index, startingWeightLbs]);
+  }, [weightHistory, trendDays, startingWeightLbs]);
 
   if (loading) {
     return (
@@ -567,7 +604,7 @@ export default function HomeScreen() {
 
   const handleOpenWeeklyRecap = () => {
     navigation.navigate(
-      'Profile' as never,
+      'Trends' as never,
       { screen: 'WeeklyRecap', params: { weekStart: weeklyRecap?.week_start } } as never
     );
   };
@@ -580,8 +617,40 @@ export default function HomeScreen() {
       >
         <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight }]}>
         {/* Header */}
-          <View style={styles.header}>
-          <View style={styles.consistencyHeader}>
+        <View style={styles.header}>
+          <View style={styles.headerProfile}>
+            <TouchableOpacity activeOpacity={0.8} onPress={() => user?.profile_picture_url && setSelectedProfilePic(user.profile_picture_url)}>
+              {user?.profile_picture_url ? (
+                <Avatar.Image
+                  size={44}
+                  source={{ uri: user.profile_picture_url }}
+                  style={styles.avatar}
+                />
+              ) : (
+                <Avatar.Text
+                  size={44}
+                  label={user?.name ? user.name.substring(0, 1).toUpperCase() : 'U'}
+                  style={styles.avatar}
+                  labelStyle={{ fontFamily: 'Outfit_700Bold' }}
+                />
+              )}
+            </TouchableOpacity>
+            <View style={styles.headerNameStack}>
+              <Text variant="bodySmall" style={{ color: cardTextSoft, fontFamily: 'Outfit_500Medium' }}>
+                Welcome back,
+              </Text>
+              <Text
+                variant="headlineSmall"
+                style={[styles.headerName, { color: theme.colors.onBackground }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+              >
+                {user?.name || 'User'}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.headerConsistency}>
             <View style={[styles.dayStrip, styles.headerDayStrip]}>
               {consistencyDays.map((day) => (
                 <View
@@ -595,9 +664,6 @@ export default function HomeScreen() {
                 />
               ))}
             </View>
-            <Text variant="labelSmall" style={[styles.consistencyLabel, { color: cardTextSoft }]}>
-              Consistency
-            </Text>
           </View>
         </View>
 
@@ -811,28 +877,38 @@ export default function HomeScreen() {
 
         {weeklyRecap?.available && (
           <TouchableOpacity activeOpacity={0.9} onPress={isPro ? handleOpenWeeklyRecap : handleUpgrade}>
-            <Card variant="secondary" style={styles.recapCard}>
+            <LinearGradient
+              colors={cardGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.recapCard}
+            >
               <View style={styles.recapHeaderRow}>
-                <View>
-                  <Text variant="titleMedium" style={[styles.recapTitle, { color: cardText }]}>
-                    Weekly Recap
-                  </Text>
-                  <Text variant="labelSmall" style={[styles.recapSubtitle, { color: cardTextSoft }]}>
-                    {weeklyRecapRange ? `Week of ${weeklyRecapRange}` : 'Last week'}
-                  </Text>
-                </View>
+                <Text variant="labelSmall" style={[styles.recapLabel, { color: cardTextSoft }]}>
+                  WEEKLY RECAP
+                </Text>
                 <MaterialCommunityIcons
                   name={isPro ? 'chevron-right' : 'lock'}
-                  size={22}
-                  color={cardTextMuted}
+                  size={18}
+                  color={isPro ? cardTextSoft : cardTextMuted}
                 />
               </View>
-              <Text variant="bodySmall" style={[styles.recapHint, { color: cardTextMuted }]}>
-                {isPro
-                  ? 'Tap to view your AI recap and weekly highlights.'
-                  : 'Upgrade to Pro to unlock your weekly AI recap.'}
-              </Text>
-            </Card>
+              <View style={styles.recapBody}>
+                <View style={styles.recapTextStack}>
+                  <Text variant="titleSmall" style={[styles.recapTitle, { color: cardText }]}>
+                    Last Week
+                  </Text>
+                  <Text variant="bodySmall" style={[styles.recapAction, { color: cardTextSoft }]}>
+                    {isPro ? 'View weekly recap' : 'Upgrade to unlock'}
+                  </Text>
+                </View>
+                {weeklyRecapRange ? (
+                  <Text variant="bodySmall" style={[styles.recapRange, { color: cardTextMuted }]} numberOfLines={1}>
+                    {weeklyRecapRange}
+                  </Text>
+                ) : null}
+              </View>
+            </LinearGradient>
           </TouchableOpacity>
         )}
 
@@ -856,6 +932,8 @@ export default function HomeScreen() {
               startingWeight={startingWeightLbs}
               currentWeight={currentWeightLbs}
               unit="lbs"
+              isPro={isPro}
+              onUpgradePress={handleUpgrade}
             />
           </View>
         </Card>
@@ -967,6 +1045,24 @@ export default function HomeScreen() {
             </RNAnimated.View>
           </View>
         </Modal>
+        <Modal
+          visible={!!selectedProfilePic}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setSelectedProfilePic(null)}
+        >
+          <Pressable style={styles.profilePicModalOverlay} onPress={() => setSelectedProfilePic(null)}>
+            <Pressable activeOpacity={1} style={styles.profilePicModalContent}>
+              {selectedProfilePic ? (
+                <Image
+                  source={{ uri: selectedProfilePic }}
+                  style={styles.profilePicLarge}
+                  resizeMode="cover"
+                />
+              ) : null}
+            </Pressable>
+          </Pressable>
+        </Modal>
         <Snackbar
           visible={toastVisible}
           onDismiss={() => setToastVisible(false)}
@@ -1000,15 +1096,31 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   header: {
-    alignItems: 'flex-start',
-    marginBottom: 20,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 24,
   },
-  consistencyHeader: {
-    alignItems: 'flex-start',
+  headerProfile: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+    marginRight: 16,
   },
-  consistencyLabel: {
-    fontFamily: 'Outfit_600SemiBold',
-    marginTop: 8,
+  avatar: {
+    backgroundColor: 'rgba(19, 200, 236, 0.12)',
+  },
+  headerNameStack: {
+    justifyContent: 'center',
+    flexShrink: 1,
+  },
+  headerName: {
+    fontFamily: 'Outfit_700Bold',
+    lineHeight: 32,
+  },
+  headerConsistency: {
+    width: 90,
   },
 
   // Hero Card - Focal Point
@@ -1249,6 +1361,8 @@ const styles = StyleSheet.create({
   upNextFullValue: {},
 
   recapCard: {
+    borderRadius: 18,
+    padding: 16,
     gap: 10,
     marginBottom: 24,
   },
@@ -1256,14 +1370,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
+  },
+  recapLabel: {
+    letterSpacing: 1,
+  },
+  recapBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  recapTextStack: {
+    gap: 4,
   },
   recapTitle: {
-    fontFamily: 'Outfit_700Bold',
+    fontFamily: 'Outfit_600SemiBold',
   },
-  recapSubtitle: {
-    marginTop: 2,
+  recapAction: {
+    fontFamily: 'Outfit_600SemiBold',
   },
-  recapHint: {},
+  recapRange: {
+    flexShrink: 1,
+  },
   mealSheetModal: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -1424,5 +1553,22 @@ const styles = StyleSheet.create({
   graphContainer: {
     alignItems: 'center',
     marginTop: 8,
+  },
+  profilePicModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.9)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  profilePicModalContent: {
+    width: SCREEN_WIDTH - 40,
+    aspectRatio: 1,
+    borderRadius: 20,
+    overflow: 'hidden',
+    backgroundColor: '#000',
+  },
+  profilePicLarge: {
+    width: '100%',
+    height: '100%',
   },
 });

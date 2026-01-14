@@ -22,6 +22,11 @@ export type EstimatedMacros = {
   carbs?: number;
 };
 
+export type OpeningHours = {
+  is_open?: boolean;
+  hours_today?: string | null; // e.g., "Open until 11:30 PM"
+};
+
 export type Restaurant = {
   id: string;
   name: string;
@@ -34,6 +39,8 @@ export type Restaurant = {
   longitude: number;
   photo_url?: string | null;
   photo_reference?: string | null;
+  photo_references?: string[]; // Array for carousel support
+  photo_urls?: string[]; // Client state - loaded photo URLs
   match_score: number; // 0-100 percentage
   estimated_macros?: EstimatedMacros;
   tags?: string[];
@@ -43,6 +50,7 @@ export type Restaurant = {
   reliability_label?: 'HIGH' | 'MEDIUM' | 'LOW';
   menu_search_url?: string | null;
   fallback_reason?: string | null;
+  opening_hours?: OpeningHours | null;
   needs_recommendation?: boolean; // Backend flag - needs progressive load
   recommendation_loading?: boolean; // Client state - currently loading
   recommendation_error?: boolean; // Client state - load failed

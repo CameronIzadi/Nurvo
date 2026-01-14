@@ -9,7 +9,7 @@ export type Goal = 'lose_weight' | 'gain_weight' | 'maintain';
 export type Intensity = 'low' | 'medium' | 'high';
 export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'very_active' | 'extra_active';
 export type Gender = 'male' | 'female' | 'other';
-export type DietaryPreference = 'none' | 'vegetarian' | 'vegan';
+export type DietaryPreference = 'none' | 'vegetarian' | 'vegan' | 'pescatarian' | 'keto' | 'paleo' | 'halal' | 'kosher' | 'gluten_free';
 
 export interface UserProfile {
   height_cm: number;
@@ -95,6 +95,29 @@ export function UserProvider({ children }: { children: ReactNode }) {
   const lastUsageFetchRef = useRef(0);
   const usageTtlMs = 45 * 1000;
 
+  const logout = useCallback(async () => {
+    try {
+      await SecureStore.deleteItemAsync('auth_token');
+      api.clearCache();
+      try {
+        await logoutRevenueCat();
+      } catch (error) {
+        console.warn('RevenueCat logout error:', error);
+      }
+      setUser(null);
+      setUsage({
+        photos_this_week: 0,
+        photos_today: 0,
+        foody_finds_used: 0,
+        photos_reset_at: null,
+        foody_finds_reset_at: null,
+      });
+    } catch (error) {
+      console.error('Logout error:', error);
+      throw error;
+    }
+  }, []);
+
   // Check for existing session on mount
   useEffect(() => {
     configureRevenueCat().catch((error) => {
@@ -115,6 +138,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
       api.setUnauthorizedHandler(undefined);
     };
   }, [logout]);
+
 
   const checkAuthStatus = async () => {
     const startTime = Date.now();
@@ -157,29 +181,6 @@ export function UserProvider({ children }: { children: ReactNode }) {
       setIsLoading(false);
     }
   };
-
-  const logout = useCallback(async () => {
-    try {
-      await SecureStore.deleteItemAsync('auth_token');
-      api.clearCache();
-      try {
-        await logoutRevenueCat();
-      } catch (error) {
-        console.warn('RevenueCat logout error:', error);
-      }
-      setUser(null);
-      setUsage({
-        photos_this_week: 0,
-        photos_today: 0,
-        foody_finds_used: 0,
-        photos_reset_at: null,
-        foody_finds_reset_at: null,
-      });
-    } catch (error) {
-      console.error('Logout error:', error);
-      throw error;
-    }
-  }, []);
 
   const login = async (email: string, password: string) => {
     setIsLoading(true);

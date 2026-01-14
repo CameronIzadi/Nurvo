@@ -1,6 +1,6 @@
 const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
 const crypto = require('crypto');
-const { retrieveMenuText, analyzeMenuText } = require('../../shared/ai/vertexClient');
+const { retrieveMenuText, analyzeMenuText, parseMenuResponse } = require('../../shared/ai/vertexClient');
 const { verifyToken, unauthorizedResponse } = require('../../shared/auth/verifyToken');
 const { getMenuText, setMenuText, getRecResult, setRecResult } = require('../../shared/middleware/foodyFindsCache');
 
@@ -483,8 +483,13 @@ const normalizePlace = (place, latitude, longitude) => {
   const lat = place.location?.latitude;
   const lng = place.location?.longitude;
 
-  // Extract photo reference from photos array (Google Places API v1)
-  const photoReference = place.photos?.[0]?.name || null;
+  // Extract photo references from photos array (Google Places API v1)
+  // Store up to 5 photo references for carousel support
+  const photoReferences = (place.photos || [])
+    .slice(0, 5)
+    .map((p) => p.name)
+    .filter(Boolean);
+  const photoReference = photoReferences[0] || null;
 
   return {
     id: place.id,
@@ -500,6 +505,7 @@ const normalizePlace = (place, latitude, longitude) => {
     latitude: lat || latitude,
     longitude: lng || longitude,
     photo_reference: photoReference,
+    photo_references: photoReferences, // Array for carousel
     business_status: place.businessStatus || 'UNKNOWN',
     types: place.types || [],
     // Tier 1 Atmosphere Fields
@@ -752,23 +758,23 @@ exports.handler = async (event) => {
       }
     }
 
-    // BUG FIX #1: Filter out disqualified restaurants (score = 0) before taking top 8
+    // BUG FIX #1: Filter out disqualified restaurants (score = 0) before taking top 10
     // Only show restaurants that passed heuristic validation
     const candidates = dedupedCandidates
       .filter((c) => c.heuristic_score > 0)
-      .slice(0, 8);
+      .slice(0, 10);
 
     if (DEBUG) {
-      console.log('=== TOP 8 SELECTED ===', candidates.map((c) => `${c.name} (${c.heuristic_score})`));
+      console.log('=== TOP 10 SELECTED ===', candidates.map((c) => `${c.name} (${c.heuristic_score})`));
     }
 
     const constraints = contextResponse.constraints || {};
     const restrictions = contextResponse.user_preferences?.restrictions || [];
     const constraintsHash = buildConstraintsHash(constraints, restrictions, mealWindow);
 
-    // Split candidates: process top 3 fully, return remaining 5 as basic info
+    // Split candidates: process top 3 fully, return remaining 7 as basic info
     const top3Candidates = candidates.slice(0, 3);
-    const remaining5Candidates = candidates.slice(3, 8);
+    const remaining7Candidates = candidates.slice(3, 10);
 
     const menuCandidates = await mapWithLimit(
       top3Candidates,
@@ -776,19 +782,25 @@ exports.handler = async (event) => {
       async (candidate) => {
         const cachedText = await getMenuText(candidate.place_id);
         if (cachedText) {
-          return { ...candidate, menu_text: cachedText };
+          // Parse cached text for hours (may have been stored in new format)
+          const parsed = parseMenuResponse(cachedText);
+          return {
+            ...candidate,
+            menu_text: parsed.menuText || cachedText,
+            opening_hours: parsed.openingHours,
+          };
         }
 
         // Try to retrieve menu with one retry on failure
-        let menuText = null;
+        let rawMenuText = null;
         for (let attempt = 1; attempt <= 2; attempt++) {
           try {
-            menuText = await retrieveMenuText({
+            rawMenuText = await retrieveMenuText({
               restaurantName: candidate.name,
               formattedAddress: candidate.address,
             });
-            if (menuText) {
-              await setMenuText(candidate.place_id, menuText);
+            if (rawMenuText) {
+              await setMenuText(candidate.place_id, rawMenuText);
               break;
             }
             if (attempt === 1) {
@@ -802,7 +814,14 @@ exports.handler = async (event) => {
             }
           }
         }
-        return { ...candidate, menu_text: menuText || null };
+
+        // Parse the raw response to extract menu and hours
+        const parsed = parseMenuResponse(rawMenuText);
+        return {
+          ...candidate,
+          menu_text: parsed.menuText,
+          opening_hours: parsed.openingHours,
+        };
       }
     );
 
@@ -849,7 +868,13 @@ exports.handler = async (event) => {
     // Transform top 3 recommendations into restaurant objects
     const completeRestaurants = recommendations
       .map(({ candidate, rec }) => {
-        const { menu_text: menuText, heuristic_score: heuristicScore, business_status: status, ...rest } = candidate;
+        const {
+          menu_text: menuText,
+          heuristic_score: heuristicScore,
+          business_status: status,
+          opening_hours: openingHours,
+          ...rest
+        } = candidate;
         const estimated = rec?.estimated_macros || {};
         const normalizedEstimated = {
           calories: toNumber(estimated.calories),
@@ -876,12 +901,13 @@ exports.handler = async (event) => {
           reliability_label: reliabilityLabel,
           menu_search_url: menuSearchUrl,
           fallback_reason: fallbackReason,
+          opening_hours: openingHours || null,
         };
       })
       .sort((a, b) => b.match_score - a.match_score);
 
-    // Create basic restaurant objects for remaining 5 (to be loaded progressively)
-    const basicRestaurants = remaining5Candidates.map((candidate) => {
+    // Create basic restaurant objects for remaining 7 (to be loaded progressively)
+    const basicRestaurants = remaining7Candidates.map((candidate) => {
       const { menu_text: menuText, heuristic_score: heuristicScore, business_status: status, ...rest } = candidate;
       return {
         ...rest,
@@ -892,6 +918,7 @@ exports.handler = async (event) => {
         reliability_label: null,
         needs_recommendation: true,
         fallback_reason: getFallbackReason(candidate),
+        opening_hours: null, // Will be populated during progressive load
       };
     });
 

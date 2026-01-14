@@ -1,0 +1,264 @@
+import React, { useState } from 'react';
+import {
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+} from 'react-native';
+import { Text } from 'react-native-paper';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
+import { useOnboarding } from '../../context/OnboardingContext';
+import { useTheme } from '../../context/ThemeContext';
+import StepIndicator from '../../components/StepIndicator';
+import { getOnboardingColors } from '../../config/onboardingTheme';
+
+type CurrentWeightScreenProps = {
+  navigation: NativeStackNavigationProp<OnboardingStackParamList, 'CurrentWeight'>;
+};
+
+type WeightUnit = 'kg' | 'lb';
+
+export default function CurrentWeightScreen({ navigation }: CurrentWeightScreenProps) {
+  const { data, setField } = useOnboarding();
+  const { theme } = useTheme();
+  const onboardingColors = getOnboardingColors(theme);
+
+  const storedKg = data.weight_kg ?? 70;
+  const storedLb = Math.round(storedKg * 2.205);
+
+  const [unit, setUnit] = useState<WeightUnit>('kg');
+  const [kgValue, setKgValue] = useState(String(storedKg));
+  const [lbValue, setLbValue] = useState(String(storedLb));
+
+  const handleBack = () => {
+    navigation.goBack();
+  };
+
+  const getKgFromInputs = (): number => {
+    if (unit === 'kg') {
+      return parseFloat(kgValue) || 0;
+    }
+    const lb = parseFloat(lbValue) || 0;
+    return Math.round(lb / 2.205 * 10) / 10;
+  };
+
+  const isFormValid = getKgFromInputs() > 0;
+
+  const handleContinue = () => {
+    const weightKg = getKgFromInputs();
+    if (weightKg <= 0) return;
+    setField('weight_kg', weightKg);
+    navigation.navigate('GoalWeight');
+  };
+
+  const toggleUnit = (newUnit: WeightUnit) => {
+    if (newUnit === unit) return;
+
+    if (newUnit === 'lb') {
+      const kg = parseFloat(kgValue) || 70;
+      setLbValue(String(Math.round(kg * 2.205)));
+    } else {
+      const lb = parseFloat(lbValue) || 154;
+      setKgValue(String(Math.round(lb / 2.205 * 10) / 10));
+    }
+    setUnit(newUnit);
+  };
+
+  return (
+    <SafeAreaView style={[styles.container, { backgroundColor: onboardingColors.background }]}>
+      <StepIndicator
+        currentStep={8}
+        totalSteps={19}
+        onBack={handleBack}
+        showBackButton
+      />
+
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.keyboardView}
+      >
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.header}>
+            <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>
+              What's your current weight?
+            </Text>
+            <Text variant="bodyLarge" style={[styles.subtitle, { color: onboardingColors.textMuted }]}>
+              No need to be exact - you can update this anytime.
+            </Text>
+          </View>
+
+          <View style={styles.toggleContainer}>
+            <TouchableOpacity
+              style={[
+                styles.toggleButton,
+                { backgroundColor: onboardingColors.surface },
+                unit === 'kg' && { backgroundColor: onboardingColors.buttonEnabled },
+              ]}
+              onPress={() => toggleUnit('kg')}
+              activeOpacity={0.8}
+            >
+              <Text
+                style={[
+                  styles.toggleText,
+                  { color: onboardingColors.textMuted },
+                  unit === 'kg' && { color: onboardingColors.buttonTextEnabled },
+                ]}
+              >
+                kg
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.toggleButton,
+                { backgroundColor: onboardingColors.surface },
+                unit === 'lb' && { backgroundColor: onboardingColors.buttonEnabled },
+              ]}
+              onPress={() => toggleUnit('lb')}
+              activeOpacity={0.8}
+            >
+              <Text
+                style={[
+                  styles.toggleText,
+                  { color: onboardingColors.textMuted },
+                  unit === 'lb' && { color: onboardingColors.buttonTextEnabled },
+                ]}
+              >
+                lb
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.inputContainer}>
+            <View style={styles.inputRow}>
+              <TextInput
+                style={[styles.bigInput, { color: onboardingColors.text }]}
+                value={unit === 'kg' ? kgValue : lbValue}
+                onChangeText={unit === 'kg' ? setKgValue : setLbValue}
+                keyboardType="decimal-pad"
+                maxLength={5}
+                placeholder={unit === 'kg' ? '70' : '154'}
+                placeholderTextColor={onboardingColors.placeholder}
+                textAlign="center"
+              />
+              <Text style={[styles.unitLabel, { color: onboardingColors.textMuted }]}>
+                {unit}
+              </Text>
+            </View>
+            <View style={[styles.underline, { backgroundColor: onboardingColors.border }]} />
+          </View>
+
+          <View style={styles.spacer} />
+
+          <TouchableOpacity
+            style={[
+              styles.continueButton,
+              { backgroundColor: onboardingColors.buttonDisabled },
+              isFormValid && { backgroundColor: onboardingColors.buttonEnabled },
+            ]}
+            onPress={handleContinue}
+            disabled={!isFormValid}
+            activeOpacity={0.8}
+          >
+            <Text
+              style={[
+                styles.continueButtonText,
+                { color: onboardingColors.buttonTextDisabled },
+                isFormValid && { color: onboardingColors.buttonTextEnabled },
+              ]}
+            >
+              Next
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  keyboardView: {
+    flex: 1,
+  },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: 24,
+  },
+  header: {
+    marginBottom: 32,
+  },
+  title: {
+    fontWeight: '700',
+    textAlign: 'center',
+    marginBottom: 12,
+  },
+  subtitle: {
+    textAlign: 'center',
+    lineHeight: 24,
+  },
+  toggleContainer: {
+    flexDirection: 'row',
+    alignSelf: 'center',
+    borderRadius: 12,
+    overflow: 'hidden',
+    gap: 4,
+    marginBottom: 48,
+  },
+  toggleButton: {
+    paddingVertical: 10,
+    paddingHorizontal: 24,
+    borderRadius: 10,
+  },
+  toggleText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  inputContainer: {
+    alignItems: 'center',
+  },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  bigInput: {
+    fontSize: 64,
+    fontWeight: '700',
+    minWidth: 140,
+  },
+  unitLabel: {
+    fontSize: 24,
+    fontWeight: '500',
+  },
+  underline: {
+    height: 3,
+    width: '60%',
+    borderRadius: 2,
+    marginTop: 8,
+  },
+  spacer: {
+    flex: 1,
+  },
+  continueButton: {
+    borderRadius: 14,
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  continueButtonText: {
+    fontSize: 17,
+    fontWeight: '600',
+  },
+});

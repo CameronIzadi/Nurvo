@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createNativeStackNavigator, NativeStackScreenProps } from '@react-navigation/native-stack';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useUser } from '../context/UserContext';
 
@@ -12,11 +12,9 @@ import SplashAnimationScreen from '../screens/Onboarding/SplashAnimationScreen';
 // Welcome/Landing Screen
 import WelcomeScreen from '../screens/Onboarding/WelcomeScreen';
 
-// Auth Method Screen
-import AuthMethodScreen from '../screens/Onboarding/AuthMethodScreen';
-
 // Auth Screens
 import LoginScreen from '../screens/Auth/LoginScreen';
+import LoginMethodScreen from '../screens/Auth/LoginMethodScreen';
 import TermsOfServiceScreen from '../screens/Profile/TermsOfServiceScreen';
 import PrivacyPolicyScreen from '../screens/Profile/PrivacyPolicyScreen';
 
@@ -30,7 +28,7 @@ import MainTabNavigator from './MainTabNavigator';
 export type RootStackParamList = {
   SplashAnimation: undefined;
   Welcome: undefined;
-  AuthMethod: undefined;
+  LoginMethod: undefined;
   Login: undefined;
   TermsOfService: undefined;
   PrivacyPolicy: undefined;
@@ -39,38 +37,56 @@ export type RootStackParamList = {
   Main: undefined;
 };
 
+// Wrapper component that checks for upgrade flag on mount
+function MainWithUpgradeCheck({ navigation }: NativeStackScreenProps<RootStackParamList, 'Main'>) {
+  useEffect(() => {
+    const checkUpgradeFlag = async () => {
+      try {
+        const showUpgrade = await AsyncStorage.getItem('show_upgrade_after_onboarding');
+        if (showUpgrade === 'true') {
+          await AsyncStorage.removeItem('show_upgrade_after_onboarding');
+          // Small delay to ensure navigation is ready
+          setTimeout(() => {
+            navigation.navigate('UpgradeToPro');
+          }, 100);
+        }
+      } catch (e) {
+        // Ignore errors
+      }
+    };
+    checkUpgradeFlag();
+  }, [navigation]);
+
+  return <MainTabNavigator />;
+}
+
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default function RootNavigator() {
   const { user, isLoading, isAuthenticated } = useUser();
-  const [hasSeenSplash, setHasSeenSplash] = useState<boolean | null>(null);
+  const [showSplash, setShowSplash] = useState(true);
 
-  useEffect(() => {
-    const checkSplash = async () => {
-      try {
-        const value = await AsyncStorage.getItem('has_seen_splash');
-        setHasSeenSplash(value === 'true');
-      } catch (e) {
-        setHasSeenSplash(false);
-      }
-    };
-    checkSplash();
-  }, []);
-
-  if (isLoading || hasSeenSplash === null) {
+  if (isLoading) {
     return <LaunchScreen />;
   }
 
+  if (showSplash) {
+    return <SplashAnimationScreen onFinish={() => setShowSplash(false)} />;
+  }
+
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="SplashAnimation" component={SplashAnimationScreen} />
+    <Stack.Navigator screenOptions={{ headerShown: false, gestureEnabled: true, fullScreenGestureEnabled: true }}>
       {!isAuthenticated ? (
         // Auth Flow
         <>
           <Stack.Screen name="Welcome" component={WelcomeScreen} />
-          <Stack.Screen name="AuthMethod" component={AuthMethodScreen} />
+          <Stack.Screen name="LoginMethod" component={LoginMethodScreen} />
           <Stack.Screen name="Login" component={LoginScreen} />
-          <Stack.Screen name="Onboarding" component={OnboardingNavigator} />
+          <Stack.Screen
+            name="Onboarding"
+            component={OnboardingNavigator}
+            options={{ gestureEnabled: false }}
+          />
           <Stack.Screen
             name="TermsOfService"
             component={TermsOfServiceScreen}
@@ -88,7 +104,7 @@ export default function RootNavigator() {
       ) : (
         // Main App
         <>
-          <Stack.Screen name="Main" component={MainTabNavigator} />
+          <Stack.Screen name="Main" component={MainWithUpgradeCheck} />
           <Stack.Group screenOptions={{ presentation: 'modal' }}>
             <Stack.Screen name="UpgradeToPro" component={UpgradeToProScreen} />
           </Stack.Group>

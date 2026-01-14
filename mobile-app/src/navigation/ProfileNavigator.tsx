@@ -11,6 +11,7 @@ import MealPhotoGalleryScreen from '../screens/Profile/MealPhotoGalleryScreen';
 import PrivacyPolicyScreen from '../screens/Profile/PrivacyPolicyScreen';
 import TermsOfServiceScreen from '../screens/Profile/TermsOfServiceScreen';
 import HelpSupportScreen from '../screens/Profile/HelpSupportScreen';
+import FeedbackScreen from '../screens/Profile/FeedbackScreen';
 
 export type ProfileStackParamList = {
   ProfileMain: undefined;
@@ -22,6 +23,7 @@ export type ProfileStackParamList = {
   PrivacyPolicy: undefined;
   TermsOfService: undefined;
   HelpSupport: undefined;
+  Feedback: undefined;
 };
 
 const Stack = createNativeStackNavigator<ProfileStackParamList>();
@@ -89,6 +91,11 @@ export default function ProfileNavigator() {
         name="HelpSupport"
         component={HelpSupportScreen}
         options={{ title: 'Help & Support' }}
+      />
+      <Stack.Screen
+        name="Feedback"
+        component={FeedbackScreen}
+        options={{ title: 'Feedback & Bug Report' }}
       />
     </Stack.Navigator>
   );

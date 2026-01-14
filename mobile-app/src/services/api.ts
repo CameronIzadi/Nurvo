@@ -352,6 +352,16 @@ class ApiService {
     return response.data;
   }
 
+  // ============ WATER INTAKE ============
+
+  async updateWater(date: string, waterCups: number) {
+    const response = await this.client.put('/user/water', {
+      date,
+      water_cups: waterCups,
+    });
+    return response.data;
+  }
+
   // ============ PROFILE PICTURE ============
 
   async getProfilePictureUploadUrl(contentType = 'image/jpeg', fileExtension = 'jpg') {
@@ -618,6 +628,11 @@ class ApiService {
 
   async getSubscriptionStatus() {
     const response = await this.client.get('/subscription/status');
+    return response.data;
+  }
+
+  async submitFeedback(data: { message: string; email?: string; type?: string }) {
+    const response = await this.client.post('/user/feedback', data);
     return response.data;
   }
 }

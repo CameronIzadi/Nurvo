@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { LineChart } from 'react-native-gifted-charts';
 import { Defs, LinearGradient, Stop } from 'react-native-svg';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
 
@@ -11,7 +12,7 @@ export type WeightDataPoint = {
   label?: string;
 };
 
-type ViewMode = 'daily' | 'weekly';
+type ViewMode = 'weekly' | 'monthly' | 'yearly';
 
 type Props = {
   data: WeightDataPoint[];
@@ -20,6 +21,8 @@ type Props = {
   startingWeight: number;
   currentWeight: number;
   unit?: 'lbs' | 'kg';
+  isPro?: boolean;
+  onUpgradePress?: () => void;
 };
 
 const Y_AXIS_WIDTH = 44;
@@ -44,9 +47,21 @@ export default function WeightGraph({
   startingWeight,
   currentWeight,
   unit = 'lbs',
+  isPro = false,
+  onUpgradePress,
 }: Props) {
   const { appColors, isDark } = useTheme();
-  const [viewMode, setViewMode] = useState<ViewMode>('daily');
+  const [viewMode, setViewMode] = useState<ViewMode>('weekly');
+
+  const handleViewModeChange = (mode: ViewMode) => {
+    if ((mode === 'monthly' || mode === 'yearly') && !isPro) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      onUpgradePress?.();
+      return;
+    }
+    Haptics.selectionAsync();
+    setViewMode(mode);
+  };
 
   // Theme-aware colors
   const lineColor = '#4F8EF7';
@@ -56,14 +71,12 @@ export default function WeightGraph({
   // Y-axis label color
   const yAxisLabelColor = isDark ? 'rgba(255, 255, 255, 0.5)' : 'rgba(0, 0, 0, 0.4)';
 
-  // Day labels for the week
-  const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-  // Aggregate data for weekly view
+  // Aggregate data based on view mode
   const processedData = useMemo(() => {
     if (!data || data.length === 0) return [];
 
     if (viewMode === 'weekly') {
+      // Show individual data points with week labels
       const weeklyData: Map<string, { sum: number; count: number; date: string }> = new Map();
 
       data.forEach((point) => {
@@ -83,20 +96,69 @@ export default function WeightGraph({
 
       return Array.from(weeklyData.values())
         .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-        .map((week, index) => {
+        .slice(-8) // Show last 8 weeks
+        .map((week, index) => ({
+          value: week.sum / week.count,
+          date: week.date,
+          label: `W${index + 1}`,
+        }));
+    }
+
+    if (viewMode === 'monthly') {
+      // Aggregate by month
+      const monthlyData: Map<string, { sum: number; count: number; date: string }> = new Map();
+
+      data.forEach((point) => {
+        const date = new Date(point.date);
+        const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+
+        const existing = monthlyData.get(monthKey);
+        if (existing) {
+          existing.sum += point.weight;
+          existing.count += 1;
+        } else {
+          monthlyData.set(monthKey, { sum: point.weight, count: 1, date: monthKey });
+        }
+      });
+
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return Array.from(monthlyData.values())
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(-12) // Show last 12 months
+        .map((month) => {
+          const monthIndex = parseInt(month.date.split('-')[1], 10) - 1;
           return {
-            value: week.sum / week.count,
-            date: week.date,
-            label: `W${index + 1}`,
+            value: month.sum / month.count,
+            date: month.date,
+            label: monthNames[monthIndex],
           };
         });
     }
 
-    return data.map((point, index) => ({
-      value: point.weight,
-      date: point.date,
-      label: point.label || dayLabels[index] || '',
-    }));
+    // Yearly view
+    const yearlyData: Map<string, { sum: number; count: number; date: string }> = new Map();
+
+    data.forEach((point) => {
+      const date = new Date(point.date);
+      const yearKey = String(date.getFullYear());
+
+      const existing = yearlyData.get(yearKey);
+      if (existing) {
+        existing.sum += point.weight;
+        existing.count += 1;
+      } else {
+        yearlyData.set(yearKey, { sum: point.weight, count: 1, date: yearKey });
+      }
+    });
+
+    return Array.from(yearlyData.values())
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-5) // Show last 5 years
+      .map((year) => ({
+        value: year.sum / year.count,
+        date: year.date,
+        label: year.date.slice(-2), // '24', '25', etc.
+      }));
   }, [data, viewMode]);
 
   // Calculate Y-axis range with padding
@@ -151,7 +213,7 @@ export default function WeightGraph({
   );
   const chartHeight = Math.max(height - 160, 0); // More vertical space for graph
   const isSinglePoint = chartData.length === 1;
-  const spacingInsets = viewMode === 'weekly' ? 22 : 10;
+  const spacingInsets = 22; // Consistent spacing for all aggregated views
   const singlePointInset = DATA_POINT_SIZE / 2;
   const initialSpacing = isSinglePoint ? singlePointInset : spacingInsets;
   const endSpacing = spacingInsets;
@@ -214,26 +276,10 @@ export default function WeightGraph({
         <TouchableOpacity
           style={[
             styles.toggleButton,
-            viewMode === 'daily' && styles.toggleButtonActive,
-            viewMode === 'daily' && { backgroundColor: appColors.surface },
-          ]}
-          onPress={() => setViewMode('daily')}
-          activeOpacity={0.7}
-        >
-          <Text style={[
-            styles.toggleText,
-            { color: viewMode === 'daily' ? appColors.text : appColors.textMuted }
-          ]}>
-            Daily
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.toggleButton,
             viewMode === 'weekly' && styles.toggleButtonActive,
             viewMode === 'weekly' && { backgroundColor: appColors.surface },
           ]}
-          onPress={() => setViewMode('weekly')}
+          onPress={() => handleViewModeChange('weekly')}
           activeOpacity={0.7}
         >
           <Text style={[
@@ -242,6 +288,48 @@ export default function WeightGraph({
           ]}>
             Weekly
           </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.toggleButton,
+            viewMode === 'monthly' && styles.toggleButtonActive,
+            viewMode === 'monthly' && { backgroundColor: appColors.surface },
+          ]}
+          onPress={() => handleViewModeChange('monthly')}
+          activeOpacity={0.7}
+        >
+          <View style={styles.toggleButtonContent}>
+            <Text style={[
+              styles.toggleText,
+              { color: viewMode === 'monthly' ? appColors.text : appColors.textMuted }
+            ]}>
+              Monthly
+            </Text>
+            {!isPro && (
+              <MaterialCommunityIcons name="lock" size={12} color={appColors.textMuted} style={styles.lockIcon} />
+            )}
+          </View>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.toggleButton,
+            viewMode === 'yearly' && styles.toggleButtonActive,
+            viewMode === 'yearly' && { backgroundColor: appColors.surface },
+          ]}
+          onPress={() => handleViewModeChange('yearly')}
+          activeOpacity={0.7}
+        >
+          <View style={styles.toggleButtonContent}>
+            <Text style={[
+              styles.toggleText,
+              { color: viewMode === 'yearly' ? appColors.text : appColors.textMuted }
+            ]}>
+              Yearly
+            </Text>
+            {!isPro && (
+              <MaterialCommunityIcons name="lock" size={12} color={appColors.textMuted} style={styles.lockIcon} />
+            )}
+          </View>
         </TouchableOpacity>
       </View>
 
@@ -361,27 +449,25 @@ export default function WeightGraph({
               },
             }}
           />
-          {viewMode === 'weekly' ? (
-            <View style={[styles.weeklyLabelsRow, { width: chartWidth, height: WEEKLY_LABEL_HEIGHT }]}>
-              {chartData.map((point, index) => {
-                const left = initialSpacing + index * dataPointSpacing;
-                const clampedLeft = Math.min(
-                  Math.max(left - WEEKLY_LABEL_WIDTH / 2, 0),
-                  Math.max(chartWidth - WEEKLY_LABEL_WIDTH, 0)
-                );
-                return (
-                  <View
-                    key={`weekly-label-${point.label ?? index}`}
-                    style={[styles.weeklyLabelWrap, { left: clampedLeft, width: WEEKLY_LABEL_WIDTH }]}
-                  >
-                    <Text style={[styles.weeklyLabelText, { color: xAxisLabelColor }]}>
-                      {point.label}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
-          ) : null}
+          <View style={[styles.weeklyLabelsRow, { width: chartWidth, height: WEEKLY_LABEL_HEIGHT }]}>
+            {chartData.map((point, index) => {
+              const left = initialSpacing + index * dataPointSpacing;
+              const clampedLeft = Math.min(
+                Math.max(left - WEEKLY_LABEL_WIDTH / 2, 0),
+                Math.max(chartWidth - WEEKLY_LABEL_WIDTH, 0)
+              );
+              return (
+                <View
+                  key={`label-${point.label ?? index}`}
+                  style={[styles.weeklyLabelWrap, { left: clampedLeft, width: WEEKLY_LABEL_WIDTH }]}
+                >
+                  <Text style={[styles.weeklyLabelText, { color: xAxisLabelColor }]}>
+                    {point.label}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
         </View>
       </View>
     </View>
@@ -457,6 +543,14 @@ const styles = StyleSheet.create({
   toggleText: {
     fontSize: 13,
     fontWeight: '600',
+  },
+  toggleButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  lockIcon: {
+    marginLeft: 2,
   },
   chartRow: {
     flexDirection: 'row',

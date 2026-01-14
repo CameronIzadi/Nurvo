@@ -29,7 +29,10 @@ export default function ContactsSyncScreen({ navigation }: ContactsSyncScreenPro
   const onboardingColors = getOnboardingColors(theme);
   const [syncing, setSyncing] = useState(false);
   const [userPhone, setUserPhone] = useState('');
-  const canGoBack = navigation.canGoBack();
+
+  const handleBack = () => {
+    navigation.goBack();
+  };
 
   const handleSyncContacts = async () => {
     try {
@@ -95,29 +98,20 @@ export default function ContactsSyncScreen({ navigation }: ContactsSyncScreenPro
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: onboardingColors.background }]}>
-      <View style={styles.topBar}>
-        <TouchableOpacity
-          onPress={() => {
-            if (canGoBack) {
-              navigation.goBack();
-            }
-          }}
-          style={styles.backButton}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <MaterialCommunityIcons name="chevron-left" size={28} color={onboardingColors.text} />
-        </TouchableOpacity>
-      </View>
+      <StepIndicator
+        currentStep={17}
+        totalSteps={19}
+        onBack={handleBack}
+        showBackButton
+      />
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <StepIndicator currentStep={8} totalSteps={9} />
-
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>
             Find Friends
           </Text>
           <Text variant="bodyLarge" style={[styles.subtitle, { color: onboardingColors.textMuted }]}>
-            Connect with friends who use the app and compete on the leaderboard!
+            Connect with friends and compete on the leaderboard!
           </Text>
         </View>
 
@@ -143,7 +137,7 @@ export default function ContactsSyncScreen({ navigation }: ContactsSyncScreenPro
               variant="bodyMedium"
               style={[styles.illustrationText, { color: onboardingColors.textMuted }]}
             >
-              Track your progress alongside friends. See who's making the most progress toward their goals!
+              Track your progress alongside friends!
             </Text>
           </Surface>
         </View>
@@ -164,12 +158,11 @@ export default function ContactsSyncScreen({ navigation }: ContactsSyncScreenPro
           <View style={styles.featureRow}>
             <MaterialCommunityIcons name="shield-check" size={24} color="#4CAF50" />
             <Text style={[styles.featureText, { color: onboardingColors.text }]}>
-              Only mutual friends can see your progress
+              Only mutual friends see your progress
             </Text>
           </View>
         </View>
 
-        {/* Phone number input so friends can find you */}
         <Surface style={[styles.phoneSection, { backgroundColor: onboardingColors.surface }]} elevation={0}>
           <Text style={[styles.phoneLabel, { color: onboardingColors.text }]}>
             Your phone number (optional)
@@ -179,7 +172,7 @@ export default function ContactsSyncScreen({ navigation }: ContactsSyncScreenPro
           </Text>
           <RNTextInput
             placeholder="(555) 555-5555"
-            placeholderTextColor={onboardingColors.textMuted}
+            placeholderTextColor={onboardingColors.placeholder}
             value={userPhone}
             onChangeText={setUserPhone}
             keyboardType="phone-pad"
@@ -193,7 +186,7 @@ export default function ContactsSyncScreen({ navigation }: ContactsSyncScreenPro
         <View style={[styles.infoBox, { backgroundColor: onboardingColors.surface }]}>
           <MaterialCommunityIcons name="lock" size={20} color={onboardingColors.textMuted} />
           <Text style={[styles.infoText, { color: onboardingColors.textMuted }]}>
-            Your contacts are hashed for privacy. We never store or share your actual phone numbers.
+            Your contacts are hashed for privacy.
           </Text>
         </View>
 
@@ -243,27 +236,16 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  topBar: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 8,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-  },
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: 24,
   },
   header: {
-    marginBottom: 32,
+    marginBottom: 24,
   },
   title: {
     fontWeight: '700',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   subtitle: {
     lineHeight: 24,
@@ -342,7 +324,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   syncButton: {
-    borderRadius: 12,
+    borderRadius: 14,
     paddingVertical: 16,
     alignItems: 'center',
     justifyContent: 'center',

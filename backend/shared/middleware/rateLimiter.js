@@ -5,17 +5,16 @@ const TABLE_NAME = `ophem-rate-limits-${process.env.STAGE || 'staging'}`;
 
 const RATE_LIMITS = {
   free: {
-    photos_per_week: 5,
+    photos_per_day: 4,
     foody_finds_per_month: 0,
   },
   pro: {
-    photos_per_day: 5,
-    foody_finds_per_month: 15,
+    photos_per_day: 10,
+    foody_finds_per_month: 28,
   },
 };
 
 const PERIODS = {
-  photos_per_week: 7 * 24 * 60 * 60 * 1000,  // 7 days
   photos_per_day: 24 * 60 * 60 * 1000,       // 1 day
   foody_finds_per_month: 30 * 24 * 60 * 60 * 1000, // 30 days
 };
@@ -23,7 +22,7 @@ const PERIODS = {
 /**
  * Check if user has exceeded rate limit for a feature
  * @param {string} userId
- * @param {string} feature - e.g., 'photos_per_week', 'foody_finds_per_month'
+ * @param {string} feature - e.g., 'photos_per_day', 'foody_finds_per_month'
  * @param {string} tier - 'free' or 'pro'
  * @returns {Promise<{allowed: boolean, remaining: number, resetAt: number}>}
  */
@@ -33,10 +32,8 @@ async function checkRateLimit(userId, feature, tier) {
 
   // Adjust feature name based on tier
   let featureKey = feature;
-  if (feature === 'photos' && tierKey === 'pro') {
+  if (feature === 'photos') {
     featureKey = 'photos_per_day';
-  } else if (feature === 'photos') {
-    featureKey = 'photos_per_week';
   } else if (feature === 'foody_finds') {
     featureKey = 'foody_finds_per_month';
   }
@@ -88,10 +85,8 @@ async function incrementUsage(userId, feature, tier) {
   const tierKey = tier === 'pro' ? 'pro' : 'free';
 
   let featureKey = feature;
-  if (feature === 'photos' && tierKey === 'pro') {
+  if (feature === 'photos') {
     featureKey = 'photos_per_day';
-  } else if (feature === 'photos') {
-    featureKey = 'photos_per_week';
   } else if (feature === 'foody_finds') {
     featureKey = 'foody_finds_per_month';
   }
@@ -188,10 +183,8 @@ async function checkAndIncrement(userId, feature, tier) {
   const tierKey = tier === 'pro' ? 'pro' : 'free';
 
   let featureKey = feature;
-  if (feature === 'photos' && tierKey === 'pro') {
+  if (feature === 'photos') {
     featureKey = 'photos_per_day';
-  } else if (feature === 'photos') {
-    featureKey = 'photos_per_week';
   } else if (feature === 'foody_finds') {
     featureKey = 'foody_finds_per_month';
   }

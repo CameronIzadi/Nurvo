@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, FlatList, Image, TouchableOpacity, Modal, Dimensions, ViewToken } from 'react-native';
+import { View, StyleSheet, FlatList, Image, TouchableOpacity, Modal, Dimensions, ViewToken, Alert, Platform } from 'react-native';
 import { Text, ActivityIndicator, Button } from 'react-native-paper';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRoute, useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import * as MediaLibrary from 'expo-media-library';
+import ViewShot from 'react-native-view-shot';
 import { RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Animated, {
@@ -39,53 +41,53 @@ const UNLOCK_DELAY_MS = 600;
 const PALETTES = [
   {
     name: 'analyze',
-    colors: ['#4B19F2', '#2B0D9D', '#240A86'] as string[],
-    pulse: ['#6A34FF', '#3A1BB8', '#180A70'] as string[],
+    colors: ['#4B19F2', '#2B0D9D', '#240A86'] as const,
+    pulse: ['#6A34FF', '#3A1BB8', '#180A70'] as const,
   },
   {
     name: 'mealModal',
-    colors: ['#2A0C4E', '#5A23B2', '#6D28D9'] as string[],
-    pulse: ['#3A1264', '#7A36D1', '#8B4CFF'] as string[],
+    colors: ['#2A0C4E', '#5A23B2', '#6D28D9'] as const,
+    pulse: ['#3A1264', '#7A36D1', '#8B4CFF'] as const,
   },
   {
     name: 'pic4',
-    colors: ['#0f2027', '#203a43', '#2c5364'] as string[],
-    pulse: ['#1a2f37', '#2b4e5a', '#3b6e84'] as string[],
+    colors: ['#0f2027', '#203a43', '#2c5364'] as const,
+    pulse: ['#1a2f37', '#2b4e5a', '#3b6e84'] as const,
   },
   {
     name: 'pic5',
-    colors: ['#1f4037', '#99f2c8'] as string[],
-    pulse: ['#2a5b4c', '#b9f9db'] as string[],
+    colors: ['#1f4037', '#99f2c8'] as const,
+    pulse: ['#2a5b4c', '#b9f9db'] as const,
   },
   {
     name: 'darkOcean',
-    colors: ['#373b44', '#4286f4'] as string[],
-    pulse: ['#2f343d', '#5a97ff'] as string[],
+    colors: ['#373b44', '#4286f4'] as const,
+    pulse: ['#2f343d', '#5a97ff'] as const,
   },
   {
     name: 'eveningSunshine',
-    colors: ['#b92b27', '#1565c0'] as string[],
-    pulse: ['#c63a36', '#2a74d6'] as string[],
+    colors: ['#b92b27', '#1565c0'] as const,
+    pulse: ['#c63a36', '#2a74d6'] as const,
   },
   {
     name: 'neuromancer',
-    colors: ['#f953c6', '#b91d73'] as string[],
-    pulse: ['#ff6cd1', '#cf2b88'] as string[],
+    colors: ['#f953c6', '#b91d73'] as const,
+    pulse: ['#ff6cd1', '#cf2b88'] as const,
   },
   {
     name: 'azurLane',
-    colors: ['#7F7FD5', '#86A8E7', '#91EAE4'] as string[],
-    pulse: ['#6d6fd1', '#7e9fe3', '#7fe6df'] as string[],
+    colors: ['#7F7FD5', '#86A8E7', '#91EAE4'] as const,
+    pulse: ['#6d6fd1', '#7e9fe3', '#7fe6df'] as const,
   },
   {
     name: 'witchingHour',
-    colors: ['#c31432', '#240b36'] as string[],
-    pulse: ['#d4253f', '#341248'] as string[],
+    colors: ['#c31432', '#240b36'] as const,
+    pulse: ['#d4253f', '#341248'] as const,
   },
   {
     name: 'ultraViolet',
-    colors: ['#654ea3', '#eaafc8'] as string[],
-    pulse: ['#745bb2', '#f0bdd2'] as string[],
+    colors: ['#654ea3', '#eaafc8'] as const,
+    pulse: ['#745bb2', '#f0bdd2'] as const,
   },
 ];
 
@@ -124,8 +126,8 @@ const RecapGradientAnimated = React.memo(({
   rotation,
   style,
 }: {
-  colors: string[];
-  pulseColors: string[];
+  colors: readonly string[];
+  pulseColors: readonly string[];
   progress: SharedValue<number>;
   rotation: SharedValue<number>;
   style?: any;
@@ -162,9 +164,9 @@ const RecapGradientAnimated = React.memo(({
   );
 });
 
-const RecapGradientStatic = React.memo(({ colors }: { colors: string[] }) => (
+const RecapGradientStatic = React.memo(({ colors }: { colors: readonly string[] }) => (
   <LinearGradient
-    colors={colors}
+    colors={colors as unknown as [string, string, ...string[]]}
     start={{ x: 0.1, y: 0.1 }}
     end={{ x: 0.9, y: 0.9 }}
     style={styles.gradientFill}
@@ -194,7 +196,7 @@ type Recap = {
 
 type WeeklyRecapRouteProp = RouteProp<TrendsStackParamList, 'WeeklyRecap'>;
 
-type RecapStepType = 'intro' | 'best' | 'tough' | 'rating';
+type RecapStepType = 'intro' | 'best' | 'tough' | 'rating' | 'share';
 
 type StepData = {
   key: string;
@@ -202,6 +204,366 @@ type StepData = {
   palette: string[];
   pulsePalette: string[];
 };
+
+// Share step component with ViewShot capture
+const ShareStep = React.memo(({
+  palette,
+  recap,
+  recapWeekRange,
+  insetsTop,
+  insetsBottom,
+  onClose,
+  onSaveComplete,
+}: {
+  palette: string[];
+  recap: Recap | null;
+  recapWeekRange: string;
+  insetsTop: number;
+  insetsBottom: number;
+  onClose: () => void;
+  onSaveComplete: () => void;
+}) => {
+  const viewShotRef = useRef<ViewShot>(null);
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async () => {
+    if (saving) return;
+
+    try {
+      setSaving(true);
+
+      // Request permissions
+      const { status } = await MediaLibrary.requestPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert(
+          'Permission Required',
+          'Please allow access to your photo library to save your recap.',
+          [{ text: 'OK' }]
+        );
+        setSaving(false);
+        return;
+      }
+
+      // Capture the view
+      if (viewShotRef.current?.capture) {
+        const uri = await viewShotRef.current.capture();
+
+        // Save to camera roll
+        await MediaLibrary.saveToLibraryAsync(uri);
+
+        Alert.alert(
+          'Saved!',
+          'Your weekly recap has been saved to your photos.',
+          [{ text: 'OK', onPress: onSaveComplete }]
+        );
+      }
+    } catch (error) {
+      console.error('Save error:', error);
+      Alert.alert('Error', 'Failed to save your recap. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <View style={styles.stepContainer}>
+      {/* Background gradient - must be absolutely positioned */}
+      <LinearGradient
+        colors={palette as unknown as [string, string, ...string[]]}
+        start={{ x: 0.1, y: 0.1 }}
+        end={{ x: 0.9, y: 0.9 }}
+        style={[StyleSheet.absoluteFillObject]}
+      />
+      <View style={styles.gradientShade} />
+
+      {/* Share Header */}
+      <View style={[styles.shareHeader, { paddingTop: 12 + insetsTop }]}>
+        <View style={styles.shareHeaderSpacer} />
+        <Text style={styles.shareHeaderTitle}>Share</Text>
+        <TouchableOpacity
+          style={styles.closeButton}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+        >
+          <MaterialCommunityIcons name="close" size={20} color="#F8F7FF" />
+        </TouchableOpacity>
+      </View>
+
+      {/* Zoomed Out Card Preview */}
+      <View style={styles.shareCardContainer}>
+        <View style={styles.shareCardWrapper}>
+          <ViewShot
+            ref={viewShotRef}
+            options={{ format: 'png', quality: 1 }}
+            style={styles.viewShotContainer}
+          >
+            <LinearGradient
+              colors={palette as unknown as [string, string, ...string[]]}
+              start={{ x: 0.2, y: 0 }}
+              end={{ x: 0.8, y: 1 }}
+              style={styles.shareCardGradient}
+            >
+              {/* Week Header */}
+              <Text style={styles.shareCardWeekTitle}>
+                {recapWeekRange ? `Week of ${recapWeekRange}` : 'Weekly Recap'}
+              </Text>
+
+              {/* Best Meal Section */}
+              {recap?.best_meal?.name && (
+                <View style={styles.shareCardSection}>
+                  <View style={styles.shareCardSectionHeader}>
+                    <Text style={styles.shareCardEmoji}>🏆</Text>
+                    <Text style={styles.shareCardSectionLabel}>Best Meal</Text>
+                  </View>
+                  {recap.best_meal.image_url && (
+                    <Image
+                      source={{ uri: recap.best_meal.image_url }}
+                      style={styles.shareCardImage}
+                    />
+                  )}
+                  <Text style={styles.shareCardMealName}>{recap.best_meal.name}</Text>
+                </View>
+              )}
+
+              {/* Toughest Meal Section */}
+              {recap?.worst_meal?.name && (
+                <View style={styles.shareCardSection}>
+                  <View style={styles.shareCardSectionHeader}>
+                    <Text style={styles.shareCardEmoji}>💪</Text>
+                    <Text style={styles.shareCardSectionLabel}>Toughest Meal</Text>
+                  </View>
+                  {recap.worst_meal.image_url && (
+                    <Image
+                      source={{ uri: recap.worst_meal.image_url }}
+                      style={styles.shareCardImage}
+                    />
+                  )}
+                  <Text style={styles.shareCardMealName}>{recap.worst_meal.name}</Text>
+                </View>
+              )}
+
+              {/* Rating Section */}
+              <View style={styles.shareCardRatingSection}>
+                <Text style={styles.shareCardRatingLabel}>Weekly Rating</Text>
+                <Text style={styles.shareCardRatingValue}>
+                  {recap?.rating ?? '--'}
+                  <Text style={styles.shareCardRatingUnit}>/10</Text>
+                </Text>
+              </View>
+
+              {/* App Branding */}
+              <Text style={styles.shareCardBranding}>Nurvo</Text>
+            </LinearGradient>
+          </ViewShot>
+        </View>
+      </View>
+
+      {/* Save Button */}
+      <View style={[styles.shareBottomBar, { paddingBottom: insetsBottom + 16 }]}>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={handleSave}
+          disabled={saving}
+          style={[styles.saveButton, saving && styles.saveButtonDisabled]}
+          accessibilityRole="button"
+          accessibilityLabel="Save to photos"
+        >
+          <MaterialCommunityIcons
+            name="download"
+            size={20}
+            color={saving ? 'rgba(248,247,255,0.5)' : '#14141C'}
+            style={styles.saveButtonIcon}
+          />
+          <Text style={[styles.saveButtonText, saving && styles.saveButtonTextDisabled]}>
+            {saving ? 'Saving...' : 'Save to Photos'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+});
+
+// Separated component for performance optimization
+const StepItem = React.memo(({
+  item,
+  index,
+  activeIndex,
+  recap,
+  recapWeekRange,
+  onUnlock,
+  onImagePress,
+  insetsTop,
+  onClose,
+  gradientProgress,
+  rotationProgress,
+  driftStyle
+}: {
+  item: StepData;
+  index: number;
+  activeIndex: number;
+  recap: Recap | null;
+  recapWeekRange: string;
+  onUnlock: (index: number) => void;
+  onImagePress: (meal: MealDetail) => void;
+  insetsTop: number;
+  onClose: () => void;
+  gradientProgress: SharedValue<number>;
+  rotationProgress: SharedValue<number>;
+  driftStyle: any;
+}) => {
+  const isActive = index === activeIndex;
+
+  // Animation values for this specific step's content
+  const titleOpacity = useSharedValue(0);
+  const subtitleOpacity = useSharedValue(0);
+  const detailOpacity = useSharedValue(0);
+  const detailScale = useSharedValue(0.88);
+
+  useEffect(() => {
+    if (isActive) {
+      const isIntro = item.type === 'intro';
+      const initialDelay = isIntro ? 1200 : 600;
+
+      titleOpacity.value = withDelay(initialDelay, withTiming(1, { duration: 800 }));
+      subtitleOpacity.value = withDelay(initialDelay + 1500, withTiming(1, { duration: 800 }));
+
+      detailOpacity.value = withDelay(initialDelay + 3200, withTiming(1, { duration: 800 }));
+
+      if (isIntro) {
+        detailScale.value = withDelay(initialDelay + 3200, withTiming(1, { duration: 1000, easing: Easing.out(Easing.back(1.2)) }));
+      } else {
+        detailScale.value = withDelay(initialDelay + 3200, withTiming(1, { duration: 800 }));
+      }
+
+      // Signal unlock after animations
+      const unlockTimer = setTimeout(() => {
+        onUnlock(index);
+      }, initialDelay + 5000);
+
+      return () => clearTimeout(unlockTimer);
+    }
+  }, [isActive, item.type, onUnlock, index]);
+
+  const animatedTitleStyle = useAnimatedStyle(() => ({ opacity: titleOpacity.value }));
+  const animatedSubtitleStyle = useAnimatedStyle(() => ({ opacity: subtitleOpacity.value }));
+  const animatedDetailStyle = useAnimatedStyle(() => ({
+    opacity: detailOpacity.value,
+    transform: [{ scale: detailScale.value }]
+  }));
+  const animatedDetailFadeStyle = useAnimatedStyle(() => ({ opacity: detailOpacity.value }));
+
+  return (
+    <View style={styles.stepContainer}>
+      <Animated.View style={[styles.gradientMotion, isActive && driftStyle]}>
+        {isActive ? (
+          <RecapGradientAnimated
+            colors={item.palette}
+            pulseColors={item.pulsePalette}
+            progress={gradientProgress}
+            rotation={rotationProgress}
+          />
+        ) : (
+          <RecapGradientStatic colors={item.palette} />
+        )}
+      </Animated.View>
+      <View style={styles.gradientShade} />
+
+      <View style={[styles.stepHeader, { paddingTop: 12 + insetsTop }]}>
+        <TouchableOpacity
+          style={styles.closeButton}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close weekly recap"
+        >
+          <MaterialCommunityIcons name="close" size={20} color="#F8F7FF" />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.stepBody}>
+        {item.type === 'intro' && (
+          <View style={[styles.centerStack, styles.introStack]}>
+            <Animated.Text style={[styles.heroTitle, animatedTitleStyle]}>Weekly Recap</Animated.Text>
+            <Animated.Text style={[styles.heroSubtitle, animatedSubtitleStyle]}
+            >{recapWeekRange ? `Week of ${recapWeekRange}` : 'Last week'}</Animated.Text>
+            <Animated.Text style={[styles.heroTagline, animatedDetailStyle]}>Let's see how you did this week!</Animated.Text>
+          </View>
+        )}
+
+        {item.type === 'best' && recap?.best_meal && (
+          <View style={styles.cardStack}>
+            <Animated.Text style={[styles.sectionLabel, animatedTitleStyle]}>BEST MEAL</Animated.Text>
+            <Animated.Text style={[styles.sectionTitle, animatedSubtitleStyle]}
+            >{recap.best_meal.name}</Animated.Text>
+            <Animated.Text style={[styles.sectionBody, animatedDetailFadeStyle]}
+            >{recap.best_meal.reason}</Animated.Text>
+            {recap.best_meal.image_url ? (
+              <Animated.View style={[styles.mealImageWrap, animatedDetailFadeStyle]}
+              >
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => onImagePress(recap.best_meal!)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`View photo for ${recap.best_meal.name}`}
+                >
+                  <Image source={{ uri: recap.best_meal.image_url }} style={styles.mealImage} />
+                </TouchableOpacity>
+              </Animated.View>
+            ) : null}
+          </View>
+        )}
+
+        {item.type === 'tough' && recap?.worst_meal && (
+          <View style={styles.cardStack}>
+            <Animated.Text style={[styles.sectionLabel, animatedTitleStyle]}>TOUGHEST MEAL</Animated.Text>
+            <Animated.Text style={[styles.sectionTitle, animatedSubtitleStyle]}
+            >{recap.worst_meal.name}</Animated.Text>
+            <Animated.Text style={[styles.sectionBody, animatedDetailFadeStyle]}
+            >{recap.worst_meal.reason}</Animated.Text>
+            {recap.worst_meal.image_url ? (
+              <Animated.View style={[styles.mealImageWrap, animatedDetailFadeStyle]}
+              >
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => onImagePress(recap.worst_meal!)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`View photo for ${recap.worst_meal.name}`}
+                >
+                  <Image source={{ uri: recap.worst_meal.image_url }} style={styles.mealImage} />
+                </TouchableOpacity>
+              </Animated.View>
+            ) : null}
+          </View>
+        )}
+
+        {item.type === 'rating' && (
+          <View style={styles.cardStack}>
+            <Animated.Text style={[styles.sectionLabel, animatedTitleStyle]}>WEEKLY RATING</Animated.Text>
+            <Animated.Text style={[styles.ratingValue, animatedSubtitleStyle]}
+            >{recap?.rating ?? '--'}<Text style={styles.ratingUnit}>/10</Text></Animated.Text>
+            <Animated.View style={animatedDetailFadeStyle}>
+              {recap?.summary ? (
+                <Text style={styles.sectionBody}>{recap.summary}</Text>
+              ) : null}
+              {recap?.notes?.length ? (
+                <View style={styles.notesList}>
+                  {recap.notes.map((note, noteIndex) => (
+                    <View key={`note-${noteIndex}`} style={styles.noteRow}>
+                      <View style={styles.noteDot} />
+                      <Text style={styles.noteText}>{note}</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <Text style={styles.sectionBody}>No notes this week. Keep logging to see more insight.</Text>
+              )}
+            </Animated.View>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+});
 
 export default function WeeklyRecapScreen() {
   const { theme, appColors } = useTheme();
@@ -264,6 +626,7 @@ export default function WeeklyRecapScreen() {
     if (recap?.best_meal?.name) types.push('best');
     if (recap?.worst_meal?.name) types.push('tough');
     types.push('rating');
+    types.push('share');
     return types;
   }, [recap]);
 
@@ -396,6 +759,21 @@ export default function WeeklyRecapScreen() {
   }));
 
   const renderItem = useCallback(({ item, index }: { item: StepData; index: number }) => {
+    // Use ShareStep for the share screen
+    if (item.type === 'share') {
+      return (
+        <ShareStep
+          palette={[...item.palette]}
+          recap={recap}
+          recapWeekRange={recapWeekRange}
+          insetsTop={insets.top}
+          insetsBottom={insets.bottom}
+          onClose={() => navigation.goBack()}
+          onSaveComplete={() => navigation.goBack()}
+        />
+      );
+    }
+
     return (
       <StepItem
         item={item}
@@ -412,7 +790,7 @@ export default function WeeklyRecapScreen() {
         driftStyle={driftStyle}
       />
     );
-  }, [activeIndex, recap, recapWeekRange, unlockStep, insets.top, navigation, gradientProgress, rotationProgress, driftStyle]);
+  }, [activeIndex, recap, recapWeekRange, unlockStep, insets.top, insets.bottom, navigation, gradientProgress, rotationProgress, driftStyle]);
 
   if (loading) {
     return (
@@ -497,7 +875,9 @@ export default function WeeklyRecapScreen() {
     );
   }
 
-  const canContinue = stepUnlocked[activeIndex];
+  // Share step is always "unlocked" since it has its own UI controls
+  const isShareStep = steps[activeIndex]?.type === 'share';
+  const canContinue = isShareStep || stepUnlocked[activeIndex];
 
   return (
     <SafeAreaView style={styles.container} edges={[]}>
@@ -518,18 +898,21 @@ export default function WeeklyRecapScreen() {
           windowSize={3}
         />
 
-        <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 16 }]}>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={handleContinue}
-            disabled={!canContinue}
-            style={[styles.continueButton, !canContinue && styles.continueButtonDisabled]}
-            accessibilityRole="button"
-            accessibilityLabel="Continue"
-          >
-            <Text style={[styles.continueText, !canContinue && styles.continueTextDisabled]}>Continue</Text>
-          </TouchableOpacity>
-        </View>
+        {/* Hide bottom bar on share step - it has its own save button */}
+        {steps[activeIndex]?.type !== 'share' && (
+          <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 16 }]}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={handleContinue}
+              disabled={!canContinue}
+              style={[styles.continueButton, !canContinue && styles.continueButtonDisabled]}
+              accessibilityRole="button"
+              accessibilityLabel="Continue"
+            >
+              <Text style={[styles.continueText, !canContinue && styles.continueTextDisabled]}>Continue</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </Animated.View>
 
       <Modal visible={!!selectedMeal} transparent animationType="fade" onRequestClose={() => setSelectedMeal(null)}>
@@ -557,194 +940,6 @@ export default function WeeklyRecapScreen() {
     </SafeAreaView>
   );
 }
-
-// Separated component for performance optimization
-const StepItem = React.memo(({ 
-  item, 
-  index, 
-  activeIndex, 
-  recap, 
-  recapWeekRange, 
-  onUnlock, 
-  onImagePress,
-  insetsTop,
-  onClose,
-  gradientProgress,
-  rotationProgress,
-  driftStyle
-}: {
-  item: StepData;
-  index: number;
-  activeIndex: number;
-  recap: Recap | null;
-  recapWeekRange: string;
-  onUnlock: (index: number) => void;
-  onImagePress: (meal: MealDetail) => void;
-  insetsTop: number;
-  onClose: () => void;
-  gradientProgress: SharedValue<number>;
-  rotationProgress: SharedValue<number>;
-  driftStyle: any;
-}) => {
-  const isActive = index === activeIndex;
-  
-  // Animation values for this specific step's content
-  const titleOpacity = useSharedValue(0);
-  const subtitleOpacity = useSharedValue(0);
-  const detailOpacity = useSharedValue(0);
-  const detailScale = useSharedValue(0.88);
-
-  useEffect(() => {
-    if (isActive) {
-      const isIntro = item.type === 'intro';
-      const initialDelay = isIntro ? 1200 : 600;
-      
-      titleOpacity.value = withDelay(initialDelay, withTiming(1, { duration: 800 }));
-      subtitleOpacity.value = withDelay(initialDelay + 1500, withTiming(1, { duration: 800 }));
-      
-      detailOpacity.value = withDelay(initialDelay + 3200, withTiming(1, { duration: 800 }));
-      
-      if (isIntro) {
-        detailScale.value = withDelay(initialDelay + 3200, withTiming(1, { duration: 1000, easing: Easing.out(Easing.back(1.2)) }));
-      } else {
-        detailScale.value = withDelay(initialDelay + 3200, withTiming(1, { duration: 800 }));
-      }
-
-      // Signal unlock after animations
-      // Last animation starts at initialDelay + 3200 and takes ~1000ms
-      // We want a delay AFTER that before button unlocks.
-      const unlockTimer = setTimeout(() => {
-        onUnlock(index);
-      }, initialDelay + 5000);
-      
-      return () => clearTimeout(unlockTimer);
-    } else {
-      if (titleOpacity.value === 0) {
-        // If never shown, stay hidden
-      }
-    }
-  }, [isActive, item.type, onUnlock, index]);
-
-  const animatedTitleStyle = useAnimatedStyle(() => ({ opacity: titleOpacity.value }));
-  const animatedSubtitleStyle = useAnimatedStyle(() => ({ opacity: subtitleOpacity.value }));
-  const animatedDetailStyle = useAnimatedStyle(() => ({ 
-    opacity: detailOpacity.value,
-    transform: [{ scale: detailScale.value }] 
-  }));
-  // Special style for non-scaling details
-  const animatedDetailFadeStyle = useAnimatedStyle(() => ({ opacity: detailOpacity.value }));
-
-  return (
-    <View style={styles.stepContainer}>
-      <Animated.View style={[styles.gradientMotion, isActive && driftStyle]}>
-        {isActive ? (
-          <RecapGradientAnimated
-            colors={item.palette}
-            pulseColors={item.pulsePalette}
-            progress={gradientProgress}
-            rotation={rotationProgress}
-          />
-        ) : (
-          <RecapGradientStatic colors={item.palette} />
-        )}
-      </Animated.View>
-      <View style={styles.gradientShade} />
-
-      <View style={[styles.stepHeader, { paddingTop: 12 + insetsTop }]}>
-        <TouchableOpacity
-          style={styles.closeButton}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close weekly recap"
-        >
-          <MaterialCommunityIcons name="close" size={20} color="#F8F7FF" />
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.stepBody}>
-        {item.type === 'intro' && (
-          <View style={[styles.centerStack, styles.introStack]}>
-            <Animated.Text style={[styles.heroTitle, animatedTitleStyle]}>Weekly Recap</Animated.Text>
-            <Animated.Text style={[styles.heroSubtitle, animatedSubtitleStyle]}
-            >{recapWeekRange ? `Week of ${recapWeekRange}` : 'Last week'}</Animated.Text>
-            <Animated.Text style={[styles.heroTagline, animatedDetailStyle]}>Let's see how you did this week!</Animated.Text>
-          </View>
-        )}
-
-        {item.type === 'best' && recap?.best_meal && (
-          <View style={styles.cardStack}>
-            <Animated.Text style={[styles.sectionLabel, animatedTitleStyle]}>BEST MEAL</Animated.Text>
-            <Animated.Text style={[styles.sectionTitle, animatedSubtitleStyle]}
-            >{recap.best_meal.name}</Animated.Text>
-            <Animated.Text style={[styles.sectionBody, animatedDetailFadeStyle]}
-            >{recap.best_meal.reason}</Animated.Text>
-            {recap.best_meal.image_url ? (
-              <Animated.View style={[styles.mealImageWrap, animatedDetailFadeStyle]}
-              >
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={() => onImagePress(recap.best_meal!)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`View photo for ${recap.best_meal.name}`}
-                >
-                  <Image source={{ uri: recap.best_meal.image_url }} style={styles.mealImage} />
-                </TouchableOpacity>
-              </Animated.View>
-            ) : null}
-          </View>
-        )}
-
-        {item.type === 'tough' && recap?.worst_meal && (
-          <View style={styles.cardStack}>
-            <Animated.Text style={[styles.sectionLabel, animatedTitleStyle]}>TOUGHEST MEAL</Animated.Text>
-            <Animated.Text style={[styles.sectionTitle, animatedSubtitleStyle]}
-            >{recap.worst_meal.name}</Animated.Text>
-            <Animated.Text style={[styles.sectionBody, animatedDetailFadeStyle]}
-            >{recap.worst_meal.reason}</Animated.Text>
-            {recap.worst_meal.image_url ? (
-              <Animated.View style={[styles.mealImageWrap, animatedDetailFadeStyle]}
-              >
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={() => onImagePress(recap.worst_meal!)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`View photo for ${recap.worst_meal.name}`}
-                >
-                  <Image source={{ uri: recap.worst_meal.image_url }} style={styles.mealImage} />
-                </TouchableOpacity>
-              </Animated.View>
-            ) : null}
-          </View>
-        )}
-
-        {item.type === 'rating' && (
-          <View style={styles.cardStack}>
-            <Animated.Text style={[styles.sectionLabel, animatedTitleStyle]}>WEEKLY RATING</Animated.Text>
-            <Animated.Text style={[styles.ratingValue, animatedSubtitleStyle]}
-            >{recap?.rating ?? '--'}<Text style={styles.ratingUnit}>/10</Text></Animated.Text>
-            <Animated.View style={animatedDetailFadeStyle}>
-              {recap?.summary ? (
-                <Text style={styles.sectionBody}>{recap.summary}</Text>
-              ) : null}
-              {recap?.notes?.length ? (
-                <View style={styles.notesList}>
-                  {recap.notes.map((note, noteIndex) => (
-                    <View key={`note-${noteIndex}`} style={styles.noteRow}>
-                      <View style={styles.noteDot} />
-                      <Text style={styles.noteText}>{note}</Text>
-                    </View>
-                  ))}
-                </View>
-              ) : (
-                <Text style={styles.sectionBody}>No notes this week. Keep logging to see more insight.</Text>
-              )}
-            </Animated.View>
-          </View>
-        )}
-      </View>
-    </View>
-  );
-});
 
 const styles = StyleSheet.create({
   container: {
@@ -983,5 +1178,147 @@ const styles = StyleSheet.create({
     width: '100%',
     height: SCREEN_WIDTH - 32,
     borderRadius: 16,
+  },
+  // Share Step Styles
+  shareHeader: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  shareHeaderSpacer: {
+    width: 34,
+  },
+  shareHeaderTitle: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 17,
+    color: '#F8F7FF',
+  },
+  shareCardContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 32,
+  },
+  shareCardWrapper: {
+    transform: [{ scale: 0.85 }],
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.4,
+    shadowRadius: 24,
+    elevation: 20,
+  },
+  viewShotContainer: {
+    borderRadius: 24,
+    overflow: 'hidden',
+  },
+  shareCardGradient: {
+    width: SCREEN_WIDTH * 0.82,
+    paddingVertical: 28,
+    paddingHorizontal: 24,
+    borderRadius: 24,
+    alignItems: 'center',
+  },
+  shareCardWeekTitle: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 22,
+    color: '#F8F7FF',
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  shareCardSection: {
+    width: '100%',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+    alignItems: 'center',
+  },
+  shareCardSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  shareCardEmoji: {
+    fontSize: 18,
+  },
+  shareCardSectionLabel: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 14,
+    color: 'rgba(248,247,255,0.85)',
+    letterSpacing: 0.5,
+  },
+  shareCardImage: {
+    width: '100%',
+    height: 120,
+    borderRadius: 12,
+    marginBottom: 10,
+  },
+  shareCardMealName: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 16,
+    color: '#F8F7FF',
+    textAlign: 'center',
+  },
+  shareCardRatingSection: {
+    width: '100%',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 16,
+    paddingVertical: 18,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  shareCardRatingLabel: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 14,
+    color: 'rgba(248,247,255,0.8)',
+    marginBottom: 4,
+  },
+  shareCardRatingValue: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 36,
+    color: '#F8F7FF',
+  },
+  shareCardRatingUnit: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 16,
+    color: 'rgba(248,247,255,0.7)',
+  },
+  shareCardBranding: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 16,
+    color: 'rgba(248,247,255,0.6)',
+    marginTop: 18,
+    letterSpacing: 1,
+  },
+  shareBottomBar: {
+    paddingHorizontal: 24,
+    paddingTop: 16,
+  },
+  saveButton: {
+    backgroundColor: 'rgba(255,255,255,0.92)',
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    gap: 8,
+  },
+  saveButtonDisabled: {
+    backgroundColor: 'rgba(255,255,255,0.18)',
+  },
+  saveButtonIcon: {
+    marginRight: 2,
+  },
+  saveButtonText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 16,
+    color: '#14141C',
+  },
+  saveButtonTextDisabled: {
+    color: 'rgba(248,247,255,0.5)',
   },
 });

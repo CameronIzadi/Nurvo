@@ -70,14 +70,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.header}>
-            <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>
-              Welcome back
-            </Text>
-            <Text variant="bodyLarge" style={[styles.subtitle, { color: onboardingColors.textMuted }]}>
-              Log in to keep your nutrition on track.
-            </Text>
-          </View>
 
           <View style={styles.formContainer}>
             <View style={styles.inputWrapper}>
@@ -177,17 +169,10 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: 24,
   },
-  header: {
-    marginBottom: 40,
-  },
-  title: {
-    fontWeight: '700',
-    marginBottom: 12,
-  },
-  subtitle: {},
   formContainer: {
     flex: 1,
     gap: 24,
+    paddingTop: 20,
   },
   inputWrapper: {
     gap: 8,

@@ -1,21 +1,29 @@
-# Ophem
+# Nurvo
 
-Ophem is an AI-powered fitness tracking app that generates personalized diet and exercise programs, analyzes meal photos, and provides weekly weight projections and coaching chat.
+Nurvo is an AI-powered nutrition tracking app that analyzes meal photos, provides personalized daily targets, weekly weight projections, and restaurant recommendations through "Foody Finds".
+
+## Features
+
+- **Photo-based Meal Logging**: Snap a photo, get instant nutritional analysis via Gemini AI
+- **Personalized Targets**: Daily calorie and macro targets based on your goals
+- **Weekly Projections**: See projected weight change without daily weigh-ins
+- **Foody Finds (Pro)**: AI-powered restaurant recommendations with menu guidance
+- **Weekly Recap (Pro)**: AI-generated summary with best/toughest meals and rating
+- **Streaks & Leaderboards**: Stay motivated with friends
 
 ## Repo Structure
 
 - `backend/`: AWS Lambda + API Gateway (Serverless Framework)
 - `mobile-app/`: React Native + Expo client
 - `database/`: PostgreSQL migrations
-- `PROJECT_PLAN.md`: Product and technical plan
 
 ## Tech Stack
 
-- Mobile: React Native, Expo, React Navigation, React Native Paper
-- Backend: Node.js (AWS Lambda), API Gateway, Serverless Framework
-- Database: PostgreSQL (RDS)
-- AI: Google Gemini (via `@google/generative-ai`)
-- Payments: RevenueCat (webhook handler)
+- **Mobile**: React Native, Expo, React Navigation, React Native Paper, Reanimated
+- **Backend**: Node.js (AWS Lambda), API Gateway, Serverless Framework
+- **Database**: PostgreSQL (RDS), DynamoDB (caching, rate limits)
+- **AI**: Google Gemini via Vertex AI
+- **Payments**: RevenueCat
 
 ## Local Setup
 
@@ -28,67 +36,61 @@ Ophem is an AI-powered fitness tracking app that generates personalized diet and
 
 ### Backend
 
-1) Install deps:
 ```bash
 cd backend
 npm install
 ```
 
-2) Create `backend/.env`:
+Create `backend/.env`:
 ```
 DB_HOST=...
 DB_NAME=...
 DB_USER=...
 DB_PASSWORD=...
 JWT_SECRET=...
-GEMINI_API_KEY=...
+GOOGLE_CLOUD_PROJECT=...
+GOOGLE_APPLICATION_CREDENTIALS_JSON=...
+GOOGLE_MAPS_API_KEY=...
 REVENUECAT_WEBHOOK_SECRET=...
 ```
 
-3) Run locally:
+Run locally:
 ```bash
 npm run local
 ```
 
 ### Mobile App
 
-1) Install deps:
 ```bash
 cd mobile-app
 npm install
 ```
 
-2) Create `mobile-app/.env`:
+Create `mobile-app/.env`:
 ```
-EXPO_PUBLIC_API_URL=https://6mq9m6raoe.execute-api.us-east-1.amazonaws.com/staging
+EXPO_PUBLIC_API_URL=https://your-api-gateway-url/staging
 EXPO_PUBLIC_REVENUECAT_API_KEY=your_revenuecat_public_sdk_key
 ```
 
-3) Start Expo:
+Start Expo:
 ```bash
 npm run start
 ```
 
 ## Database Migrations
 
-- New DB: run `database/migrations/001_initial_schema.sql`.
-- Existing DB alignment: run `database/migrations/002_align_schema.sql`.
+Run migrations in order from `database/migrations/`.
 
-Example:
-```bash
-psql -h <host> -U <user> -d <db> -f database/migrations/002_align_schema.sql
-```
-
-## Deploy (staging)
+## Deploy
 
 ```bash
 cd backend
-serverless deploy --stage staging --aws-profile <profile>
+npx serverless deploy --stage staging --aws-profile your-profile
 ```
 
-## Notes
+## Rate Limits
 
-- API Gateway limits Lambda timeouts to 30s for HTTP endpoints.
-- `updateUsage` and `getUsage` are intentionally outside the VPC so they can reach DynamoDB without a NAT/VPC endpoint.
-- RevenueCat webhook signature is enforced when `REVENUECAT_WEBHOOK_SECRET` is set.
-- Smoke tests create temporary users (e.g., `ophem-smoke-<timestamp>@example.com`); delete them from `users` if needed.
+| Tier | Photos | Foody Finds |
+|------|--------|-------------|
+| Free | 4/day  | 0/month     |
+| Pro  | 10/day | 28/month    |

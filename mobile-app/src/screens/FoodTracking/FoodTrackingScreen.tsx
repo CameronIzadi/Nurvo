@@ -84,7 +84,7 @@ export default function FoodTrackingScreen() {
   const previewFrameBorder = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(17,24,39,0.08)';
   const previewTitleColor = isDark ? '#F8F7FF' : '#1F2937';
   const previewActionsBackground = previewBackground;
-  const analyzeGradient = ['#4B19F2', '#2B0D9D', '#240A86'];
+  const analyzeGradient: readonly [string, string, ...string[]] = ['#4B19F2', '#2B0D9D', '#240A86'];
   const analyzeText = '#F8F7FF';
 
   const toggleFlash = () => {
@@ -275,7 +275,7 @@ export default function FoodTrackingScreen() {
     openAnalyzeSheet();
     try {
       const uploadInfo = await FileSystem.getInfoAsync(uri);
-      const uploadTotalBytes = typeof uploadInfo.size === 'number' ? uploadInfo.size : null;
+      const uploadTotalBytes = uploadInfo.exists && typeof uploadInfo.size === 'number' ? uploadInfo.size : null;
 
       // Extract extension robustly, handling query params and HEIC
       const uriWithoutQuery = uri.split('?')[0];
