@@ -39,6 +39,11 @@ export default function FoodyFindsNavigator() {
           color: theme.colors.onBackground,
         },
         headerShadowVisible: false,
+        headerBackTitleVisible: false,
+        headerLargeTitle: false,
+        contentStyle: {
+          paddingTop: 0,
+        },
       }}
     >
       <Stack.Screen
@@ -49,12 +54,12 @@ export default function FoodyFindsNavigator() {
       <Stack.Screen
         name="FoodyFindsResults"
         component={FoodyFindsResultsScreen}
-        options={{ title: 'Restaurants Near You' }}
+        options={{ title: 'Restaurants' }}
       />
       <Stack.Screen
         name="RestaurantDetail"
         component={RestaurantDetailScreen}
-        options={{ title: 'Menu Recommendations' }}
+        options={{ headerShown: false }}
       />
     </Stack.Navigator>
   );

@@ -1,5 +1,5 @@
 /**
- * Ophem Design System
+ * Nurvo Design System
  * Personality: Data-Driven Analyst + Encouraging Coach
  * "A smart friend who tracks everything precisely but celebrates your wins."
  */

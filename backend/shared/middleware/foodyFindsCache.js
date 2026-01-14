@@ -3,7 +3,7 @@ const AWS = require('aws-sdk');
 const dynamodb = new AWS.DynamoDB.DocumentClient();
 const TABLE_NAME =
   process.env.FOODY_FINDS_CACHE_TABLE || `ophem-foody-finds-cache-${process.env.STAGE || 'staging'}`;
-const PHOTO_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const PHOTO_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
 const MENU_TEXT_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 days - menus rarely change
 const REC_RESULT_TTL_MS = 60 * 60 * 1000; // 1 hour
 

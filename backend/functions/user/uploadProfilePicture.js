@@ -49,8 +49,9 @@ exports.handler = async (event) => {
       };
     }
 
-    // Use userId as filename to always overwrite previous picture
-    const key = `users/${userId}/profile.${extension}`;
+    // Use userId and timestamp as filename to avoid caching issues
+    const timestamp = Date.now();
+    const key = `users/${userId}/profile-${timestamp}.${extension}`;
     const uploadUrl = await s3.getSignedUrlPromise('putObject', {
       Bucket: bucket,
       Key: key,

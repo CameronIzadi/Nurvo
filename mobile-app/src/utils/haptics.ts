@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 
 /**
- * Haptic feedback utility for the Ophem app
+ * Haptic feedback utility for the Nurvo app
  *
  * Usage patterns:
  * - tap(): Light feedback for button taps

@@ -273,7 +273,7 @@ async function generateNextStep(context, tier = 'free') {
 
   const { goal, targetWeeklyChange, targetDailyCalories, todayTotals, mealWindow, mealsLogged } = context;
 
-  const prompt = `You are Ophem, an expert nutrition coach. Generate a short, actionable "next step" for today.
+  const prompt = `You are Nurvo, an expert nutrition coach. Generate a short, actionable "next step" for today.
 
 USER CONTEXT:
 - Goal: ${goal || 'maintain'}

@@ -22,7 +22,7 @@ import { useUpgradeNavigation } from '../../navigation/useUpgradeNavigation';
 import { colors } from '../../config/designSystem';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
-const TOP_GRADIENT_COLORS = ['#373b44', '#4286f4'];
+const TOP_GRADIENT_COLORS: readonly [string, string, ...string[]] = ['#373b44', '#4286f4'];
 const TOP_GRADIENT_HEIGHT = 300;
 const TOP_GRADIENT_SPACER = 48;
 const AnimatedPressable = RNAnimated.createAnimatedComponent(Pressable);
@@ -64,6 +64,18 @@ type ProjectionData = {
   target_change_per_week_lbs?: number | null;
   current_weight_kg?: number | null;
   projected_weight_kg?: number | null;
+};
+
+type WeightHistoryPoint = {
+  date: string;
+  weight: number;
+  days_logged: number;
+};
+
+type WeightHistoryData = {
+  starting_weight_lbs: number;
+  current_weight_lbs: number;
+  history: WeightHistoryPoint[];
 };
 
 type StatsRangeKey = '7d' | '30d' | '120d' | '1y';
@@ -249,6 +261,7 @@ export default function TrendsScreen() {
   const isPro = user?.tier === 'pro';
   const [trends, setTrends] = useState<TrendsData | null>(null);
   const [projection, setProjection] = useState<ProjectionData | null>(null);
+  const [weightHistory, setWeightHistory] = useState<WeightHistoryData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [weeklyRecaps, setWeeklyRecaps] = useState<WeeklyRecapSummary[]>([]);
@@ -288,9 +301,11 @@ export default function TrendsScreen() {
       if (response.success && response.dashboard?.trends) {
         setTrends(response.dashboard.trends);
         setProjection(response.dashboard.projection || null);
+        setWeightHistory(response.dashboard.weight_history || null);
       } else {
         setTrends(null);
         setProjection(null);
+        setWeightHistory(null);
       }
     } catch (err: any) {
       console.error('Trends fetch error:', err);
@@ -547,16 +562,25 @@ export default function TrendsScreen() {
 
   const dayLabels = WEEKDAY_LABELS;
   const todayIndex = trends?.today_index ?? -1;
-  // Calculate weight data for the new weight graph
-  // Starting weight from profile (in lbs), then add cumulative changes
-  const startingWeightLbs = user?.profile?.weight_kg ? user.profile.weight_kg * 2.205 : 0;
-  const weightGraphData = useMemo((): WeightDataPoint[] => {
-    if (!trends?.days || !startingWeightLbs) return [];
 
-    // Calculate cumulative weight change for each day
+  // Use weight history from API for the graph (historical weekly data)
+  const startingWeightLbs = weightHistory?.starting_weight_lbs || (user?.profile?.weight_kg ? user.profile.weight_kg * 2.205 : 0);
+  const currentWeightLbs = weightHistory?.current_weight_lbs || startingWeightLbs;
+
+  const weightGraphData = useMemo((): WeightDataPoint[] => {
+    // Use historical weight data if available
+    if (weightHistory?.history?.length) {
+      return weightHistory.history.map((point, index) => ({
+        date: point.date,
+        weight: point.weight,
+        label: `W${index + 1}`,
+      }));
+    }
+
+    // Fallback to current week trendDays if no history
+    if (!trends?.days || !startingWeightLbs) return [];
     let cumulativeChange = 0;
     return trends.days.map((day, index) => {
-      // Add each day's projected change to get cumulative
       cumulativeChange += day.projected_change_lbs;
       return {
         date: day.date,
@@ -564,15 +588,7 @@ export default function TrendsScreen() {
         label: dayLabels[index] || '',
       };
     });
-  }, [trends?.days, startingWeightLbs]);
-
-  // Calculate current weight (starting + all changes up to today)
-  const currentWeightLbs = useMemo(() => {
-    if (!weightGraphData.length || todayIndex < 0) return startingWeightLbs;
-    // Get weight at today's index (or last available)
-    const effectiveIndex = Math.min(todayIndex, weightGraphData.length - 1);
-    return weightGraphData[effectiveIndex]?.weight ?? startingWeightLbs;
-  }, [weightGraphData, todayIndex, startingWeightLbs]);
+  }, [weightHistory, trends?.days, startingWeightLbs]);
 
   const handleUpgrade = async () => {
     const didNavigate = openUpgrade();
@@ -588,7 +604,9 @@ export default function TrendsScreen() {
     if (rangeKey === statsRange) {
       return;
     }
-    if (!isPro) {
+    // Pro gating for 30d, 120d, 1y (7d is free)
+    if ((rangeKey === '30d' || rangeKey === '120d' || rangeKey === '1y') && !isPro) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       handleUpgrade();
       return;
     }
@@ -599,10 +617,16 @@ export default function TrendsScreen() {
     if (rangeKey === calorieRange) {
       return;
     }
+    // Pro gating for weekly and monthly
+    if ((rangeKey === 'weekly' || rangeKey === 'monthly') && !isPro) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      handleUpgrade();
+      return;
+    }
     setCalorieRange(rangeKey);
   };
 
-  const cardGradient = appColors.cardGradient;
+  const cardGradient = appColors.cardGradient as unknown as [string, string, ...string[]];
   const targetWeekly = projection?.target_change_per_week_lbs ?? trends?.target_weekly_change_lbs;
   const projectedWeekly = projection?.projected_change_lbs ?? null;
   const statsSnapshot = stats || { photos: 0, calories: 0, protein: 0, carbs: 0, fat: 0 };
@@ -947,6 +971,7 @@ export default function TrendsScreen() {
               <View style={[styles.calorieToggle, { backgroundColor: appColors.cardItem }]}>
                 {CALORIE_RANGES.map((range) => {
                   const isActive = calorieRange === range.key;
+                  const isLocked = !isPro && (range.key === 'weekly' || range.key === 'monthly');
                   return (
                     <PressableScale
                       key={range.key}
@@ -960,12 +985,17 @@ export default function TrendsScreen() {
                         },
                       ]}
                     >
-                      <Text
-                        variant="labelSmall"
-                        style={[styles.statsToggleText, { color: isActive ? appColors.text : appColors.textMuted }]}
-                      >
-                        {range.label}
-                      </Text>
+                      <View style={styles.toggleButtonContent}>
+                        {isLocked && (
+                          <MaterialCommunityIcons name="lock" size={12} color={appColors.textMuted} style={{ marginRight: 4 }} />
+                        )}
+                        <Text
+                          variant="labelSmall"
+                          style={[styles.statsToggleText, { color: isActive ? appColors.text : appColors.textMuted }]}
+                        >
+                          {range.label}
+                        </Text>
+                      </View>
                     </PressableScale>
                   );
                 })}
@@ -1191,6 +1221,8 @@ export default function TrendsScreen() {
                 startingWeight={startingWeightLbs}
                 currentWeight={currentWeightLbs}
                 unit="lbs"
+                isPro={isPro}
+                onUpgradePress={handleUpgrade}
               />
             </LinearGradient>
 
@@ -1201,6 +1233,7 @@ export default function TrendsScreen() {
               <View style={[styles.statsToggle, { backgroundColor: appColors.cardItem }]}>
                 {STATS_RANGES.map((range) => {
                   const isActive = statsRange === range.key;
+                  const isLocked = !isPro && (range.key === '30d' || range.key === '120d' || range.key === '1y');
                   return (
                     <PressableScale
                       key={range.key}
@@ -1214,15 +1247,20 @@ export default function TrendsScreen() {
                         },
                       ]}
                     >
-                      <Text
-                        variant="labelSmall"
-                        style={[
-                          styles.statsToggleText,
-                          { color: isActive ? appColors.text : appColors.textMuted },
-                        ]}
-                      >
-                        {range.label}
-                      </Text>
+                      <View style={styles.toggleButtonContent}>
+                        {isLocked && (
+                          <MaterialCommunityIcons name="lock" size={10} color={appColors.textMuted} style={{ marginRight: 2 }} />
+                        )}
+                        <Text
+                          variant="labelSmall"
+                          style={[
+                            styles.statsToggleText,
+                            { color: isActive ? appColors.text : appColors.textMuted },
+                          ]}
+                        >
+                          {range.label}
+                        </Text>
+                      </View>
                     </PressableScale>
                   );
                 })}
@@ -1610,6 +1648,11 @@ const styles = StyleSheet.create({
   },
   statsToggleText: {
     fontWeight: '600',
+  },
+  toggleButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   statsCard: {
     borderRadius: 20,

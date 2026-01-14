@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
-import { View, StyleSheet, Dimensions } from 'react-native';
+import { View, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -13,6 +13,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../navigation/RootNavigator';
 import { useUser } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
+import { getOnboardingColors } from '../../config/onboardingTheme';
 
 // Import SVGs
 import Apple from '../../../assets/splash-icons/apple.svg';
@@ -31,10 +33,6 @@ import Strawberry from '../../../assets/splash-icons/strawberry.svg';
 import Sushi from '../../../assets/splash-icons/sushi.svg';
 import Taco from '../../../assets/splash-icons/taco.svg';
 
-import { colors } from '../../config/designSystem';
-
-const { width, height } = Dimensions.get('window');
-
 const ICONS = [
   Apple, Avocado, Broccoli, Cheese, Chinese, Donut, Drink,
   Fries, Icecream, Orange, Pasta, Snackbar, Strawberry, Sushi, Taco
@@ -48,34 +46,39 @@ type IconConfig = {
   delay: number;
   durationUp: number;
   durationDown: number;
-  throwHeight: number;
+  throwHeightRatio: number; // Ratio of screen height
   drift: number;
   rotateEnd: number;
-  startX: number;
+  startXRatio: number; // Ratio of screen width
   scale: number;
 };
 
 type FlyingIconProps = {
   config: IconConfig;
+  screenHeight: number;
+  screenWidth: number;
 };
 
-const FlyingIcon = ({ config }: FlyingIconProps) => {
-  const translateY = useSharedValue(height);
-  const translateX = useSharedValue(config.startX);
+const FlyingIcon = ({ config, screenHeight, screenWidth }: FlyingIconProps) => {
+  const startX = config.startXRatio * (screenWidth - 130) + 20; // Calculate X based on width
+  const throwHeight = config.throwHeightRatio * screenHeight; // Calculate throw height
+
+  const translateY = useSharedValue(screenHeight);
+  const translateX = useSharedValue(startX);
   const rotate = useSharedValue(random(-30, 30));
   const scale = useSharedValue(config.scale);
-  
+
   useEffect(() => {
     // Go up (decelerate)
     translateY.value = withDelay(
       config.delay,
       withSequence(
-        withTiming(height - config.throwHeight, {
+        withTiming(screenHeight - throwHeight, {
           duration: config.durationUp,
           easing: Easing.out(Easing.quad),
         }),
         // Come down (accelerate)
-        withTiming(height + 150, {
+        withTiming(screenHeight + 150, {
           duration: config.durationDown,
           easing: Easing.in(Easing.quad),
         })
@@ -97,7 +100,7 @@ const FlyingIcon = ({ config }: FlyingIconProps) => {
         duration: config.durationUp + config.durationDown,
       })
     );
-  }, [config.delay, config.drift, config.durationDown, config.durationUp, config.rotateEnd, config.throwHeight, rotate, translateX, translateY]);
+  }, [config, screenHeight, throwHeight, rotate, translateX, translateY]);
 
   const animatedStyle = useAnimatedStyle(() => {
     return {
@@ -108,6 +111,8 @@ const FlyingIcon = ({ config }: FlyingIconProps) => {
         { scale: scale.value },
       ],
       position: 'absolute',
+      left: 0,
+      top: 0,
     };
   });
 
@@ -118,30 +123,38 @@ const FlyingIcon = ({ config }: FlyingIconProps) => {
   );
 };
 
-export default function SplashAnimationScreen() {
+export type SplashAnimationScreenProps = {
+  onFinish?: () => void;
+};
+
+export default function SplashAnimationScreen({ onFinish }: SplashAnimationScreenProps) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { width, height } = useWindowDimensions();
   const { isAuthenticated, user } = useUser();
+  const { theme } = useTheme();
+  const onboardingColors = getOnboardingColors(theme);
+
   const titleOpacity = useSharedValue(0);
   const subtitleOpacity = useSharedValue(0);
   const titleTranslateY = useSharedValue(20);
   const subtitleTranslateY = useSharedValue(20);
 
-  // Generate configs once to ensure stability and calc max time
+  // Generate configs once using ratios instead of absolute values
   const iconConfigs = useMemo(() => {
     return ICONS.map((Icon, index) => {
       const delay = 2800 + (index * 140);
       const durationUp = random(1100, 1500);
       const durationDown = random(1000, 1200);
-      
+
       return {
         Icon,
         delay,
         durationUp,
         durationDown,
-        throwHeight: random(height * 0.5, height * 0.75), // Throw higher
+        throwHeightRatio: random(0.5, 0.75), // Throw between 50% and 75% of height
         drift: random(-80, 80),
         rotateEnd: random(270, 540),
-        startX: random(20, width - 130),
+        startXRatio: Math.random(), // Random X position ratio (0 to 1)
         scale: random(0.9, 1.3),
       };
     });
@@ -153,6 +166,11 @@ export default function SplashAnimationScreen() {
   }, [iconConfigs]);
 
   const finishAnimation = () => {
+    if (onFinish) {
+      onFinish();
+      return;
+    }
+    
     if (isAuthenticated) {
       if (!user?.has_completed_onboarding) {
         navigation.replace('Onboarding' as any);
@@ -190,28 +208,31 @@ export default function SplashAnimationScreen() {
   }));
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.base.background }]}>
+    <View style={[styles.container, { backgroundColor: onboardingColors.background }]}>
+      {/* Render icons first so they appear behind the text */}
+      {iconConfigs.map((config, index) => (
+        <FlyingIcon
+          key={index}
+          config={config}
+          screenHeight={height}
+          screenWidth={width}
+        />
+      ))}
+
       <SafeAreaView style={styles.content}>
         {/* Top Section: App Name */}
         <View style={styles.topSection}>
-          <Animated.Text style={[styles.title, titleStyle, { color: colors.text.primary }]}>
+          <Animated.Text style={[styles.title, titleStyle, { color: onboardingColors.text }]}>
             Nurvo
           </Animated.Text>
         </View>
 
         {/* Center Section: Subtitle */}
         <View style={styles.centerSection}>
-          <Animated.Text style={[styles.subtitle, subtitleStyle, { color: colors.text.muted }]}>
+          <Animated.Text style={[styles.subtitle, subtitleStyle, { color: onboardingColors.textMuted }]}>
             Let's get you where you want to be!
           </Animated.Text>
         </View>
-
-        {iconConfigs.map((config, index) => (
-          <FlyingIcon 
-            key={index} 
-            config={config}
-          />
-        ))}
       </SafeAreaView>
     </View>
   );

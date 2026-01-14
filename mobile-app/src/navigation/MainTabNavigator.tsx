@@ -111,6 +111,14 @@ export default function MainTabNavigator() {
             />
           ),
         }}
+        listeners={({ navigation, route }) => ({
+          tabPress: (e) => {
+            // Prevent default to avoid briefly showing nested screen
+            e.preventDefault();
+            // Reset to TrendsMain when tab is pressed
+            navigation.navigate('Trends', { screen: 'TrendsMain' });
+          },
+        })}
       />
       <Tab.Screen
         name="FoodTracking"

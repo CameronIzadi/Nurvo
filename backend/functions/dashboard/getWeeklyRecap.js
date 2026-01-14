@@ -51,7 +51,10 @@ const getLocalDateKey = (date, offsetMinutes) => {
 
 const getPresignedUrl = (imageUrl) => {
   if (!imageUrl || !S3_BUCKET) return imageUrl;
-  const s3UrlPattern = new RegExp(`https://${S3_BUCKET}\\.s3\\.[^/]+\\.amazonaws\\.com/(.+)`);
+  // Match both plain S3 URLs and presigned URLs (with query params)
+  // Format 1: https://bucket.s3.region.amazonaws.com/key
+  // Format 2: https://bucket.s3.amazonaws.com/key?AWSAccessKeyId=...
+  const s3UrlPattern = new RegExp(`https://${S3_BUCKET}\\.s3(?:\\.[^/]+)?\\.amazonaws\\.com/([^?]+)`);
   const match = imageUrl.match(s3UrlPattern);
   if (!match) return imageUrl;
   const key = decodeURIComponent(match[1]);
@@ -221,6 +224,7 @@ exports.handler = async (event) => {
       target_daily_calories: recapData.target_daily_calories,
       trend_days: recapData.trend_days,
       meals: recapData.meals,
+      water: recapData.water,
     };
 
     const recap = await generateWeeklyRecap(recapPayload, tier);

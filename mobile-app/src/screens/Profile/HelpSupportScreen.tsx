@@ -48,7 +48,7 @@ export default function HelpSupportScreen() {
 
   const handleEmailSupport = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    Linking.openURL('mailto:support@ophem.com');
+    Linking.openURL('mailto:support@nurvo.com');
   };
 
   const toggleFAQ = (index: number) => {
@@ -76,7 +76,7 @@ export default function HelpSupportScreen() {
                   Email Support
                 </Text>
                 <Text style={[styles.contactSubtitle, { color: appColors.textMuted }]}>
-                  support@ophem.com
+                  support@nurvo.com
                 </Text>
               </View>
               <MaterialCommunityIcons name="chevron-right" size={24} color={appColors.textMuted} />

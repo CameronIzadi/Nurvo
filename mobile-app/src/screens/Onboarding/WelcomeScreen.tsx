@@ -1,170 +1,101 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect } from 'react';
 import {
   View,
   StyleSheet,
-  Dimensions,
-  FlatList,
   TouchableOpacity,
-  Image,
 } from 'react-native';
 import { Text } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useTheme } from '../../context/ThemeContext';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
 import { RootStackParamList } from '../../navigation/RootNavigator';
+import { useTheme } from '../../context/ThemeContext';
 import { getOnboardingColors } from '../../config/onboardingTheme';
-import { colors, gradients, typography } from '../../config/designSystem';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+import { colors } from '../../config/designSystem';
 
 type WelcomeScreenProps = {
   navigation: NativeStackNavigationProp<RootStackParamList, 'Welcome'>;
 };
 
-type CarouselItem = {
-  id: string;
-  title: string;
-  subtitle: string;
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
-  gradient: [string, string];
-  iconColor: string;
-};
-
-const carouselData: CarouselItem[] = [
-  {
-    id: '1',
-    title: 'Track Your Meals',
-    subtitle: 'Simply snap a photo and let AI do the rest',
-    icon: 'camera',
-    gradient: ['#1e3a5f', '#0f1f2e'],
-    iconColor: colors.accent.primary,
-  },
-  {
-    id: '2',
-    title: 'Personalized Goals',
-    subtitle: 'Targets tailored to your body and lifestyle',
-    icon: 'target',
-    gradient: ['#14532d', '#0f1f15'],
-    iconColor: colors.feedback.success,
-  },
-  {
-    id: '3',
-    title: 'Smart Insights',
-    subtitle: 'Learn what works best for you over time',
-    icon: 'chart-line',
-    gradient: ['#831843', '#1f1315'],
-    iconColor: colors.feedback.celebrate,
-  },
-  {
-    id: '4',
-    title: 'No Counting Required',
-    subtitle: 'Focus on eating well, not numbers',
-    icon: 'heart-pulse',
-    gradient: ['#7c2d12', '#1f1310'],
-    iconColor: colors.macros.protein,
-  },
-];
-
 export default function WelcomeScreen({ navigation }: WelcomeScreenProps) {
   const { theme } = useTheme();
   const onboardingColors = getOnboardingColors(theme);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const flatListRef = useRef<FlatList>(null);
 
-  const handleScroll = (event: any) => {
-    const scrollPosition = event.nativeEvent.contentOffset.x;
-    const index = Math.round(scrollPosition / SCREEN_WIDTH);
-    setActiveIndex(index);
-  };
+  // Animation values
+  const titleOpacity = useSharedValue(0);
+  const taglineOpacity = useSharedValue(0);
+  const getStartedOpacity = useSharedValue(0);
+  const loginOpacity = useSharedValue(0);
 
-  const renderCarouselItem = ({ item }: { item: CarouselItem }) => (
-    <View style={styles.carouselItem}>
-      <LinearGradient
-        colors={item.gradient}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.carouselCard}
-      >
-        <View style={[styles.iconContainer, { backgroundColor: `${item.iconColor}20` }]}>
-          <MaterialCommunityIcons
-            name={item.icon}
-            size={64}
-            color={item.iconColor}
-          />
-        </View>
-      </LinearGradient>
-      <Text style={[styles.carouselTitle, { color: onboardingColors.text }]}>
-        {item.title}
-      </Text>
-      <Text style={[styles.carouselSubtitle, { color: onboardingColors.textMuted }]}>
-        {item.subtitle}
-      </Text>
-    </View>
-  );
+  useEffect(() => {
+    // Staggered fade-in animations
+    titleOpacity.value = withTiming(1, { duration: 600 });
+    taglineOpacity.value = withDelay(300, withTiming(1, { duration: 600 }));
+    getStartedOpacity.value = withDelay(600, withTiming(1, { duration: 500 }));
+    loginOpacity.value = withDelay(800, withTiming(1, { duration: 500 }));
+  }, []);
+
+  const titleStyle = useAnimatedStyle(() => ({
+    opacity: titleOpacity.value,
+  }));
+
+  const taglineStyle = useAnimatedStyle(() => ({
+    opacity: taglineOpacity.value,
+  }));
+
+  const getStartedStyle = useAnimatedStyle(() => ({
+    opacity: getStartedOpacity.value,
+  }));
+
+  const loginStyle = useAnimatedStyle(() => ({
+    opacity: loginOpacity.value,
+  }));
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: onboardingColors.background }]}>
       <View style={styles.content}>
-        {/* Header with App Name */}
-        <View style={styles.header}>
-          <View style={[styles.logoContainer, { backgroundColor: onboardingColors.surface }]}>
-            <Image source={require('../../../assets/icon.png')} style={styles.logoImage} />
-          </View>
-          <Text variant="headlineLarge" style={[styles.appName, { color: onboardingColors.text }]}>
-            Ophem
-          </Text>
+        {/* Title */}
+        <View style={styles.topSection}>
+          <Animated.Text style={[styles.title, { color: onboardingColors.text }, titleStyle]}>
+            Nurvo
+          </Animated.Text>
         </View>
 
-        {/* Carousel */}
-        <View style={styles.carouselContainer}>
-          <FlatList
-            ref={flatListRef}
-            data={carouselData}
-            renderItem={renderCarouselItem}
-            keyExtractor={(item) => item.id}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            onScroll={handleScroll}
-            scrollEventThrottle={16}
-          />
+        {/* Tagline */}
+        <View style={styles.centerSection}>
+          <Animated.Text style={[styles.tagline, { color: onboardingColors.textMuted }, taglineStyle]}>
+            Let's get you where you need to be!
+          </Animated.Text>
         </View>
 
-        {/* Pagination Dots */}
-        <View style={styles.pagination}>
-          {carouselData.map((_, index) => (
-            <View
-              key={index}
-              style={[
-                styles.dot,
-                { backgroundColor: onboardingColors.border },
-                index === activeIndex && styles.dotActive,
-              ]}
-            />
-          ))}
-        </View>
+        {/* Buttons */}
+        <View style={styles.bottomSection}>
+          <Animated.View style={getStartedStyle}>
+            <TouchableOpacity
+              style={styles.getStartedButton}
+              onPress={() => navigation.navigate('Onboarding')}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.getStartedText}>Get Started</Text>
+            </TouchableOpacity>
+          </Animated.View>
 
-        {/* Bottom Buttons */}
-        <View style={styles.bottomContainer}>
-          <TouchableOpacity
-            style={styles.createAccountButton}
-            onPress={() => navigation.navigate('AuthMethod')}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.createAccountText}>Get Started</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.loginButton}
-            onPress={() => navigation.navigate('Login')}
-            activeOpacity={0.7}
-          >
-            <Text style={[styles.loginText, { color: onboardingColors.textMuted }]}>
-              Already have an account? <Text style={{ color: colors.accent.primary }}>Log in</Text>
-            </Text>
-          </TouchableOpacity>
+          <Animated.View style={loginStyle}>
+            <TouchableOpacity
+              style={[styles.loginButton, { borderColor: onboardingColors.border }]}
+              onPress={() => navigation.navigate('LoginMethod')}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.loginText, { color: onboardingColors.text }]}>
+                I Already Have an Account
+              </Text>
+            </TouchableOpacity>
+          </Animated.View>
         </View>
       </View>
     </SafeAreaView>
@@ -177,102 +108,53 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
+    paddingHorizontal: 24,
   },
-  header: {
+  topSection: {
+    paddingTop: 60,
     alignItems: 'center',
-    paddingTop: 20,
-    paddingBottom: 10,
   },
-  logoContainer: {
-    width: 72,
-    height: 72,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
+  title: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 52,
+    textAlign: 'center',
   },
-  logoImage: {
-    width: 56,
-    height: 56,
-    borderRadius: 14,
-  },
-  appName: {
-    fontWeight: '700',
-    fontStyle: 'italic',
-  },
-  carouselContainer: {
-    flex: 1,
-  },
-  carouselItem: {
-    width: SCREEN_WIDTH,
+  centerSection: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 32,
-  },
-  carouselCard: {
-    width: SCREEN_WIDTH - 64,
-    height: 280,
-    borderRadius: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 32,
-  },
-  iconContainer: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  carouselTitle: {
-    ...typography.headlineLarge,
-    textAlign: 'center',
-    marginBottom: 12,
-  },
-  carouselSubtitle: {
-    ...typography.bodyLarge,
-    textAlign: 'center',
     paddingHorizontal: 20,
   },
-  pagination: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 20,
+  tagline: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 28,
+    textAlign: 'center',
+    lineHeight: 38,
   },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  bottomSection: {
+    paddingBottom: 32,
+    gap: 16,
   },
-  dotActive: {
-    backgroundColor: colors.accent.primary,
-    width: 24,
-  },
-  bottomContainer: {
-    paddingHorizontal: 24,
-    paddingBottom: 24,
-  },
-  createAccountButton: {
-    backgroundColor: colors.accent.primary,
+  getStartedButton: {
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     paddingVertical: 18,
     alignItems: 'center',
-    marginBottom: 16,
   },
-  createAccountText: {
-    ...typography.labelLarge,
-    color: colors.base.background,
+  getStartedText: {
+    fontFamily: 'Outfit_600SemiBold',
     fontSize: 17,
-    fontWeight: '600',
+    color: '#0D0D0F',
   },
   loginButton: {
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 18,
     alignItems: 'center',
-    paddingVertical: 8,
   },
   loginText: {
-    ...typography.bodyMedium,
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 17,
   },
 });

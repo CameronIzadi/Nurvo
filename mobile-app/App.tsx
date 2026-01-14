@@ -15,6 +15,7 @@ import { UserProvider } from './src/context/UserContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { FoodyFindsProvider } from './src/context/FoodyFindsContext';
 import { NetworkProvider } from './src/context/NetworkContext';
+import { OnboardingProvider } from './src/context/OnboardingContext';
 import OfflineBanner from './src/components/OfflineBanner';
 import RootNavigator from './src/navigation/RootNavigator';
 
@@ -25,13 +26,15 @@ function AppContent() {
     <PaperProvider theme={theme}>
       <NetworkProvider>
         <UserProvider>
-          <FoodyFindsProvider>
-            <NavigationContainer theme={navigationTheme}>
-              <OfflineBanner />
-              <RootNavigator />
-              <StatusBar style={isDark ? 'light' : 'dark'} />
-            </NavigationContainer>
-          </FoodyFindsProvider>
+          <OnboardingProvider>
+            <FoodyFindsProvider>
+              <NavigationContainer theme={navigationTheme}>
+                <OfflineBanner />
+                <RootNavigator />
+                <StatusBar style={isDark ? 'light' : 'dark'} />
+              </NavigationContainer>
+            </FoodyFindsProvider>
+          </OnboardingProvider>
         </UserProvider>
       </NetworkProvider>
     </PaperProvider>

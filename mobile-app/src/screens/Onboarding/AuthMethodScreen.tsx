@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   View,
   StyleSheet,
@@ -7,18 +7,77 @@ import {
 import { Text } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useNavigation } from '@react-navigation/native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
+import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
 import { RootStackParamList } from '../../navigation/RootNavigator';
 import { useTheme } from '../../context/ThemeContext';
 import { getOnboardingColors } from '../../config/onboardingTheme';
 
 type AuthMethodScreenProps = {
-  navigation: NativeStackNavigationProp<RootStackParamList, 'AuthMethod'>;
+  navigation: NativeStackNavigationProp<OnboardingStackParamList, 'AuthMethod'>;
 };
 
 export default function AuthMethodScreen({ navigation }: AuthMethodScreenProps) {
   const { theme } = useTheme();
   const onboardingColors = getOnboardingColors(theme);
+  const rootNavigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+
+  // Animation values
+  const headerOpacity = useSharedValue(0);
+  const appleOpacity = useSharedValue(0);
+  const googleOpacity = useSharedValue(0);
+  const emailOpacity = useSharedValue(0);
+  const termsOpacity = useSharedValue(0);
+
+  useEffect(() => {
+    // Staggered fade-in animations
+    headerOpacity.value = withTiming(1, { duration: 500 });
+    appleOpacity.value = withDelay(200, withTiming(1, { duration: 400 }));
+    googleOpacity.value = withDelay(350, withTiming(1, { duration: 400 }));
+    emailOpacity.value = withDelay(500, withTiming(1, { duration: 400 }));
+    termsOpacity.value = withDelay(650, withTiming(1, { duration: 400 }));
+  }, []);
+
+  const headerStyle = useAnimatedStyle(() => ({
+    opacity: headerOpacity.value,
+  }));
+
+  const appleStyle = useAnimatedStyle(() => ({
+    opacity: appleOpacity.value,
+  }));
+
+  const googleStyle = useAnimatedStyle(() => ({
+    opacity: googleOpacity.value,
+  }));
+
+  const emailStyle = useAnimatedStyle(() => ({
+    opacity: emailOpacity.value,
+  }));
+
+  const termsStyle = useAnimatedStyle(() => ({
+    opacity: termsOpacity.value,
+  }));
+
+  const handleAppleSignIn = async () => {
+    // TODO: Implement Apple Sign In
+    console.log('Apple Sign In');
+  };
+
+  const handleGoogleSignIn = async () => {
+    // TODO: Implement Google Sign In
+    console.log('Google Sign In');
+  };
+
+  const handleEmailSelected = () => {
+    navigation.navigate('EmailSignup');
+  };
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: onboardingColors.background }]}>
@@ -33,57 +92,65 @@ export default function AuthMethodScreen({ navigation }: AuthMethodScreenProps) 
       </View>
 
       <View style={styles.content}>
-        <View style={styles.header}>
+        <Animated.View style={[styles.header, headerStyle]}>
           <Text variant="displaySmall" style={[styles.title, { color: onboardingColors.text }]}>
-            Create an account with Ophem
+            Create your account
           </Text>
-          <Text variant="bodyLarge" style={[styles.subtitle, { color: onboardingColors.textMuted }]}>
-            Track your nutrition effortlessly with AI-powered meal logging
-          </Text>
-        </View>
+        </Animated.View>
 
         <View style={styles.buttonsContainer}>
-          <TouchableOpacity
-            style={[styles.socialButton, { borderColor: onboardingColors.border }]}
-            onPress={() => {}}
-            activeOpacity={0.8}
-            disabled
-          >
-            <MaterialCommunityIcons name="apple" size={24} color={onboardingColors.text} />
-            <Text style={[styles.socialButtonText, { color: onboardingColors.text }]}>Sign up with Apple</Text>
-          </TouchableOpacity>
+          <Animated.View style={appleStyle}>
+            <TouchableOpacity
+              style={[styles.authButton, { backgroundColor: '#000000', borderColor: '#000000' }]}
+              onPress={handleAppleSignIn}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons name="apple" size={24} color="#FFFFFF" />
+              <Text style={[styles.authButtonText, { color: '#FFFFFF' }]}>
+                Continue with Apple
+              </Text>
+            </TouchableOpacity>
+          </Animated.View>
 
-          <TouchableOpacity
-            style={[styles.socialButton, { borderColor: onboardingColors.border }]}
-            onPress={() => {}}
-            activeOpacity={0.8}
-            disabled
-          >
-            <MaterialCommunityIcons name="google" size={24} color={onboardingColors.text} />
-            <Text style={[styles.socialButtonText, { color: onboardingColors.text }]}>Sign up with Google</Text>
-          </TouchableOpacity>
+          <Animated.View style={googleStyle}>
+            <TouchableOpacity
+              style={[styles.authButton, { backgroundColor: onboardingColors.surface, borderColor: onboardingColors.border }]}
+              onPress={handleGoogleSignIn}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons name="google" size={24} color={onboardingColors.text} />
+              <Text style={[styles.authButtonText, { color: onboardingColors.text }]}>
+                Continue with Google
+              </Text>
+            </TouchableOpacity>
+          </Animated.View>
 
-          <TouchableOpacity
-            style={styles.emailButton}
-            onPress={() => navigation.navigate('Onboarding')}
-            activeOpacity={0.7}
-          >
-            <Text style={[styles.emailButtonText, { color: onboardingColors.text }]}>Email</Text>
-          </TouchableOpacity>
+          <Animated.View style={emailStyle}>
+            <TouchableOpacity
+              style={[styles.authButton, { backgroundColor: onboardingColors.surface, borderColor: onboardingColors.border }]}
+              onPress={handleEmailSelected}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons name="email-outline" size={24} color={onboardingColors.text} />
+              <Text style={[styles.authButtonText, { color: onboardingColors.text }]}>
+                Continue with Email
+              </Text>
+            </TouchableOpacity>
+          </Animated.View>
         </View>
 
-        <View style={styles.bottomContainer}>
-          <TouchableOpacity
-            style={styles.loginButton}
-            onPress={() => navigation.navigate('Login')}
-            activeOpacity={0.7}
-          >
-            <Text style={[styles.loginText, { color: onboardingColors.text }]}>
-              Returning User?{' '}
-              <Text style={[styles.loginTextBold, { color: onboardingColors.text }]}>Log In</Text>
+        <Animated.View style={[styles.termsContainer, termsStyle]}>
+          <Text style={[styles.termsText, { color: onboardingColors.textMuted }]}>
+            By continuing, I accept the{' '}
+            <Text
+              style={[styles.termsLink, { color: onboardingColors.text }]}
+              onPress={() => rootNavigation.navigate('TermsOfService')}
+            >
+              Terms and Conditions
             </Text>
-          </TouchableOpacity>
-        </View>
+            .
+          </Text>
+        </Animated.View>
       </View>
     </SafeAreaView>
   );
@@ -109,54 +176,47 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   header: {
+    alignItems: 'center',
     marginTop: 40,
     marginBottom: 60,
   },
   title: {
     fontWeight: '700',
-    marginBottom: 16,
+    textAlign: 'center',
+    marginBottom: 12,
   },
   subtitle: {
-    lineHeight: 24,
+    textAlign: 'center',
+    fontSize: 16,
   },
   buttonsContainer: {
     gap: 16,
   },
-  socialButton: {
+  authButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
-    backgroundColor: 'transparent',
     borderWidth: 1,
-    borderRadius: 12,
-    paddingVertical: 16,
+    borderRadius: 14,
+    paddingVertical: 18,
   },
-  socialButtonText: {
+  authButtonText: {
     fontSize: 17,
-    fontWeight: '500',
-  },
-  emailButton: {
-    alignItems: 'center',
-    paddingVertical: 16,
-  },
-  emailButtonText: {
-    fontSize: 17,
-    fontWeight: '500',
-  },
-  bottomContainer: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    paddingBottom: 24,
-  },
-  loginButton: {
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  loginText: {
-    fontSize: 15,
-  },
-  loginTextBold: {
     fontWeight: '600',
+  },
+  termsContainer: {
+    position: 'absolute',
+    bottom: 32,
+    left: 24,
+    right: 24,
+    alignItems: 'center',
+  },
+  termsText: {
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  termsLink: {
+    fontWeight: '500',
   },
 });

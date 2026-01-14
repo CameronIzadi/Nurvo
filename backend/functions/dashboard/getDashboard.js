@@ -326,6 +326,87 @@ exports.handler = async (event, context) => {
     );
     const weeklyRecapAvailable = prevWeekMealsCheck.rows.length > 0;
 
+    // Calculate weight history from meals (last 12 weeks)
+    const startingWeightKg = toNumber(profile.starting_weight_kg) || currentWeight;
+    const startingWeightLbs = startingWeightKg * 2.205;
+    const weeksBack = 12;
+    const historyStartDate = new Date(now.getTime() - weeksBack * 7 * DAY_MS);
+
+    // Query meals directly for historical data (more reliable than daily_summaries)
+    const historyMealsResult = await db.query(
+      `SELECT logged_at, calories
+       FROM meals
+       WHERE user_id = $1 AND logged_at >= $2 AND logged_at <= $3
+       ORDER BY logged_at ASC`,
+      [userId, historyStartDate, now]
+    );
+
+    // Group meals by day, then aggregate by week
+    const dailyCalories = new Map();
+    for (const meal of historyMealsResult.rows) {
+      const dayKey = getLocalDateKey(meal.logged_at, timezoneOffsetMinutes);
+      const existing = dailyCalories.get(dayKey) || { totalCalories: 0, mealsCount: 0 };
+      existing.totalCalories += toNumber(meal.calories);
+      existing.mealsCount += 1;
+      dailyCalories.set(dayKey, existing);
+    }
+
+    // Group daily data by week and calculate cumulative weight change
+    const weeklyWeightData = new Map();
+    let cumulativeDeviation = 0;
+
+    // Sort days chronologically
+    const sortedDays = Array.from(dailyCalories.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+
+    for (const [dayKey, dayData] of sortedDays) {
+      const date = new Date(`${dayKey}T12:00:00Z`);
+      cumulativeDeviation += dayData.totalCalories - targetCalories;
+
+      // Get Monday of this week
+      const dayOfWeekNum = date.getUTCDay();
+      const mondayOff = (dayOfWeekNum + 6) % 7;
+      const monday = new Date(date);
+      monday.setUTCDate(date.getUTCDate() - mondayOff);
+      const weekKey = monday.toISOString().split('T')[0];
+
+      const existingWeek = weeklyWeightData.get(weekKey) || { weekStart: weekKey, cumulativeDeviation: 0, daysLogged: 0 };
+      existingWeek.cumulativeDeviation = cumulativeDeviation;
+      existingWeek.daysLogged += 1;
+      weeklyWeightData.set(weekKey, existingWeek);
+    }
+
+    // Build weight history array
+    const weightHistory = [];
+    const sortedWeeks = Array.from(weeklyWeightData.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+
+    for (const [wKey, wData] of sortedWeeks) {
+      const weeksSinceStart = Math.max(1, Math.floor((new Date(wKey).getTime() - historyStartDate.getTime()) / (7 * DAY_MS)) + 1);
+      const baseWeightChange = targetWeightChangeSigned * weeksSinceStart;
+      const deviationWeightChange = (wData.cumulativeDeviation / 3500) * metabolicFactor;
+      const totalWeightChange = baseWeightChange + deviationWeightChange;
+      const projectedWeightLbs = startingWeightLbs + totalWeightChange;
+
+      weightHistory.push({
+        date: wKey,
+        weight: Math.round(projectedWeightLbs * 10) / 10,
+        days_logged: wData.daysLogged,
+      });
+    }
+
+    // Include current week if not already in history
+    if (weightHistory.length === 0 || weightHistory[weightHistory.length - 1]?.date !== weekStartKey) {
+      const currentWeightLbs = startingWeightLbs + projectedWeightChangeSafe;
+      weightHistory.push({
+        date: weekStartKey,
+        weight: Math.round(currentWeightLbs * 10) / 10,
+        days_logged: daysLogged,
+      });
+    }
+
+    const currentWeightLbs = weightHistory.length > 0
+      ? weightHistory[weightHistory.length - 1].weight
+      : startingWeightLbs;
+
     const response = {
       statusCode: 200,
       headers,
@@ -355,6 +436,11 @@ exports.handler = async (event, context) => {
             projected_change_kg: projectedChangeKg,
             target_change_per_week_lbs: targetWeightChangeLbs,
             on_track: daysLogged === 0 || Math.abs(projectedWeightChangeSafe) >= targetWeightChangeLbs * 0.8,
+          },
+          weight_history: {
+            starting_weight_lbs: Math.round(startingWeightLbs * 10) / 10,
+            current_weight_lbs: Math.round(currentWeightLbs * 10) / 10,
+            history: weightHistory,
           },
           trends: {
             week_start: weekStartKey,

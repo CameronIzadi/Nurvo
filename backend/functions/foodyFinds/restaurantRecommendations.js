@@ -1,6 +1,6 @@
 const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
 const crypto = require('crypto');
-const { retrieveMenuText, analyzeMenuText } = require('../../shared/ai/vertexClient');
+const { retrieveMenuText, analyzeMenuText, parseMenuResponse } = require('../../shared/ai/vertexClient');
 const { verifyToken, unauthorizedResponse } = require('../../shared/auth/verifyToken');
 const { getMenuText, setMenuText, getRecResult, setRecResult } = require('../../shared/middleware/foodyFindsCache');
 
@@ -132,20 +132,27 @@ exports.handler = async (event) => {
       };
     }
 
-    let menuText = await getMenuText(restaurant_id);
-    if (!menuText) {
+    let rawMenuText = await getMenuText(restaurant_id);
+    let openingHours = null;
+
+    if (!rawMenuText) {
       try {
-        menuText = await retrieveMenuText({
+        rawMenuText = await retrieveMenuText({
           restaurantName: restaurant_name,
           formattedAddress: formatted_address,
         });
-        if (menuText) {
-          await setMenuText(restaurant_id, menuText);
+        if (rawMenuText) {
+          await setMenuText(restaurant_id, rawMenuText);
         }
       } catch (error) {
         console.warn('Menu retrieval failed:', error.message);
       }
     }
+
+    // Parse menu response to extract menu text and opening hours
+    const parsed = parseMenuResponse(rawMenuText);
+    const menuText = parsed.menuText;
+    openingHours = parsed.openingHours;
 
     let recResult;
     try {
@@ -171,6 +178,7 @@ exports.handler = async (event) => {
       body: JSON.stringify({
         success: true,
         rec_result: recResult,
+        opening_hours: openingHours,
       }),
     };
   } catch (error) {

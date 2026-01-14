@@ -100,36 +100,7 @@ const FriendsRankingCard: React.FC<FriendsRankingCardProps> = ({
     );
   }
 
-  if (allEntries.length <= 1) {
-    return (
-      <LinearGradient
-        colors={appColors.cardGradient}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[
-          styles.card,
-          !isDark && { borderWidth: 1, borderColor: appColors.cardBorder },
-        ]}
-      >
-        <Text variant="titleMedium" style={[styles.title, { color: appColors.cardText }]}>
-          Friends
-        </Text>
-        <View style={styles.emptyContainer}>
-          <MaterialCommunityIcons
-            name="account-group-outline"
-            size={40}
-            color={appColors.textMuted}
-          />
-          <Text style={[styles.emptyText, { color: appColors.textMuted }]}>
-            No friends yet
-          </Text>
-          <Text style={[styles.emptySubtext, { color: appColors.textSoft }]}>
-            Sync your contacts to find friends using the app
-          </Text>
-        </View>
-      </LinearGradient>
-    );
-  }
+  const hasNoFriends = friends.length === 0;
 
   return (
     <LinearGradient
@@ -211,6 +182,19 @@ const FriendsRankingCard: React.FC<FriendsRankingCardProps> = ({
           </View>
         ))}
       </View>
+
+      {hasNoFriends && (
+        <View style={styles.noFriendsPrompt}>
+          <MaterialCommunityIcons
+            name="account-plus-outline"
+            size={20}
+            color={appColors.textMuted}
+          />
+          <Text style={[styles.noFriendsText, { color: appColors.textMuted }]}>
+            Sync contacts to compete with friends
+          </Text>
+        </View>
+      )}
     </LinearGradient>
   );
 };
@@ -303,6 +287,19 @@ const styles = StyleSheet.create({
   entryValue: {
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
+  },
+  noFriendsPrompt: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 16,
+    paddingTop: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(128, 128, 128, 0.2)',
+    gap: 8,
+  },
+  noFriendsText: {
+    fontSize: 13,
   },
 });
 

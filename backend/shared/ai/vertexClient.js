@@ -60,11 +60,20 @@ const retrieveMenuText = async ({ restaurantName, formattedAddress }) => {
   });
 
   const address = formattedAddress ? ` at ${formattedAddress}` : '';
-  const prompt = `Search for the full menu for "${restaurantName}"${address}.
+  const prompt = `Search for information about "${restaurantName}"${address}.
 
-List all menu items including breakfast, lunch, dinner, and all-day items with their names and prices if available. Include appetizers, main dishes, entrees, and popular items. If this is a chain restaurant, use their standard menu.
+I need TWO things:
 
-Return a comprehensive text summary of menu items found.`;
+1. MENU: List all menu items including breakfast, lunch, dinner, and all-day items with their names and prices if available. Include appetizers, main dishes, entrees, and popular items. If this is a chain restaurant, use their standard menu.
+
+2. HOURS: Find today's operating hours for this location. What time do they open and close today?
+
+Format your response EXACTLY like this:
+---MENU---
+[List all menu items here]
+
+---HOURS---
+[Operating hours, e.g., "Open 6:00 AM - 11:30 PM" or "Open 24 hours" or "Hours not found"]`;
 
   // Try with grounding first (Gemini 2.x uses googleSearch tool)
   try {
@@ -88,12 +97,18 @@ Return a comprehensive text summary of menu items found.`;
 
   // Fallback: try without grounding using model's knowledge
   try {
-    const fallbackPrompt = `You are a menu expert. For the restaurant "${restaurantName}"${address ? ` located ${address}` : ''}, list their full menu items including breakfast, lunch, and dinner options.
+    const fallbackPrompt = `You are a restaurant expert. For the restaurant "${restaurantName}"${address ? ` located ${address}` : ''}, provide the following:
 
-If this is a well-known chain restaurant (like Chick-fil-A, McDonald's, Denny's, etc.), list their actual menu items from your knowledge.
-If it's a local restaurant, make reasonable guesses based on the restaurant name and cuisine type.
+1. MENU: If this is a well-known chain restaurant (like Chick-fil-A, McDonald's, Denny's, etc.), list their actual menu items from your knowledge. If it's a local restaurant, make reasonable guesses based on the restaurant name and cuisine type. List 10-20 specific menu items with estimated prices.
 
-List 10-20 specific menu items with estimated prices. Be specific with item names. Include items from different meal periods if applicable.`;
+2. HOURS: Provide typical operating hours for this type of restaurant.
+
+Format your response EXACTLY like this:
+---MENU---
+[Menu items]
+
+---HOURS---
+[Operating hours, e.g., "Open 6:00 AM - 10:00 PM" or "Hours not found"]`;
 
     const fallbackResult = await model.generateContent({
       contents: [{ role: 'user', parts: [{ text: fallbackPrompt }] }],
@@ -109,6 +124,52 @@ List 10-20 specific menu items with estimated prices. Be specific with item name
   }
 
   return null;
+};
+
+/**
+ * Parse menu text response to extract menu and hours separately
+ */
+const parseMenuResponse = (rawText) => {
+  if (!rawText) return { menuText: null, openingHours: null };
+
+  // Try to parse structured response
+  const menuMatch = rawText.match(/---MENU---\s*([\s\S]*?)(?=---HOURS---|$)/i);
+  const hoursMatch = rawText.match(/---HOURS---\s*([\s\S]*?)$/i);
+
+  const menuText = menuMatch ? menuMatch[1].trim() : rawText;
+  let openingHours = null;
+
+  if (hoursMatch) {
+    const hoursText = hoursMatch[1].trim();
+    // Parse hours text to extract structured data
+    const isOpen = !hoursText.toLowerCase().includes('closed') &&
+                   !hoursText.toLowerCase().includes('not found');
+
+    // Extract closing time if present (e.g., "Open until 11:30 PM" or "6 AM - 11:30 PM")
+    const timeMatch = hoursText.match(/(?:until|-)?\s*(\d{1,2}(?::\d{2})?\s*(?:AM|PM|am|pm))\s*$/i);
+    let hoursToday = null;
+
+    if (hoursText.toLowerCase().includes('24 hours')) {
+      hoursToday = 'Open 24 hours';
+    } else if (timeMatch) {
+      hoursToday = `Open until ${timeMatch[1].toUpperCase()}`;
+    } else if (isOpen) {
+      // Try to get full hours string
+      const fullHoursMatch = hoursText.match(/(\d{1,2}(?::\d{2})?\s*(?:AM|PM|am|pm)\s*[-–]\s*\d{1,2}(?::\d{2})?\s*(?:AM|PM|am|pm))/i);
+      if (fullHoursMatch) {
+        hoursToday = fullHoursMatch[1].toUpperCase();
+      }
+    }
+
+    if (isOpen || hoursToday) {
+      openingHours = {
+        is_open: isOpen,
+        hours_today: hoursToday,
+      };
+    }
+  }
+
+  return { menuText, openingHours };
 };
 
 const analyzeMenuText = async ({ menuText, constraints, restrictions, placeId, restaurantName, serviceStyle, mealType }) => {
@@ -202,4 +263,5 @@ OUTPUT JSON:
 module.exports = {
   retrieveMenuText,
   analyzeMenuText,
+  parseMenuResponse,
 };
