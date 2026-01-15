@@ -1,9 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "Bash(find:*)",
-      "WebSearch",
-      "WebFetch(domain:ai.google.dev)"
-    ]
-  }
-}
