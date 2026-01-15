@@ -14,3 +14,18 @@ coverage
 build
 serverless-debug.log
 .serverless
+
+# AI Workflow Tools
+conductor/
+plans/
+docs/
+
+# AI-generated documentation
+IMPLEMENTATION_PATTERNS.md
+PATTERNS_INDEX.md
+PATTERNS_QUICK_REFERENCE.md
+PROJECT_PLAN.md
+
+# Claude Code settings
+.claude/
+**/.claude/

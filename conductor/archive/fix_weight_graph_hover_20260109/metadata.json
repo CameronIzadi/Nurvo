@@ -1,8 +1,0 @@
-{
-  "track_id": "fix_weight_graph_hover_20260109",
-  "type": "bug",
-  "status": "new",
-  "created_at": "2026-01-09T17:15:00Z",
-  "updated_at": "2026-01-09T17:15:00Z",
-  "description": "bug in WeightGraph.tsx where moving the hover over the data points doesn't properly sit ontop of the dot (its slightly to the left or right). And this is very true with the leftmost data point where it doesnt even hover over it, it sits to the second data point on its right more."
-}
