@@ -65,6 +65,12 @@ export interface UsageStats {
   foody_finds_reset_at?: number | null;
 }
 
+interface SocialAuthData {
+  token: string;
+  user: User;
+  is_new_user?: boolean;
+}
+
 interface UserContextType {
   user: User | null;
   usage: UsageStats;
@@ -72,6 +78,7 @@ interface UserContextType {
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
   signup: (email: string, password: string, name: string) => Promise<void>;
+  socialLogin: (authData: SocialAuthData) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (profile: Partial<UserProfile>) => Promise<void>;
   completeOnboarding: () => void;
@@ -245,6 +252,33 @@ export function UserProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const socialLogin = async (authData: SocialAuthData) => {
+    setIsLoading(true);
+    try {
+      // Store the JWT token
+      await SecureStore.setItemAsync('auth_token', authData.token);
+      api.clearCache();
+
+      // Set user data
+      setUser(authData.user);
+
+      try {
+        await loginRevenueCat(authData.user.id);
+      } catch (error) {
+        console.warn('RevenueCat login error:', error);
+      }
+
+      // Refresh usage stats
+      await refreshUsage();
+    } catch (error: any) {
+      console.error('Social login error:', error);
+      const message = error.message || 'Social login failed. Please try again.';
+      throw new Error(message);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const updateProfile = async (profileData: Partial<UserProfile>) => {
     if (!user) return;
 
@@ -329,6 +363,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
         isAuthenticated: !!user,
         login,
         signup,
+        socialLogin,
         logout,
         updateProfile,
         completeOnboarding,

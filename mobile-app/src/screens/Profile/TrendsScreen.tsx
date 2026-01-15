@@ -1,5 +1,17 @@
 import React, { useCallback, useState, useMemo, useEffect, useRef } from 'react';
-import { View, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Pressable, Animated as RNAnimated } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  Dimensions,
+  TouchableOpacity,
+  Pressable,
+  Animated as RNAnimated,
+  Modal,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
 import { Text, ActivityIndicator, Button } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native';
@@ -278,6 +290,9 @@ export default function TrendsScreen() {
   const [calorieBarsError, setCalorieBarsError] = useState<string | null>(null);
   const [leaderboardRank, setLeaderboardRank] = useState<number | null>(null);
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [weightModalVisible, setWeightModalVisible] = useState(false);
+  const [weightInput, setWeightInput] = useState('');
+  const [weightSubmitting, setWeightSubmitting] = useState(false);
 
   const fetchLeaderboardRank = useCallback(async () => {
     try {
@@ -624,6 +639,50 @@ export default function TrendsScreen() {
       return;
     }
     setCalorieRange(rangeKey);
+  };
+
+  const handleOpenWeightModal = () => {
+    // Pre-fill with current weight in lbs
+    const currentLbs = currentWeightLbs ? Math.round(currentWeightLbs).toString() : '';
+    setWeightInput(currentLbs);
+    setWeightModalVisible(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
+
+  const handleCloseWeightModal = () => {
+    setWeightModalVisible(false);
+    setWeightInput('');
+  };
+
+  const handleSubmitWeight = async () => {
+    // Pro gating
+    if (!isPro) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      handleCloseWeightModal();
+      handleUpgrade();
+      return;
+    }
+
+    const weightLbs = parseFloat(weightInput);
+    if (!weightLbs || weightLbs <= 0 || weightLbs > 1000) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return;
+    }
+
+    const weightKg = weightLbs / 2.20462;
+
+    try {
+      setWeightSubmitting(true);
+      await api.reportWeight(weightKg);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      handleCloseWeightModal();
+      fetchTrends();
+    } catch (err: any) {
+      console.error('Weight report error:', err);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally {
+      setWeightSubmitting(false);
+    }
   };
 
   const cardGradient = appColors.cardGradient as unknown as [string, string, ...string[]];
@@ -1009,6 +1068,46 @@ export default function TrendsScreen() {
             onPress={() => navigation.navigate('Leaderboard')}
           />
 
+          {/* Weight Trend Graph */}
+          <View style={styles.sectionHeader}>
+            <Text variant="titleMedium" style={[styles.sectionTitle, { color: appColors.cardText }]}>
+              Weight
+            </Text>
+          </View>
+
+          <LinearGradient
+            colors={cardGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.weightGraphCard}
+          >
+            <WeightGraph
+              data={weightGraphData}
+              width={SCREEN_WIDTH - 80}
+              height={340}
+              startingWeight={startingWeightLbs}
+              currentWeight={currentWeightLbs}
+              unit="lbs"
+              isPro={isPro}
+              onUpgradePress={handleUpgrade}
+            />
+          </LinearGradient>
+
+          {/* Report Weight Card */}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={handleOpenWeightModal}
+            style={[styles.reportWeightCard, { backgroundColor: appColors.cardItem }]}
+          >
+            <View style={styles.reportWeightContent}>
+              <MaterialCommunityIcons name="scale-bathroom" size={20} color={appColors.textMuted} />
+              <Text variant="bodyMedium" style={[styles.reportWeightText, { color: appColors.textMuted }]}>
+                Weight not accurate? Report here
+              </Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={20} color={appColors.textMuted} />
+          </TouchableOpacity>
+
           <View style={styles.sectionHeader}>
               <Text variant="titleMedium" style={[styles.sectionTitle, { color: appColors.cardText }]}>
                 Weekly Recap
@@ -1207,25 +1306,6 @@ export default function TrendsScreen() {
               </View>
             </Card>
 
-            {/* Weight Trend Graph - New Professional Design */}
-            <LinearGradient
-              colors={cardGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.weightGraphCard}
-            >
-              <WeightGraph
-                data={weightGraphData}
-                width={SCREEN_WIDTH - 80}
-                height={340}
-                startingWeight={startingWeightLbs}
-                currentWeight={currentWeightLbs}
-                unit="lbs"
-                isPro={isPro}
-                onUpgradePress={handleUpgrade}
-              />
-            </LinearGradient>
-
             <View style={styles.sectionHeader}>
               <Text variant="titleMedium" style={[styles.sectionTitle, { color: appColors.cardText }]}>
                 Stats
@@ -1359,6 +1439,88 @@ export default function TrendsScreen() {
             </View>
           </View>
         </ScrollView>
+
+        {/* Weight Report Modal */}
+        <Modal
+          visible={weightModalVisible}
+          transparent
+          animationType="slide"
+          onRequestClose={handleCloseWeightModal}
+        >
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={styles.modalOverlay}
+          >
+            <Pressable style={styles.modalBackdrop} onPress={handleCloseWeightModal} />
+            <LinearGradient
+              colors={cardGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.modalContent}
+            >
+              <View style={styles.modalHandle} />
+
+              <View style={styles.modalHeader}>
+                <View style={[styles.modalIconWrap, { backgroundColor: appColors.cardItem }]}>
+                  <MaterialCommunityIcons name="scale-bathroom" size={24} color={appColors.text} />
+                </View>
+                <Text variant="titleLarge" style={[styles.modalTitle, { color: appColors.text }]}>
+                  Update Weight
+                </Text>
+                <Text variant="bodySmall" style={[styles.modalSubtitle, { color: appColors.textMuted }]}>
+                  Helps calibrate your projections
+                </Text>
+              </View>
+
+              <View style={[styles.weightInputWrapper, { backgroundColor: appColors.cardItem }]}>
+                <TextInput
+                  style={[styles.weightInput, { color: appColors.text }]}
+                  value={weightInput}
+                  onChangeText={setWeightInput}
+                  keyboardType="decimal-pad"
+                  placeholder="0"
+                  placeholderTextColor={appColors.textMuted}
+                  autoFocus
+                  maxLength={5}
+                />
+                <View style={[styles.weightUnitBadge, { backgroundColor: appColors.surface }]}>
+                  <Text variant="labelMedium" style={{ color: appColors.textSoft, fontWeight: '600' }}>
+                    lbs
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.modalButtons}>
+                <TouchableOpacity
+                  style={[styles.modalButtonCancel, { borderColor: appColors.border }]}
+                  onPress={handleCloseWeightModal}
+                  activeOpacity={0.7}
+                >
+                  <Text variant="labelLarge" style={{ color: appColors.textMuted, fontWeight: '500' }}>
+                    Cancel
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.modalButtonSubmit,
+                    { backgroundColor: appColors.text, opacity: weightInput ? 1 : 0.5 },
+                  ]}
+                  onPress={handleSubmitWeight}
+                  disabled={weightSubmitting || !weightInput}
+                  activeOpacity={0.8}
+                >
+                  {weightSubmitting ? (
+                    <ActivityIndicator size={18} color={appColors.surface} />
+                  ) : (
+                    <Text variant="labelLarge" style={{ color: appColors.surface, fontWeight: '600' }}>
+                      Save
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </LinearGradient>
+          </KeyboardAvoidingView>
+        </Modal>
       </SafeAreaView>
     </Animated.View>
   );
@@ -1733,5 +1895,109 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 8,
     paddingVertical: 12,
+  },
+
+  // Report Weight Card
+  reportWeightCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    marginTop: -8,
+  },
+  reportWeightContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  reportWeightText: {
+    fontWeight: '500',
+  },
+
+  // Modal Styles
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  modalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+  },
+  modalContent: {
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    paddingBottom: 40,
+  },
+  modalHandle: {
+    width: 36,
+    height: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: 24,
+  },
+  modalHeader: {
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 24,
+  },
+  modalIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  modalTitle: {
+    fontWeight: '700',
+  },
+  modalSubtitle: {
+    opacity: 0.7,
+  },
+  weightInputWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 4,
+    marginBottom: 24,
+  },
+  weightInput: {
+    flex: 1,
+    fontSize: 48,
+    fontWeight: '700',
+    textAlign: 'center',
+    paddingVertical: 16,
+    fontVariant: ['tabular-nums'],
+  },
+  weightUnitBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  modalButtons: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  modalButtonCancel: {
+    flex: 1,
+    paddingVertical: 16,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  modalButtonSubmit: {
+    flex: 1,
+    paddingVertical: 16,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

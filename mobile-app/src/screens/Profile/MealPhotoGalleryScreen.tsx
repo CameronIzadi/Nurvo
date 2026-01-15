@@ -295,76 +295,75 @@ export default function MealPhotoGalleryScreen() {
           <Animated.View
             style={[
               styles.sheetContainer,
-              { height: sheetHeight, transform: [{ translateY: sheetTranslateY }] },
+              {
+                height: sheetHeight,
+                transform: [{ translateY: sheetTranslateY }],
+                backgroundColor: appColors.surface,
+              },
             ]}
           >
-            <LinearGradient
-              colors={['#2A0C4E', '#5A23B2', '#6D28D9']}
-              start={{ x: 0.1, y: 0.1 }}
-              end={{ x: 0.9, y: 0.9 }}
-              style={styles.sheetGradient}
-            >
-              <ScrollView contentContainerStyle={styles.sheetContent} showsVerticalScrollIndicator={false}>
-                <View style={styles.sheetHandle} />
-                <View style={styles.sheetHeader}>
-                  <View style={styles.sheetTitleGroup}>
-                    <Text style={styles.sheetTitle} numberOfLines={2}>
-                      {selectedMeal?.food_name || 'Meal Details'}
+            <View style={[styles.sheetHandle, { backgroundColor: appColors.border }]} />
+            <ScrollView contentContainerStyle={styles.sheetContent} showsVerticalScrollIndicator={false}>
+              {/* Image Hero */}
+              <View style={styles.sheetImageWrap}>
+                {selectedMeal?.image_url ? (
+                  <Image source={{ uri: selectedMeal.image_url }} style={styles.sheetImage} />
+                ) : (
+                  <View style={[styles.sheetImage, styles.sheetImagePlaceholder, { backgroundColor: appColors.surfaceAlt }]}>
+                    <MaterialCommunityIcons name="food" size={48} color={appColors.textMuted} />
+                  </View>
+                )}
+                <TouchableOpacity
+                  style={[styles.sheetClose, { backgroundColor: appColors.surface }]}
+                  onPress={closeSheet}
+                >
+                  <MaterialCommunityIcons name="close" size={20} color={appColors.text} />
+                </TouchableOpacity>
+              </View>
+
+              {/* Meal Info */}
+              <View style={styles.sheetInfo}>
+                <Text style={[styles.sheetTitle, { color: appColors.text }]} numberOfLines={2}>
+                  {selectedMeal?.food_name || 'Meal Details'}
+                </Text>
+                <Text style={[styles.sheetSubtitle, { color: appColors.textMuted }]}>
+                  {selectedMeal ? formatTime(selectedMeal.logged_at) : '--'}
+                </Text>
+              </View>
+
+              {/* Calories Card */}
+              <View style={[styles.sheetCaloriesCard, { backgroundColor: appColors.surfaceAlt }]}>
+                <Text style={[styles.sheetCaloriesValue, { color: appColors.text }]}>
+                  {formatMacro(selectedMeal?.calories)}
+                </Text>
+                <Text style={[styles.sheetCaloriesLabel, { color: appColors.textMuted }]}>
+                  calories
+                </Text>
+              </View>
+
+              {/* Macros Grid */}
+              <View style={styles.sheetMacroGrid}>
+                {[
+                  { label: 'Protein', value: formatMacro(selectedMeal?.protein_g), color: '#10B981' },
+                  { label: 'Carbs', value: formatMacro(selectedMeal?.carbs_g), color: '#F59E0B' },
+                  { label: 'Fat', value: formatMacro(selectedMeal?.fat_g), color: '#EC4899' },
+                ].map((macro) => (
+                  <View
+                    key={macro.label}
+                    style={[styles.sheetMacroTile, { backgroundColor: appColors.surfaceAlt }]}
+                  >
+                    <View style={[styles.sheetMacroDot, { backgroundColor: macro.color }]} />
+                    <Text style={[styles.sheetMacroValue, { color: appColors.text }]}>
+                      {macro.value}
+                      <Text style={[styles.sheetMacroUnit, { color: appColors.textMuted }]}>g</Text>
                     </Text>
-                    <Text style={styles.sheetSubtitle}>
-                      Logged at {selectedMeal ? formatTime(selectedMeal.logged_at) : '--'}
+                    <Text style={[styles.sheetMacroLabel, { color: appColors.textMuted }]}>
+                      {macro.label}
                     </Text>
                   </View>
-                  <TouchableOpacity style={styles.sheetClose} onPress={closeSheet}>
-                    <MaterialCommunityIcons name="close" size={20} color="#F8F5FF" />
-                  </TouchableOpacity>
-                </View>
-
-                <View style={styles.sheetImageWrap}>
-                  {selectedMeal?.image_url ? (
-                    <Image source={{ uri: selectedMeal.image_url }} style={styles.sheetImage} />
-                  ) : (
-                    <View style={[styles.sheetImage, styles.sheetImagePlaceholder]}>
-                      <MaterialCommunityIcons name="food" size={42} color="rgba(248,245,255,0.7)" />
-                    </View>
-                  )}
-                </View>
-
-                <View style={styles.sheetStats}>
-                  <View style={styles.sheetCalories}>
-                    <Text style={styles.sheetCaloriesLabel}>Calories</Text>
-                    <View style={styles.sheetCaloriesRow}>
-                      <Text style={styles.sheetCaloriesValue}>{formatMacro(selectedMeal?.calories)}</Text>
-                      <Text style={styles.sheetCaloriesUnit}>kcal</Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.sheetMacroGrid}>
-                    <View style={styles.sheetMacroTile}>
-                      <Text style={styles.sheetMacroLabel}>Protein</Text>
-                      <View style={styles.sheetMacroValueRow}>
-                        <Text style={styles.sheetMacroValue}>{formatMacro(selectedMeal?.protein_g)}</Text>
-                        <Text style={styles.sheetMacroUnit}>g</Text>
-                      </View>
-                    </View>
-                    <View style={styles.sheetMacroTile}>
-                      <Text style={styles.sheetMacroLabel}>Carbs</Text>
-                      <View style={styles.sheetMacroValueRow}>
-                        <Text style={styles.sheetMacroValue}>{formatMacro(selectedMeal?.carbs_g)}</Text>
-                        <Text style={styles.sheetMacroUnit}>g</Text>
-                      </View>
-                    </View>
-                    <View style={styles.sheetMacroTile}>
-                      <Text style={styles.sheetMacroLabel}>Fat</Text>
-                      <View style={styles.sheetMacroValueRow}>
-                        <Text style={styles.sheetMacroValue}>{formatMacro(selectedMeal?.fat_g)}</Text>
-                        <Text style={styles.sheetMacroUnit}>g</Text>
-                      </View>
-                    </View>
-                  </View>
-                </View>
-              </ScrollView>
-            </LinearGradient>
+                ))}
+              </View>
+            </ScrollView>
           </Animated.View>
         </View>
       </Modal>
@@ -461,10 +460,11 @@ const styles = StyleSheet.create({
   // Sheet modal
   modalContainer: {
     flex: 1,
+    justifyContent: 'flex-end',
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(8, 6, 16, 0.6)',
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
   },
   backdropPressable: {
     position: 'absolute',
@@ -473,136 +473,106 @@ const styles = StyleSheet.create({
     top: 0,
   },
   sheetContainer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     overflow: 'hidden',
-  },
-  sheetGradient: {
-    flex: 1,
-  },
-  sheetContent: {
-    padding: 20,
-    paddingBottom: 36,
-    gap: 16,
   },
   sheetHandle: {
     alignSelf: 'center',
-    width: 48,
+    width: 40,
     height: 4,
-    borderRadius: 999,
-    backgroundColor: 'rgba(248, 245, 255, 0.35)',
+    borderRadius: 2,
+    marginTop: 12,
+    marginBottom: 8,
   },
-  sheetHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  sheetTitleGroup: {
-    flex: 1,
-    paddingRight: 12,
-  },
-  sheetTitle: {
-    fontWeight: '700',
-    fontSize: 18,
-    color: '#F8F5FF',
-  },
-  sheetSubtitle: {
-    marginTop: 4,
-    fontSize: 14,
-    color: 'rgba(248, 245, 255, 0.68)',
-  },
-  sheetClose: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
+  sheetContent: {
+    paddingHorizontal: 20,
+    paddingBottom: 40,
   },
   sheetImageWrap: {
-    borderRadius: 22,
+    borderRadius: 16,
     overflow: 'hidden',
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    position: 'relative',
   },
   sheetImage: {
     width: '100%',
-    height: 240,
-    borderRadius: 22,
+    height: 220,
+    borderRadius: 16,
   },
   sheetImagePlaceholder: {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sheetStats: {
-    gap: 16,
+  sheetClose: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  sheetCalories: {
-    padding: 16,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
+  sheetInfo: {
+    marginTop: 20,
+    marginBottom: 4,
   },
-  sheetCaloriesLabel: {
-    fontWeight: '600',
-    color: 'rgba(248, 245, 255, 0.8)',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    fontSize: 12,
+  sheetTitle: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 22,
+    lineHeight: 28,
   },
-  sheetCaloriesRow: {
+  sheetSubtitle: {
+    marginTop: 4,
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 14,
+  },
+  sheetCaloriesCard: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    gap: 6,
-    marginTop: 6,
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 24,
+    borderRadius: 16,
+    marginTop: 16,
   },
   sheetCaloriesValue: {
-    fontWeight: '700',
-    fontSize: 40,
-    color: '#F8F5FF',
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 48,
   },
-  sheetCaloriesUnit: {
-    fontWeight: '500',
+  sheetCaloriesLabel: {
+    fontFamily: 'Outfit_500Medium',
     fontSize: 16,
-    color: 'rgba(248, 245, 255, 0.75)',
   },
   sheetMacroGrid: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
+    marginTop: 12,
   },
   sheetMacroTile: {
     flex: 1,
-    borderRadius: 16,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
+    borderRadius: 14,
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    alignItems: 'center',
   },
-  sheetMacroLabel: {
-    fontWeight: '500',
-    fontSize: 12,
-    color: 'rgba(248, 245, 255, 0.7)',
-  },
-  sheetMacroValueRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 4,
-    marginTop: 6,
+  sheetMacroDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginBottom: 8,
   },
   sheetMacroValue: {
-    fontWeight: '700',
-    fontSize: 22,
-    color: '#F8F5FF',
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 24,
   },
   sheetMacroUnit: {
-    fontWeight: '500',
-    fontSize: 12,
-    color: 'rgba(248, 245, 255, 0.7)',
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 14,
+  },
+  sheetMacroLabel: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 13,
+    marginTop: 4,
   },
 });

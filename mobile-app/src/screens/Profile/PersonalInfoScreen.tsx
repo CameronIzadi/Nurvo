@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   StyleSheet,
@@ -6,8 +6,6 @@ import {
   TouchableOpacity,
   TextInput as RNTextInput,
   Alert,
-  Animated as RNAnimated,
-  Pressable,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
@@ -19,35 +17,7 @@ import * as Haptics from 'expo-haptics';
 import { useNavigation } from '@react-navigation/native';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
-import { INTENSITY_LEVELS, ACTIVITY_LEVELS } from '../../config/constants';
-
-const AnimatedPressable = RNAnimated.createAnimatedComponent(Pressable);
-
-const PressableScale = ({ onPress, children, style, disabled }: any) => {
-  const scale = useRef(new RNAnimated.Value(1)).current;
-
-  const handlePressIn = () => {
-    if (disabled) return;
-    RNAnimated.spring(scale, { toValue: 0.97, speed: 40, bounciness: 0, useNativeDriver: true }).start();
-  };
-
-  const handlePressOut = () => {
-    if (disabled) return;
-    RNAnimated.spring(scale, { toValue: 1, speed: 30, bounciness: 6, useNativeDriver: true }).start();
-  };
-
-  return (
-    <AnimatedPressable
-      onPress={onPress}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-      disabled={disabled}
-      style={[style, { transform: [{ scale }] }]}
-    >
-      {children}
-    </AnimatedPressable>
-  );
-};
+import { INTENSITY_LEVELS, ACTIVITY_LEVELS, DIETARY_PREFERENCES } from '../../config/constants';
 
 type HeightUnit = 'cm' | 'ft';
 type WeightUnit = 'kg' | 'lbs';
@@ -97,8 +67,7 @@ export default function PersonalInfoScreen() {
     }
   }, [profile?.height_cm]);
 
-  const cardGradient = appColors.cardGradient;
-  const accentColor = '#C4A484';
+  const accentColor = appColors.primary || '#4F8EF7';
 
   const formatHeight = (cm: number | undefined) => {
     if (!cm) return '-';
@@ -120,9 +89,9 @@ export default function PersonalInfoScreen() {
 
   const formatGoal = (goal: string | undefined) => {
     switch (goal) {
-      case 'lose_weight': return 'Lose Weight';
-      case 'gain_weight': return 'Gain Weight';
-      case 'maintain': return 'Maintain Weight';
+      case 'lose_weight': return 'Lose weight';
+      case 'gain_weight': return 'Gain weight';
+      case 'maintain': return 'Maintain weight';
       default: return '-';
     }
   };
@@ -137,6 +106,12 @@ export default function PersonalInfoScreen() {
     if (!activityLevel) return 'Moderate';
     const level = ACTIVITY_LEVELS[activityLevel as keyof typeof ACTIVITY_LEVELS];
     return level?.label || activityLevel;
+  };
+
+  const formatDietaryPreference = (pref: string | undefined) => {
+    if (!pref || pref === 'none') return 'No restrictions';
+    const preference = DIETARY_PREFERENCES.find(p => p.id === pref);
+    return preference?.label || pref.charAt(0).toUpperCase() + pref.slice(1);
   };
 
   const handleEdit = () => {
@@ -235,13 +210,10 @@ export default function PersonalInfoScreen() {
     setWeightUnit(unit);
   };
 
-  const InfoRow = ({ icon, label, value, color }: { icon: string; label: string; value: string; color: string }) => (
+  const InfoRow = ({ label, value }: { label: string; value: string }) => (
     <View style={styles.infoRow}>
-      <View style={[styles.iconContainer, { backgroundColor: `${color}20` }]}>
-        <MaterialCommunityIcons name={icon as any} size={18} color={color} />
-      </View>
       <Text style={[styles.infoLabel, { color: appColors.textMuted }]}>{label}</Text>
-      <Text style={[styles.infoValue, { color: appColors.cardText }]}>{value}</Text>
+      <Text style={[styles.infoValue, { color: appColors.text }]}>{value}</Text>
     </View>
   );
 
@@ -270,6 +242,8 @@ export default function PersonalInfoScreen() {
     });
   }, [navigation, isEditing, saving, appColors, accentColor]);
 
+  const cardGradient = appColors.cardGradient;
+
   if (isEditing) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
@@ -284,29 +258,29 @@ export default function PersonalInfoScreen() {
               end={{ x: 1, y: 1 }}
               style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
             >
-              <Text style={[styles.cardLabel, { color: appColors.textMuted }]}>EDIT BASIC INFO</Text>
+              <Text style={[styles.cardTitle, { color: appColors.text }]}>Edit Profile</Text>
 
               <View style={styles.formGroup}>
-                <Text style={[styles.formLabel, { color: appColors.cardText }]}>Age</Text>
+                <Text style={[styles.formLabel, { color: appColors.textMuted }]}>Age</Text>
                 <RNTextInput
                   value={age}
                   onChangeText={setAge}
                   keyboardType="number-pad"
-                  style={[styles.input, { backgroundColor: appColors.surface, color: appColors.text }]}
+                  style={[styles.input, { backgroundColor: appColors.cardItem, color: appColors.text }]}
                   placeholder="25"
                   placeholderTextColor={appColors.textMuted}
                 />
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={[styles.formLabel, { color: appColors.cardText }]}>Height</Text>
+                <Text style={[styles.formLabel, { color: appColors.textMuted }]}>Height</Text>
                 <View style={styles.inputRow}>
                   {heightUnit === 'cm' ? (
                     <RNTextInput
                       value={heightCm}
                       onChangeText={setHeightCm}
                       keyboardType="decimal-pad"
-                      style={[styles.input, styles.flexInput, { backgroundColor: appColors.surface, color: appColors.text }]}
+                      style={[styles.input, styles.flexInput, { backgroundColor: appColors.cardItem, color: appColors.text }]}
                       placeholder="175"
                       placeholderTextColor={appColors.textMuted}
                     />
@@ -316,7 +290,7 @@ export default function PersonalInfoScreen() {
                         value={heightFeet}
                         onChangeText={setHeightFeet}
                         keyboardType="number-pad"
-                        style={[styles.input, styles.flexInput, { backgroundColor: appColors.surface, color: appColors.text }]}
+                        style={[styles.input, styles.flexInput, { backgroundColor: appColors.cardItem, color: appColors.text }]}
                         placeholder="5"
                         placeholderTextColor={appColors.textMuted}
                       />
@@ -325,18 +299,18 @@ export default function PersonalInfoScreen() {
                         value={heightInches}
                         onChangeText={setHeightInches}
                         keyboardType="number-pad"
-                        style={[styles.input, styles.flexInput, { backgroundColor: appColors.surface, color: appColors.text }]}
+                        style={[styles.input, styles.flexInput, { backgroundColor: appColors.cardItem, color: appColors.text }]}
                         placeholder="8"
                         placeholderTextColor={appColors.textMuted}
                       />
                       <Text style={[styles.unitLabel, { color: appColors.textMuted }]}>in</Text>
                     </View>
                   )}
-                  <View style={[styles.unitToggle, { backgroundColor: appColors.surface }]}>
+                  <View style={[styles.unitToggle, { backgroundColor: appColors.cardItem }]}>
                     {(['ft', 'cm'] as HeightUnit[]).map((unit) => (
                       <TouchableOpacity key={unit} onPress={() => handleHeightUnitChange(unit)}>
-                        <View style={[styles.unitPill, heightUnit === unit && { backgroundColor: accentColor }]}>
-                          <Text style={[styles.unitPillText, { color: heightUnit === unit ? '#FFF' : appColors.textMuted }]}>
+                        <View style={[styles.unitPill, heightUnit === unit && { backgroundColor: appColors.surface }]}>
+                          <Text style={[styles.unitPillText, { color: heightUnit === unit ? appColors.text : appColors.textMuted }]}>
                             {unit.toUpperCase()}
                           </Text>
                         </View>
@@ -347,21 +321,21 @@ export default function PersonalInfoScreen() {
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={[styles.formLabel, { color: appColors.cardText }]}>Weight</Text>
+                <Text style={[styles.formLabel, { color: appColors.textMuted }]}>Weight</Text>
                 <View style={styles.inputRow}>
                   <RNTextInput
                     value={weightValue}
                     onChangeText={setWeightValue}
                     keyboardType="decimal-pad"
-                    style={[styles.input, styles.flexInput, { backgroundColor: appColors.surface, color: appColors.text }]}
+                    style={[styles.input, styles.flexInput, { backgroundColor: appColors.cardItem, color: appColors.text }]}
                     placeholder={weightUnit === 'kg' ? '70' : '155'}
                     placeholderTextColor={appColors.textMuted}
                   />
-                  <View style={[styles.unitToggle, { backgroundColor: appColors.surface }]}>
+                  <View style={[styles.unitToggle, { backgroundColor: appColors.cardItem }]}>
                     {(['lbs', 'kg'] as WeightUnit[]).map((unit) => (
                       <TouchableOpacity key={unit} onPress={() => handleWeightUnitChange(unit)}>
-                        <View style={[styles.unitPill, weightUnit === unit && { backgroundColor: accentColor }]}>
-                          <Text style={[styles.unitPillText, { color: weightUnit === unit ? '#FFF' : appColors.textMuted }]}>
+                        <View style={[styles.unitPill, weightUnit === unit && { backgroundColor: appColors.surface }]}>
+                          <Text style={[styles.unitPillText, { color: weightUnit === unit ? appColors.text : appColors.textMuted }]}>
                             {unit.toUpperCase()}
                           </Text>
                         </View>
@@ -372,10 +346,10 @@ export default function PersonalInfoScreen() {
               </View>
             </LinearGradient>
 
-            <View style={[styles.infoBox, { backgroundColor: `${accentColor}15` }]}>
-              <MaterialCommunityIcons name="information" size={18} color={accentColor} />
+            <View style={[styles.infoBox, { backgroundColor: appColors.cardItem }]}>
+              <MaterialCommunityIcons name="information-outline" size={18} color={appColors.textMuted} />
               <Text style={[styles.infoBoxText, { color: appColors.textMuted }]}>
-                Gender and goals can be changed by contacting support or restarting onboarding.
+                To change your gender, goals, or dietary preferences, please contact support.
               </Text>
             </View>
           </ScrollView>
@@ -387,18 +361,21 @@ export default function PersonalInfoScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Basic Info */}
+        {/* Body */}
         <LinearGradient
           colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
         >
-          <Text style={[styles.cardLabel, { color: appColors.textMuted }]}>BASIC INFO</Text>
-          <InfoRow icon="gender-male-female" label="Gender" value={formatGender(profile?.gender)} color="#13c8ec" />
-          <InfoRow icon="cake-variant" label="Age" value={`${profile?.age || '-'} years`} color="#FF9800" />
-          <InfoRow icon="human-male-height" label="Height" value={formatHeight(profile?.height_cm)} color="#4CAF50" />
-          <InfoRow icon="scale-bathroom" label="Weight" value={formatWeight(profile?.weight_kg)} color="#9C27B0" />
+          <Text style={[styles.cardTitle, { color: appColors.text }]}>Body</Text>
+          <InfoRow label="Gender" value={formatGender(profile?.gender)} />
+          <View style={[styles.divider, { backgroundColor: appColors.cardItem }]} />
+          <InfoRow label="Age" value={profile?.age ? `${profile.age} years` : '-'} />
+          <View style={[styles.divider, { backgroundColor: appColors.cardItem }]} />
+          <InfoRow label="Height" value={formatHeight(profile?.height_cm)} />
+          <View style={[styles.divider, { backgroundColor: appColors.cardItem }]} />
+          <InfoRow label="Current weight" value={formatWeight(profile?.weight_kg)} />
         </LinearGradient>
 
         {/* Goals */}
@@ -408,17 +385,69 @@ export default function PersonalInfoScreen() {
           end={{ x: 1, y: 1 }}
           style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
         >
-          <Text style={[styles.cardLabel, { color: appColors.textMuted }]}>GOALS</Text>
-          <InfoRow icon="target" label="Goal" value={formatGoal(profile?.goal)} color="#13c8ec" />
-          <InfoRow icon="speedometer" label="Intensity" value={formatIntensity(profile?.intensity)} color="#FF6B35" />
-          <InfoRow icon="run" label="Activity Level" value={formatActivityLevel(profile?.activity_level)} color="#4CAF50" />
+          <Text style={[styles.cardTitle, { color: appColors.text }]}>Goals</Text>
+          <InfoRow label="Goal" value={formatGoal(profile?.goal)} />
+          <View style={[styles.divider, { backgroundColor: appColors.cardItem }]} />
+          <InfoRow label="Weekly target" value={profile?.target_weight_change_per_week ? `${profile.target_weight_change_per_week > 0 ? '+' : ''}${profile.target_weight_change_per_week} lbs/week` : '-'} />
+          <View style={[styles.divider, { backgroundColor: appColors.cardItem }]} />
+          <InfoRow label="Intensity" value={formatIntensity(profile?.intensity)} />
+          <View style={[styles.divider, { backgroundColor: appColors.cardItem }]} />
+          <InfoRow label="Activity level" value={formatActivityLevel(profile?.activity_level)} />
+        </LinearGradient>
+
+        {/* Nutrition Targets */}
+        <LinearGradient
+          colors={cardGradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
+        >
+          <Text style={[styles.cardTitle, { color: appColors.text }]}>Daily Targets</Text>
+          <InfoRow label="Calories" value={profile?.daily_calories ? `${Math.round(profile.daily_calories)} cal` : '-'} />
+          <View style={[styles.divider, { backgroundColor: appColors.cardItem }]} />
+          <InfoRow label="Protein" value={profile?.daily_protein_g ? `${Math.round(profile.daily_protein_g)}g` : '-'} />
+          <View style={[styles.divider, { backgroundColor: appColors.cardItem }]} />
+          <InfoRow label="Carbs" value={profile?.daily_carbs_g ? `${Math.round(profile.daily_carbs_g)}g` : '-'} />
+          <View style={[styles.divider, { backgroundColor: appColors.cardItem }]} />
+          <InfoRow label="Fat" value={profile?.daily_fat_g ? `${Math.round(profile.daily_fat_g)}g` : '-'} />
+        </LinearGradient>
+
+        {/* Diet */}
+        <LinearGradient
+          colors={cardGradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
+        >
+          <Text style={[styles.cardTitle, { color: appColors.text }]}>Diet</Text>
+          <InfoRow label="Dietary preference" value={formatDietaryPreference(profile?.dietary_preference)} />
+          <View style={[styles.divider, { backgroundColor: appColors.cardItem }]} />
           <InfoRow
-            icon="trending-down"
-            label="Target Change"
-            value={`${profile?.target_weight_change_per_week || '-'} lbs/week`}
-            color="#FFC107"
+            label="Allergies"
+            value={profile?.allergies?.length ? profile.allergies.join(', ') : 'None'}
+          />
+          <View style={[styles.divider, { backgroundColor: appColors.cardItem }]} />
+          <InfoRow
+            label="Food dislikes"
+            value={profile?.food_dislikes?.length ? profile.food_dislikes.join(', ') : 'None'}
           />
         </LinearGradient>
+
+        {/* Medical */}
+        {profile?.medical_conditions && profile.medical_conditions.length > 0 && (
+          <LinearGradient
+            colors={cardGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
+          >
+            <Text style={[styles.cardTitle, { color: appColors.text }]}>Health</Text>
+            <InfoRow
+              label="Medical conditions"
+              value={profile.medical_conditions.join(', ')}
+            />
+          </LinearGradient>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -433,39 +462,38 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 32,
+    paddingBottom: 40,
     gap: 16,
   },
   card: {
-    borderRadius: 18,
+    borderRadius: 16,
     padding: 20,
   },
-  cardLabel: {
-    fontSize: 11,
+  cardTitle: {
+    fontSize: 18,
     fontWeight: '600',
-    letterSpacing: 1,
     marginBottom: 16,
   },
   infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingVertical: 12,
-    gap: 12,
-  },
-  iconContainer: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   infoLabel: {
+    fontSize: 15,
     flex: 1,
-    fontSize: 14,
   },
   infoValue: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '500',
+    textAlign: 'right',
+    flexShrink: 1,
+    maxWidth: '60%',
+  },
+  divider: {
+    height: 1,
+    opacity: 0.5,
   },
   headerButtons: {
     flexDirection: 'row',
@@ -484,7 +512,7 @@ const styles = StyleSheet.create({
   },
   formLabel: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '500',
     marginBottom: 8,
   },
   input: {
@@ -524,7 +552,7 @@ const styles = StyleSheet.create({
   },
   unitPillText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   infoBox: {
     flexDirection: 'row',

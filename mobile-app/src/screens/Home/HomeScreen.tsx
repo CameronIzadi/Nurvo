@@ -14,6 +14,7 @@ import {
   useWindowDimensions,
   Animated as RNAnimated,
   Easing,
+  PanResponder,
 } from 'react-native';
 import { Text, Button, ActivityIndicator, Snackbar, Avatar } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,6 +25,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Animated from 'react-native-reanimated';
 import * as Localization from 'expo-localization';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Haptics from 'expo-haptics';
 import { useUser } from '../../context/UserContext';
 import { useTheme, useAnimatedBackground } from '../../context/ThemeContext';
 import { api } from '../../services/api';
@@ -40,9 +42,8 @@ const SCREEN_WIDTH = Dimensions.get('window').width;
 const WATER_TARGET_LITERS = 2;
 const WATER_CUP_LITERS = 0.25;
 const WATER_TARGET_CUPS = Math.round(WATER_TARGET_LITERS / WATER_CUP_LITERS);
-// Calculate glass size to fit 8 in a row: (screen - page margins - minimal internal padding - gaps) / 8
-const WATER_GLASS_GAP = 0;
-const WATER_GLASS_SIZE = Math.floor((SCREEN_WIDTH - 40 - 16 - (7 * WATER_GLASS_GAP)) / 8);
+// Calculate glass size to fit 8 in a row: (screen - page margins - card padding) / 8
+const WATER_GLASS_SIZE = Math.floor((SCREEN_WIDTH - 40 - 32) / 8);
 
 type MealTargets = {
   breakfast: { calories: number; protein_g: number; carbs_g: number; fat_g: number };
@@ -134,55 +135,6 @@ const getMealWindowForHour = (hour: number): MealWindow => {
 
 const toPounds = (kg?: number | null) => (kg ? Number((kg * 2.205).toFixed(1)) : 0);
 
-type MacroBarProps = {
-  macro: MacroMeta;
-  macroType: 'calories' | 'protein' | 'carbs' | 'fat';
-  current: number;
-  target: number;
-  cardText: string;
-  cardTextMuted: string;
-};
-
-const MacroBar = React.memo(function MacroBar({
-  macro,
-  macroType,
-  current,
-  target,
-  cardText,
-}: MacroBarProps) {
-  const progress = target > 0 ? Math.min(current / target, 1) : 0;
-  return (
-    <View style={styles.macroRow}>
-      <View style={styles.macroLabelRow}>
-        <View style={styles.macroLabelGroup}>
-          <View style={[styles.macroIconWrap, { backgroundColor: `${macro.color}22` }]}>
-            <MaterialCommunityIcons name={macro.icon} size={14} color={macro.color} />
-          </View>
-          <Text variant="bodyMedium" style={[styles.macroLabel, { color: cardText }]}>
-            {macro.label}
-          </Text>
-        </View>
-        <MacroValue
-          type={macroType}
-          current={Math.round(current)}
-          target={Math.round(target)}
-          size="small"
-          animate={true}
-          showUnit={macroType !== 'calories'}
-        />
-      </View>
-      <AnimatedProgressBar
-        progress={progress}
-        colors={macro.gradient}
-        trackColor={macro.track}
-        height={6}
-        borderRadius={3}
-        duration={600}
-      />
-    </View>
-  );
-});
-
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
@@ -208,9 +160,12 @@ export default function HomeScreen() {
   const [selectedProfilePic, setSelectedProfilePic] = useState<string | null>(null);
   const [waterCups, setWaterCups] = useState(0);
   const [waterDateKey, setWaterDateKey] = useState('');
+  const [waterCelebrated, setWaterCelebrated] = useState(false);
   const hasFetchedRef = useRef(false);
   const mealSheetTranslateY = useRef(new RNAnimated.Value(0)).current;
   const mealSheetBackdropOpacity = useRef(new RNAnimated.Value(0)).current;
+  const mealSheetPanY = useRef(0);
+  const SWIPE_THRESHOLD = 120;
   const cardGradient = appColors.cardGradientStrong;
   const upgradeGradient = appColors.cardGradient;
   const cardText = appColors.cardText;
@@ -237,12 +192,17 @@ export default function HomeScreen() {
 
   const loadWaterForDate = useCallback(async (dateKey: string) => {
     try {
-      const stored = await AsyncStorage.getItem(`water_intake_${dateKey}`);
+      const [stored, celebrated] = await Promise.all([
+        AsyncStorage.getItem(`water_intake_${dateKey}`),
+        AsyncStorage.getItem(`water_celebrated_${dateKey}`),
+      ]);
       const nextValue = stored ? Number.parseInt(stored, 10) : 0;
       setWaterCups(Number.isFinite(nextValue) ? Math.max(0, nextValue) : 0);
+      setWaterCelebrated(celebrated === 'true');
     } catch (error) {
       console.warn('Failed to load water intake', error);
       setWaterCups(0);
+      setWaterCelebrated(false);
     }
   }, []);
 
@@ -390,6 +350,50 @@ export default function HomeScreen() {
     });
   }, [mealSheetHeight, mealSheetTranslateY, mealSheetBackdropOpacity]);
 
+  const mealSheetPanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: (_, gestureState) => {
+          // Only respond to vertical gestures
+          return Math.abs(gestureState.dy) > Math.abs(gestureState.dx) && gestureState.dy > 0;
+        },
+        onPanResponderGrant: () => {
+          mealSheetPanY.current = 0;
+        },
+        onPanResponderMove: (_, gestureState) => {
+          // Only allow downward movement
+          const dy = Math.max(0, gestureState.dy);
+          mealSheetPanY.current = dy;
+          mealSheetTranslateY.setValue(dy);
+          // Fade backdrop as user drags
+          const opacity = Math.max(0, 1 - dy / mealSheetHeight);
+          mealSheetBackdropOpacity.setValue(opacity);
+        },
+        onPanResponderRelease: (_, gestureState) => {
+          if (gestureState.dy > SWIPE_THRESHOLD || gestureState.vy > 0.5) {
+            // Close the sheet
+            closeMealSheet();
+          } else {
+            // Snap back to open position
+            RNAnimated.parallel([
+              RNAnimated.spring(mealSheetTranslateY, {
+                toValue: 0,
+                useNativeDriver: true,
+                bounciness: 8,
+              }),
+              RNAnimated.timing(mealSheetBackdropOpacity, {
+                toValue: 1,
+                duration: 200,
+                useNativeDriver: true,
+              }),
+            ]).start();
+          }
+        },
+      }),
+    [mealSheetTranslateY, mealSheetBackdropOpacity, mealSheetHeight, closeMealSheet, SWIPE_THRESHOLD]
+  );
+
   const isLosingWeight = user?.profile?.goal === 'lose_weight';
   const getWeekDateRange = () => {
     const now = new Date();
@@ -444,16 +448,27 @@ export default function HomeScreen() {
   };
 
   const waterLiters = useMemo(() => waterCups * WATER_CUP_LITERS, [waterCups]);
-  const waterTargetLabel = `${WATER_TARGET_LITERS.toFixed(2)} L`;
-  const waterCurrentLabel = `${waterLiters.toFixed(2)} L`;
+  const waterCurrentLabel = `${waterLiters.toFixed(1)} L`;
 
   const handleWaterGlassPress = useCallback(
     (index: number) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
       const nextValue = index + 1;
       const updated = nextValue <= waterCups ? nextValue - 1 : nextValue;
-      setWaterCups(Math.min(WATER_TARGET_CUPS, Math.max(0, updated)));
+      const newCups = Math.min(WATER_TARGET_CUPS, Math.max(0, updated));
+      setWaterCups(newCups);
+
+      // Celebrate completing 8 cups (only once per day)
+      if (newCups === WATER_TARGET_CUPS && !waterCelebrated && waterDateKey) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setWaterCelebrated(true);
+        setToastMessage('Nice! You hit your water goal for today');
+        setToastVisible(true);
+        AsyncStorage.setItem(`water_celebrated_${waterDateKey}`, 'true').catch(() => {});
+      }
     },
-    [waterCups]
+    [waterCups, waterCelebrated, waterDateKey]
   );
 
   const isOnTrack =
@@ -571,25 +586,17 @@ export default function HomeScreen() {
   }
 
   const renderUpNextItem = (macro: MacroMeta, macroType: 'calories' | 'protein' | 'carbs' | 'fat', value: number) => (
-    <View style={[styles.upNextItem, { backgroundColor: cardItemBackground }]}>
-      <View style={styles.upNextLabelRow}>
-        <View style={[styles.upNextIconWrap, { backgroundColor: `${macro.color}22` }]}>
-          <MaterialCommunityIcons name={macro.icon} size={16} color={macro.color} />
-        </View>
-        <Text
-          variant="labelSmall"
-          style={[styles.upNextLabel, { color: isDark ? macro.color : theme.colors.onSurface }]}
-        >
+    <View style={styles.upNextItem}>
+      <View style={[styles.upNextItemDot, { backgroundColor: macro.color }]} />
+      <View style={styles.upNextItemContent}>
+        <Text style={[styles.upNextItemValue, { color: cardText }]}>
+          {value}
+          {macroType !== 'calories' && <Text style={[styles.upNextItemUnit, { color: cardTextMuted }]}>g</Text>}
+        </Text>
+        <Text style={[styles.upNextItemLabel, { color: cardTextMuted }]}>
           {macro.label}
         </Text>
       </View>
-      <MacroValue
-        type={macroType}
-        current={value}
-        size="medium"
-        animate={true}
-        showUnit={macroType !== 'calories'}
-      />
     </View>
   );
 
@@ -669,41 +676,27 @@ export default function HomeScreen() {
 
         {/* Hero Metric - Focal Point */}
         <Card variant="hero" style={styles.heroCard}>
-          <View style={styles.heroHeader}>
-            <View style={[styles.trackBadge, { backgroundColor: isOnTrack ? 'rgba(76, 175, 80, 0.15)' : 'rgba(255, 107, 107, 0.15)' }]}>
-              <MaterialCommunityIcons
-                name={isOnTrack ? 'check-circle' : 'alert-circle'}
-                size={14}
-                color={trackColor}
-              />
-              <Text variant="labelSmall" style={[styles.trackText, { color: trackColor }]}>
+          <View style={[styles.heroAccent, { backgroundColor: trackColor }]} />
+
+          <Text style={[styles.heroLabel, { color: cardTextMuted }]}>
+            This Week
+          </Text>
+
+          <View style={styles.heroMetricRow}>
+            <Text style={[styles.heroValue, { color: cardText }]}>
+              {data.projected_weight_change >= 0 ? '+' : ''}{data.projected_weight_change.toFixed(1)}
+            </Text>
+            <Text style={[styles.heroUnit, { color: cardTextMuted }]}>lbs</Text>
+          </View>
+
+          <View style={styles.heroFooter}>
+            <View style={[styles.heroStatusPill, { backgroundColor: isOnTrack ? 'rgba(76, 175, 80, 0.12)' : 'rgba(255, 107, 107, 0.12)' }]}>
+              <Text style={[styles.heroStatusText, { color: trackColor }]}>
                 {isOnTrack ? 'On track' : 'Off track'}
               </Text>
             </View>
-          </View>
-
-          <View style={styles.heroMetric}>
-            <DataValue
-              value={data.projected_weight_change}
-              format="signedDecimal"
-              decimals={1}
-              unit="lbs"
-              color={cardText}
-              size="hero"
-              animate={true}
-            />
-          </View>
-
-          <Text variant="bodyMedium" style={[styles.heroLabel, { color: cardTextMuted }]}>
-            Projected Weekly Change
-          </Text>
-
-          <View style={[styles.heroFooter, { borderTopColor: cardDivider }]}>
-            <Text variant="labelSmall" style={[styles.heroFooterLabel, { color: cardTextFaint }]}>
-              TIMELINE
-            </Text>
-            <Text variant="bodySmall" style={[styles.heroFooterValue, { color: cardTextMuted }]}>
-              This week · {getWeekDateRange()}
+            <Text style={[styles.heroDateRange, { color: cardTextMuted }]}>
+              {getWeekDateRange()}
             </Text>
           </View>
         </Card>
@@ -716,46 +709,113 @@ export default function HomeScreen() {
         </View>
 
         <Card variant="primary" style={styles.macroCard}>
-          <MacroBar
-            macro={MACRO_META.calories}
-            macroType="calories"
-            current={data.avg_daily_calories}
-            target={data.target_calories}
-            cardText={cardText}
-            cardTextMuted={cardTextMuted}
+          {/* Calories Row */}
+          <View style={styles.caloriesRow}>
+            <View style={styles.caloriesInfo}>
+              <View style={[styles.caloriesDot, { backgroundColor: MACRO_META.calories.color }]} />
+              <Text style={[styles.caloriesLabel, { color: cardText }]}>Calories</Text>
+            </View>
+            <View style={styles.caloriesValues}>
+              <Text style={[styles.caloriesCurrent, { color: cardText }]}>
+                {Math.round(data.avg_daily_calories)}
+              </Text>
+              <Text style={[styles.caloriesTarget, { color: cardTextMuted }]}>
+                / {Math.round(data.target_calories)}
+              </Text>
+            </View>
+          </View>
+          <AnimatedProgressBar
+            progress={data.target_calories > 0 ? Math.min(data.avg_daily_calories / data.target_calories, 1) : 0}
+            colors={MACRO_META.calories.gradient}
+            trackColor={MACRO_META.calories.track}
+            height={8}
+            borderRadius={4}
+            duration={600}
           />
-          <MacroBar
-            macro={MACRO_META.protein}
-            macroType="protein"
-            current={data.avg_daily_protein}
-            target={data.target_protein}
-            cardText={cardText}
-            cardTextMuted={cardTextMuted}
-          />
-          <MacroBar
-            macro={MACRO_META.fat}
-            macroType="fat"
-            current={data.avg_daily_fat}
-            target={data.target_fat}
-            cardText={cardText}
-            cardTextMuted={cardTextMuted}
-          />
+
+          {/* Macro Grid */}
+          <View style={styles.macroGridCompact}>
+            {/* Protein */}
+            <View style={styles.macroCompactItem}>
+              <View style={styles.macroCompactHeader}>
+                <View style={[styles.macroCompactDot, { backgroundColor: MACRO_META.protein.color }]} />
+                <Text style={[styles.macroCompactLabel, { color: cardTextMuted }]}>Protein</Text>
+              </View>
+              <Text style={[styles.macroCompactValue, { color: cardText }]}>
+                {Math.round(data.avg_daily_protein)}
+                <Text style={{ color: cardTextMuted, fontSize: 12 }}>/{Math.round(data.target_protein)}g</Text>
+              </Text>
+              <View style={styles.macroCompactBarWrap}>
+                <AnimatedProgressBar
+                  progress={data.target_protein > 0 ? Math.min(data.avg_daily_protein / data.target_protein, 1) : 0}
+                  colors={MACRO_META.protein.gradient}
+                  trackColor={MACRO_META.protein.track}
+                  height={4}
+                  borderRadius={2}
+                  duration={600}
+                />
+              </View>
+            </View>
+
+            {/* Carbs */}
+            <View style={styles.macroCompactItem}>
+              <View style={styles.macroCompactHeader}>
+                <View style={[styles.macroCompactDot, { backgroundColor: MACRO_META.carbs.color }]} />
+                <Text style={[styles.macroCompactLabel, { color: cardTextMuted }]}>Carbs</Text>
+              </View>
+              <Text style={[styles.macroCompactValue, { color: cardText }]}>
+                {Math.round((data.avg_daily_calories - (data.avg_daily_protein * 4) - (data.avg_daily_fat * 9)) / 4)}
+                <Text style={{ color: cardTextMuted, fontSize: 12 }}>/{Math.round(data.targets?.daily?.carbs_g || 200)}g</Text>
+              </Text>
+              <View style={styles.macroCompactBarWrap}>
+                <AnimatedProgressBar
+                  progress={data.targets?.daily?.carbs_g ? Math.min(((data.avg_daily_calories - (data.avg_daily_protein * 4) - (data.avg_daily_fat * 9)) / 4) / data.targets.daily.carbs_g, 1) : 0}
+                  colors={MACRO_META.carbs.gradient}
+                  trackColor={MACRO_META.carbs.track}
+                  height={4}
+                  borderRadius={2}
+                  duration={600}
+                />
+              </View>
+            </View>
+
+            {/* Fat */}
+            <View style={styles.macroCompactItem}>
+              <View style={styles.macroCompactHeader}>
+                <View style={[styles.macroCompactDot, { backgroundColor: MACRO_META.fat.color }]} />
+                <Text style={[styles.macroCompactLabel, { color: cardTextMuted }]}>Fat</Text>
+              </View>
+              <Text style={[styles.macroCompactValue, { color: cardText }]}>
+                {Math.round(data.avg_daily_fat)}
+                <Text style={{ color: cardTextMuted, fontSize: 12 }}>/{Math.round(data.target_fat)}g</Text>
+              </Text>
+              <View style={styles.macroCompactBarWrap}>
+                <AnimatedProgressBar
+                  progress={data.target_fat > 0 ? Math.min(data.avg_daily_fat / data.target_fat, 1) : 0}
+                  colors={MACRO_META.fat.gradient}
+                  trackColor={MACRO_META.fat.track}
+                  height={4}
+                  borderRadius={2}
+                  duration={600}
+                />
+              </View>
+            </View>
+          </View>
         </Card>
 
         {/* Water Tracker */}
-        <Card variant="secondary" style={styles.waterCard} noPadding>
+        <Card variant="secondary" style={styles.waterCard}>
           <View style={styles.waterHeader}>
-            <View>
-              <Text variant="titleMedium" style={[styles.waterTitle, { color: cardText }]}>
-                Water
-              </Text>
-              <Text variant="labelSmall" style={[styles.waterTarget, { color: cardTextMuted }]}>
-                Target: {waterTargetLabel}
-              </Text>
+            <View style={styles.waterHeaderLeft}>
+              <View style={[styles.waterIconContainer, { backgroundColor: appColors.primarySoft }]}>
+                <MaterialCommunityIcons name="water" size={18} color={appColors.primary} />
+              </View>
+              <Text style={[styles.waterTitle, { color: cardText }]}>Water</Text>
             </View>
-            <Text variant="titleSmall" style={[styles.waterValue, { color: cardText }]}>
-              {waterCurrentLabel}
-            </Text>
+            <View style={styles.waterHeaderRight}>
+              <Text style={[styles.waterCupsCurrent, { color: cardText }]}>{waterCups}</Text>
+              <Text style={[styles.waterCupsTotal, { color: cardTextMuted }]}>/ {WATER_TARGET_CUPS}</Text>
+            </View>
           </View>
           <View style={styles.waterGlassesRow}>
             {Array.from({ length: WATER_TARGET_CUPS }).map((_, index) => {
@@ -770,6 +830,22 @@ export default function HomeScreen() {
                 </Pressable>
               );
             })}
+          </View>
+          <View style={styles.waterProgressContainer}>
+            <View style={[styles.waterProgressBg, { backgroundColor: appColors.cardItem }]}>
+              <View
+                style={[
+                  styles.waterProgressFill,
+                  {
+                    backgroundColor: appColors.primary,
+                    width: `${Math.min(100, (waterCups / WATER_TARGET_CUPS) * 100)}%`,
+                  },
+                ]}
+              />
+            </View>
+            <Text style={[styles.waterLiters, { color: cardTextMuted }]}>
+              {waterCurrentLabel}
+            </Text>
           </View>
         </Card>
 
@@ -820,22 +896,26 @@ export default function HomeScreen() {
         <TouchableOpacity activeOpacity={0.9} onPress={handleToggleMealTargets}>
           <Card variant="primary" style={styles.upNextCard}>
             <View style={styles.upNextHeader}>
-              <View>
-                <Text variant="titleMedium" style={[styles.upNextTitle, { color: cardText }]}>
+              <View style={[styles.upNextMealIcon, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)' }]}>
+                <MaterialCommunityIcons
+                  name={mealWindowLabel === 'Breakfast' ? 'coffee' : mealWindowLabel === 'Lunch' ? 'food' : 'food-variant'}
+                  size={20}
+                  color={cardText}
+                />
+              </View>
+              <View style={styles.upNextHeaderText}>
+                <Text style={[styles.upNextTitle, { color: cardText }]}>
                   {mealWindowLabel}
                 </Text>
-                <Text variant="labelSmall" style={[styles.upNextSubtitle, { color: cardTextSoft }]}>
-                  Targets for this meal
+                <Text style={[styles.upNextSubtitle, { color: cardTextMuted }]}>
+                  Target macros
                 </Text>
               </View>
-              <View style={styles.upNextChevron}>
-                <MaterialCommunityIcons
-                  name={showMealTargets ? 'chevron-up' : 'chevron-down'}
-                  size={22}
-                  color={cardTextMuted}
-                />
-                <MaterialCommunityIcons name="clock-outline" size={18} color={cardTextMuted} />
-              </View>
+              <MaterialCommunityIcons
+                name={showMealTargets ? 'chevron-up' : 'chevron-down'}
+                size={24}
+                color={cardTextMuted}
+              />
             </View>
 
             {currentMealTargets ? (
@@ -846,25 +926,47 @@ export default function HomeScreen() {
                 {renderUpNextItem(MACRO_META.fat, 'fat', currentMealTargets.fat_g)}
               </View>
             ) : (
-              <Text variant="bodySmall" style={[styles.upNextEmptyText, { color: cardTextMuted }]}>
-                Log a meal to calibrate your targets for this time of day.
-              </Text>
+              <View style={[styles.upNextEmpty, { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)' }]}>
+                <Text style={[styles.upNextEmptyText, { color: cardTextMuted }]}>
+                  Complete onboarding to see your personalized targets
+                </Text>
+              </View>
             )}
 
             {showMealTargets && data.targets?.meals ? (
               <>
                 <View style={[styles.upNextDivider, { backgroundColor: cardDivider }]} />
+                <Text style={[styles.upNextAllMealsTitle, { color: cardTextMuted }]}>
+                  All Meal Targets
+                </Text>
                 <View style={styles.upNextFullGrid}>
                   {(Object.keys(MEAL_WINDOW_LABELS) as MealWindow[]).map((windowKey) => {
                     const targets = data.targets?.meals?.[windowKey];
                     if (!targets) return null;
+                    const isCurrentMeal = windowKey === mealWindow;
                     return (
-                      <View key={windowKey} style={[styles.upNextFullItem, { backgroundColor: cardItemBackgroundAlt }]}>
-                        <Text variant="labelSmall" style={[styles.upNextFullTitle, { color: cardTextMuted }]}>
-                          {MEAL_WINDOW_LABELS[windowKey]}
+                      <View
+                        key={windowKey}
+                        style={[
+                          styles.upNextFullItem,
+                          { backgroundColor: isCurrentMeal ? (isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.06)') : cardItemBackgroundAlt },
+                        ]}
+                      >
+                        <View style={styles.upNextFullItemHeader}>
+                          <Text style={[styles.upNextFullTitle, { color: isCurrentMeal ? cardText : cardTextMuted }]}>
+                            {MEAL_WINDOW_LABELS[windowKey]}
+                          </Text>
+                          {isCurrentMeal && (
+                            <View style={[styles.upNextCurrentBadge, { backgroundColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.08)' }]}>
+                              <Text style={[styles.upNextCurrentBadgeText, { color: cardText }]}>Now</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text style={[styles.upNextFullValue, { color: cardText }]}>
+                          {targets.calories} cal
                         </Text>
-                        <Text variant="bodySmall" style={[styles.upNextFullValue, { color: cardText }]}>
-                          {targets.calories} cal · {targets.protein_g}g P · {targets.carbs_g}g C · {targets.fat_g}g F
+                        <Text style={[styles.upNextFullMacros, { color: cardTextMuted }]}>
+                          {targets.protein_g}g protein · {targets.carbs_g}g carbs · {targets.fat_g}g fat
                         </Text>
                       </View>
                     );
@@ -963,85 +1065,95 @@ export default function HomeScreen() {
                 {
                   height: mealSheetHeight,
                   transform: [{ translateY: mealSheetTranslateY }],
+                  backgroundColor: isDark ? '#1A1A1A' : '#FFFFFF',
                 },
               ]}
             >
-              <LinearGradient
-                colors={['#2A0C4E', '#5A23B2', '#6D28D9']}
-                start={{ x: 0.1, y: 0.1 }}
-                end={{ x: 0.9, y: 0.9 }}
-                style={styles.mealSheetGradient}
+              {/* Drag Handle Area */}
+              <View {...mealSheetPanResponder.panHandlers} style={styles.mealSheetDragArea}>
+                <View style={[styles.mealSheetHandle, { backgroundColor: isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.15)' }]} />
+              </View>
+
+              <ScrollView
+                contentContainerStyle={styles.mealSheetContent}
+                showsVerticalScrollIndicator={false}
               >
-                <ScrollView
-                  contentContainerStyle={styles.mealSheetContent}
-                  showsVerticalScrollIndicator={false}
-                >
-                  <View style={styles.mealSheetHandle} />
-                  <View style={styles.mealSheetHeader}>
-                    <View style={styles.mealSheetTitleGroup}>
-                      <Text
-                        variant="titleMedium"
-                        style={styles.mealSheetTitle}
-                      >
-                        {selectedMeal?.food_name || 'Meal Details'}
-                      </Text>
-                      <Text style={styles.mealSheetSubtitle}>
-                        Logged at {selectedMeal ? formatMealTime(selectedMeal.logged_at) : '--'}
-                      </Text>
+
+                {/* Image Hero */}
+                <View style={styles.mealSheetImageWrap}>
+                  {selectedMeal?.image_url ? (
+                    <Image
+                      source={{ uri: selectedMeal.image_url }}
+                      style={[styles.mealSheetImage, { height: mealHeroHeight }]}
+                    />
+                  ) : (
+                    <View style={[
+                      styles.mealSheetImage,
+                      styles.mealSheetImagePlaceholder,
+                      { height: mealHeroHeight, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)' }
+                    ]}>
+                      <MaterialCommunityIcons name="food" size={48} color={isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.25)'} />
                     </View>
-                    <TouchableOpacity
-                      style={styles.mealSheetClose}
-                      onPress={closeMealSheet}
-                      activeOpacity={0.8}
-                      accessibilityRole="button"
-                      accessibilityLabel="Close meal details"
+                  )}
+                  {/* Close button overlaid on image */}
+                  <TouchableOpacity
+                    style={[styles.mealSheetClose, { backgroundColor: isDark ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.9)' }]}
+                    onPress={closeMealSheet}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close meal details"
+                  >
+                    <MaterialCommunityIcons name="close" size={20} color={isDark ? '#FFFFFF' : '#1A1A1A'} />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Meal Info */}
+                <View style={styles.mealSheetInfo}>
+                  <Text
+                    variant="headlineSmall"
+                    style={[styles.mealSheetTitle, { color: isDark ? '#FFFFFF' : '#1A1A1A' }]}
+                    numberOfLines={2}
+                  >
+                    {selectedMeal?.food_name || 'Meal Details'}
+                  </Text>
+                  <Text style={[styles.mealSheetSubtitle, { color: isDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.5)' }]}>
+                    {selectedMeal ? formatMealTime(selectedMeal.logged_at) : '--'}
+                  </Text>
+                </View>
+
+                {/* Calories - Large Display */}
+                <View style={[styles.mealSheetCaloriesCard, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' }]}>
+                  <Text style={[styles.mealSheetCaloriesValue, { color: isDark ? '#FFFFFF' : '#1A1A1A' }]}>
+                    {formatMacroValue(selectedMeal?.calories)}
+                  </Text>
+                  <Text style={[styles.mealSheetCaloriesLabel, { color: isDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.5)' }]}>
+                    calories
+                  </Text>
+                </View>
+
+                {/* Macros Grid */}
+                <View style={styles.mealSheetMacroGrid}>
+                  {[
+                    { label: 'Protein', value: formatMacroValue(selectedMeal?.protein_g), color: '#10B981' },
+                    { label: 'Carbs', value: formatMacroValue(selectedMeal?.carbs_g), color: '#F59E0B' },
+                    { label: 'Fat', value: formatMacroValue(selectedMeal?.fat_g), color: '#EC4899' },
+                  ].map((macro) => (
+                    <View
+                      key={macro.label}
+                      style={[styles.mealSheetMacroTile, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' }]}
                     >
-                      <MaterialCommunityIcons name="close" size={20} color="#F8F5FF" />
-                    </TouchableOpacity>
-                  </View>
-
-                  <View style={styles.mealSheetImageWrap}>
-                    {selectedMeal?.image_url ? (
-                      <Image
-                        source={{ uri: selectedMeal.image_url }}
-                        style={[styles.mealSheetImage, { height: mealHeroHeight }]}
-                      />
-                    ) : (
-                      <View style={[styles.mealSheetImage, styles.mealSheetImagePlaceholder, { height: mealHeroHeight }]}>
-                        <MaterialCommunityIcons name="food" size={42} color="rgba(248,245,255,0.7)" />
-                      </View>
-                    )}
-                  </View>
-
-                  <View style={styles.mealSheetStats}>
-                    <View style={styles.mealSheetCalories}>
-                      <Text style={styles.mealSheetCaloriesLabel}>Calories</Text>
-                      <View style={styles.mealSheetCaloriesRow}>
-                        <Text style={styles.mealSheetCaloriesValue}>
-                          {formatMacroValue(selectedMeal?.calories)}
-                        </Text>
-                        <Text style={styles.mealSheetCaloriesUnit}>kcal</Text>
-                      </View>
+                      <View style={[styles.mealSheetMacroDot, { backgroundColor: macro.color }]} />
+                      <Text style={[styles.mealSheetMacroValue, { color: isDark ? '#FFFFFF' : '#1A1A1A' }]}>
+                        {macro.value}
+                        <Text style={[styles.mealSheetMacroUnit, { color: isDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.5)' }]}>g</Text>
+                      </Text>
+                      <Text style={[styles.mealSheetMacroLabel, { color: isDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.5)' }]}>
+                        {macro.label}
+                      </Text>
                     </View>
-
-                    <View style={styles.mealSheetMacroGrid}>
-                      {[
-                        { label: 'Protein', value: formatMacroValue(selectedMeal?.protein_g), unit: 'g' },
-                        { label: 'Carbs', value: formatMacroValue(selectedMeal?.carbs_g), unit: 'g' },
-                        { label: 'Fats', value: formatMacroValue(selectedMeal?.fat_g), unit: 'g' },
-                      ].map((macro) => (
-                        <View key={macro.label} style={styles.mealSheetMacroTile}>
-                          <Text style={styles.mealSheetMacroLabel}>{macro.label}</Text>
-                          <View style={styles.mealSheetMacroValueRow}>
-                            <Text style={styles.mealSheetMacroValue}>{macro.value}</Text>
-                            <Text style={styles.mealSheetMacroUnit}>{macro.unit}</Text>
-                          </View>
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                </ScrollView>
-              </LinearGradient>
+                  ))}
+                </View>
+              </ScrollView>
             </RNAnimated.View>
           </View>
         </Modal>
@@ -1126,28 +1238,27 @@ const styles = StyleSheet.create({
   // Hero Card - Focal Point
   heroCard: {
     marginBottom: 32,
+    overflow: 'hidden',
   },
-  heroHeader: {
-    flexDirection: 'row',
-    justifyContent: 'flex-start',
-    marginBottom: 20,
+  heroAccent: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 4,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
   },
-  trackBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
+  heroLabel: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 15,
+    marginBottom: 8,
   },
-  trackText: {
-    fontFamily: 'Outfit_600SemiBold',
-    fontSize: 12,
-  },
-  heroMetric: {
+  heroMetricRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    marginBottom: 8,
+    gap: 6,
+    marginBottom: 20,
   },
   heroValue: {
     fontFamily: 'Outfit_700Bold',
@@ -1156,23 +1267,26 @@ const styles = StyleSheet.create({
   },
   heroUnit: {
     fontFamily: 'Outfit_500Medium',
-  },
-  heroLabel: {
-    marginBottom: 20,
+    fontSize: 20,
+    marginBottom: 8,
   },
   heroFooter: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 16,
-    borderTopWidth: 1,
+    justifyContent: 'space-between',
   },
-  heroFooterLabel: {
-    fontFamily: 'Outfit_700Bold',
-    letterSpacing: 1,
+  heroStatusPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
   },
-  heroFooterValue: {
-    fontFamily: 'Outfit_500Medium',
+  heroStatusText: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 13,
+  },
+  heroDateRange: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 14,
   },
 
   // Section Header
@@ -1185,8 +1299,72 @@ const styles = StyleSheet.create({
 
   // Macro Control Panel
   macroCard: {
-    marginBottom: 32,
-    gap: 16,
+    marginBottom: 24,
+    gap: 12,
+  },
+  caloriesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  caloriesInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  caloriesDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  caloriesLabel: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 16,
+  },
+  caloriesValues: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+  },
+  caloriesCurrent: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 24,
+  },
+  caloriesTarget: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 14,
+    marginLeft: 2,
+  },
+  macroGridCompact: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 8,
+  },
+  macroCompactItem: {
+    flex: 1,
+  },
+  macroCompactHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  macroCompactDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  macroCompactLabel: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 12,
+  },
+  macroCompactValue: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 16,
+    marginBottom: 6,
+  },
+  macroCompactBarWrap: {
+    marginTop: 2,
   },
   waterCard: {
     marginBottom: 24,
@@ -1195,68 +1373,66 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
-    paddingHorizontal: 12,
-    paddingTop: 12,
+    marginBottom: 14,
+  },
+  waterHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  waterIconContainer: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   waterTitle: {
-    fontFamily: 'Outfit_700Bold',
+    ...typography.labelLarge,
   },
-  waterTarget: {
-    marginTop: 2,
+  waterHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 2,
   },
-  waterValue: {
-    fontFamily: 'Outfit_700Bold',
+  waterCupsCurrent: {
+    ...typography.dataLarge,
+  },
+  waterCupsTotal: {
+    ...typography.bodyMedium,
   },
   waterGlassesRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-start',
-    gap: WATER_GLASS_GAP,
-    paddingHorizontal: 8,
-    paddingBottom: 12,
+    justifyContent: 'space-between',
+    marginBottom: 12,
   },
   waterGlass: {
     alignItems: 'center',
     justifyContent: 'center',
   },
   waterGlassPressed: {
-    transform: [{ scale: 0.96 }],
+    transform: [{ scale: 0.92 }],
   },
-  macroRow: {
-    gap: 8,
-  },
-  macroLabelRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  macroLabelGroup: {
+  waterProgressContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
-  macroIconWrap: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  macroLabel: {
-    fontFamily: 'Outfit_500Medium',
-  },
-  macroValue: {
-    fontSize: 13,
-  },
-  macroTrack: {
+  waterProgressBg: {
+    flex: 1,
     height: 6,
     borderRadius: 3,
     overflow: 'hidden',
   },
-  macroBar: {
+  waterProgressFill: {
     height: '100%',
     borderRadius: 3,
+  },
+  waterLiters: {
+    ...typography.labelSmall,
+    minWidth: 44,
+    textAlign: 'right',
   },
 
   dayStrip: {
@@ -1299,66 +1475,117 @@ const styles = StyleSheet.create({
   },
   upNextHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
   },
-  upNextChevron: {
-    flexDirection: 'row',
+  upNextMealIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+  },
+  upNextHeaderText: {
+    flex: 1,
   },
   upNextTitle: {
-    fontFamily: 'Outfit_700Bold',
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 17,
   },
   upNextSubtitle: {
-    marginTop: 2,
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 13,
+    marginTop: 1,
   },
   upNextGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
+    marginHorizontal: -6,
   },
   upNextItem: {
-    width: '48%',
+    width: '25%',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+  },
+  upNextItemDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginBottom: 8,
+  },
+  upNextItemContent: {
+    alignItems: 'center',
+  },
+  upNextItemValue: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 18,
+  },
+  upNextItemUnit: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 13,
+  },
+  upNextItemLabel: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  upNextEmpty: {
     borderRadius: 12,
-    padding: 12,
-    gap: 4,
-    marginBottom: 12,
-  },
-  upNextLabel: {
-    letterSpacing: 0.4,
-  },
-  upNextLabelRow: {
-    flexDirection: 'row',
+    padding: 16,
     alignItems: 'center',
-    gap: 8,
   },
-  upNextIconWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
+  upNextEmptyText: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 13,
+    textAlign: 'center',
   },
-  upNextValue: {
-    fontFamily: 'Outfit_600SemiBold',
-  },
-  upNextEmptyText: {},
   upNextDivider: {
     height: 1,
   },
+  upNextAllMealsTitle: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 12,
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+    marginBottom: 4,
+  },
   upNextFullGrid: {
-    gap: 10,
+    gap: 8,
   },
   upNextFullItem: {
     borderRadius: 12,
-    padding: 12,
+    padding: 14,
+  },
+  upNextFullItemHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
   },
   upNextFullTitle: {
-    letterSpacing: 0.4,
-    marginBottom: 4,
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 14,
   },
-  upNextFullValue: {},
+  upNextCurrentBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  upNextCurrentBadgeText: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 10,
+    letterSpacing: 0.3,
+  },
+  upNextFullValue: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 18,
+  },
+  upNextFullMacros: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 12,
+    marginTop: 2,
+  },
 
   recapCard: {
     borderRadius: 18,
@@ -1399,7 +1626,7 @@ const styles = StyleSheet.create({
   },
   mealSheetBackdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(8, 6, 16, 0.6)',
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
   },
   mealSheetBackdropPressable: {
     position: 'absolute',
@@ -1408,131 +1635,108 @@ const styles = StyleSheet.create({
     top: 0,
   },
   mealSheetContainer: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     overflow: 'hidden',
   },
-  mealSheetGradient: {
-    flex: 1,
+  mealSheetDragArea: {
+    paddingTop: 12,
+    paddingBottom: 8,
+    alignItems: 'center',
   },
   mealSheetContent: {
-    padding: 20,
-    paddingBottom: 36,
-    gap: 16,
+    paddingHorizontal: 20,
+    paddingBottom: 40,
   },
   mealSheetHandle: {
-    alignSelf: 'center',
-    width: 48,
+    width: 40,
     height: 4,
-    borderRadius: 999,
-    backgroundColor: 'rgba(248, 245, 255, 0.35)',
-  },
-  mealSheetHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  mealSheetTitleGroup: {
-    flex: 1,
-    paddingRight: 12,
-  },
-  mealSheetTitle: {
-    fontFamily: 'Outfit_700Bold',
-    color: '#F8F5FF',
-  },
-  mealSheetSubtitle: {
-    marginTop: 4,
-    fontFamily: 'Outfit_400Regular',
-    color: 'rgba(248, 245, 255, 0.68)',
-  },
-  mealSheetClose: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderRadius: 2,
   },
   mealSheetImageWrap: {
-    borderRadius: 22,
+    borderRadius: 16,
     overflow: 'hidden',
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    position: 'relative',
   },
   mealSheetImage: {
     width: '100%',
-    borderRadius: 22,
+    borderRadius: 16,
   },
   mealSheetImagePlaceholder: {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  mealSheetStats: {
-    gap: 16,
+  mealSheetClose: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  mealSheetCalories: {
-    padding: 16,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
+  mealSheetInfo: {
+    marginTop: 20,
+    marginBottom: 4,
   },
-  mealSheetCaloriesLabel: {
-    fontFamily: 'Outfit_600SemiBold',
-    color: 'rgba(248, 245, 255, 0.8)',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    fontSize: 12,
+  mealSheetTitle: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 22,
+    lineHeight: 28,
   },
-  mealSheetCaloriesRow: {
+  mealSheetSubtitle: {
+    marginTop: 4,
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 14,
+  },
+  mealSheetCaloriesCard: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    gap: 6,
-    marginTop: 6,
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 24,
+    borderRadius: 16,
+    marginTop: 16,
   },
   mealSheetCaloriesValue: {
     fontFamily: 'Outfit_700Bold',
-    fontSize: 40,
-    color: '#F8F5FF',
+    fontSize: 48,
   },
-  mealSheetCaloriesUnit: {
+  mealSheetCaloriesLabel: {
     fontFamily: 'Outfit_500Medium',
     fontSize: 16,
-    color: 'rgba(248, 245, 255, 0.75)',
   },
   mealSheetMacroGrid: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
+    marginTop: 12,
   },
   mealSheetMacroTile: {
     flex: 1,
-    borderRadius: 16,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
+    borderRadius: 14,
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    alignItems: 'center',
   },
-  mealSheetMacroLabel: {
-    fontFamily: 'Outfit_500Medium',
-    fontSize: 12,
-    color: 'rgba(248, 245, 255, 0.7)',
-  },
-  mealSheetMacroValueRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 4,
-    marginTop: 6,
+  mealSheetMacroDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginBottom: 8,
   },
   mealSheetMacroValue: {
     fontFamily: 'Outfit_700Bold',
-    fontSize: 22,
-    color: '#F8F5FF',
+    fontSize: 24,
   },
   mealSheetMacroUnit: {
     fontFamily: 'Outfit_500Medium',
-    fontSize: 12,
-    color: 'rgba(248, 245, 255, 0.7)',
+    fontSize: 14,
+  },
+  mealSheetMacroLabel: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 13,
+    marginTop: 4,
   },
 
   trendCard: {

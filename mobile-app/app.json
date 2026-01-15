@@ -18,6 +18,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.nurvo.app",
       "buildNumber": "1",
+      "usesAppleSignIn": true,
       "infoPlist": {
         "NSCameraUsageDescription": "Nurvo needs camera access to take photos of your meals for nutritional analysis.",
         "NSContactsUsageDescription": "Nurvo uses contacts to find friends already using the app.",
@@ -26,6 +27,7 @@
       }
     },
     "android": {
+      "package": "com.nurvo.app",
       "permissions": [
         "READ_CONTACTS"
       ]
@@ -42,7 +44,9 @@
         {
           "photosPermission": "Allow Nurvo to access your photos to upload meal images."
         }
-      ]
+      ],
+      "expo-apple-authentication",
+      "@novastera-oss/rn-google-signin"
     ],
     "extra": {
       "eas": {

@@ -9,11 +9,11 @@
 // =============================================================================
 
 export const colors = {
-  // BASE (Analytical Foundation)
+  // BASE (Analytical Foundation) - Softer dark for better usability
   base: {
-    background: '#0D0D0F',      // Deep black, serious
-    surface: '#18181B',         // Elevated cards
-    surfaceAlt: '#27272A',      // Secondary surfaces
+    background: '#121214',      // Softer black, less harsh
+    surface: '#1C1C1E',         // Elevated cards with clear distinction
+    surfaceAlt: '#2A2A2C',      // Secondary surfaces
     border: '#3F3F46',          // Subtle separation
   },
 
@@ -77,14 +77,14 @@ export const colors = {
 // =============================================================================
 
 export const gradients = {
-  // Hero card - deep indigo to near-black (most dramatic)
-  hero: ['#1a2744', '#0a0d14'] as [string, string],
+  // Hero card - neutral dark charcoal (clean, no blue tint)
+  hero: ['#2A2A2C', '#1E1E20'] as [string, string],
 
   // Standard cards - subtle warm undertone
-  card: ['#1e1c22', '#121114'] as [string, string],
+  card: ['#242426', '#1A1A1C'] as [string, string],
 
-  // Elevated/interactive - cool steel blue tint
-  elevated: ['#252a30', '#16181c'] as [string, string],
+  // Elevated/interactive - slightly lighter for hierarchy
+  elevated: ['#282A2E', '#1E2022'] as [string, string],
 
   // Success states (coach warmth) - forest depth
   success: ['#1a3d2e', '#0c1a14'] as [string, string],

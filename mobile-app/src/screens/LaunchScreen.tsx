@@ -35,7 +35,12 @@ export default function LaunchScreen() {
           },
         ]}
       >
-        <Text variant="displayLarge" style={[styles.title, { color: appColors.text }]}>
+        <Text
+          variant="displayLarge"
+          style={[styles.title, { color: appColors.text }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
           Nurvo
         </Text>
       </Animated.View>
@@ -51,10 +56,13 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: 40,
   },
   title: {
     fontFamily: 'Outfit_700Bold',
-    fontSize: 52,
+    fontSize: 72,
+    lineHeight: 86,
     textAlign: 'center',
+    includeFontPadding: false,
   },
 });

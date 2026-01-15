@@ -17,12 +17,10 @@ import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { MEDICAL_CONDITIONS } from '../../config/constants';
 
-const accentColor = '#C4A484';
-
 export default function MedicalConditionsEditScreen() {
   const navigation = useNavigation();
   const { user, updateProfile } = useUser();
-  const { theme, appColors } = useTheme();
+  const { theme, appColors, isDark } = useTheme();
   const profile = user?.profile;
 
   const [isEditing, setIsEditing] = useState(false);
@@ -30,6 +28,7 @@ export default function MedicalConditionsEditScreen() {
   const [editConditions, setEditConditions] = useState<string[]>(profile?.medical_conditions || []);
 
   const cardGradient = appColors.cardGradient;
+  const accentColor = appColors.primary || '#4F8EF7';
 
   const getConditionLabel = (id: string) => {
     const condition = MEDICAL_CONDITIONS.find((c) => c.id === id);
@@ -103,32 +102,26 @@ export default function MedicalConditionsEditScreen() {
           </TouchableOpacity>
         ),
     });
-  }, [navigation, isEditing, saving, appColors, handleCancel, handleSave, handleEdit]);
+  }, [navigation, isEditing, saving, appColors, accentColor, handleCancel, handleSave, handleEdit]);
 
   const conditions = profile?.medical_conditions || [];
 
-  return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Medical Conditions Section */}
-        <LinearGradient
-          colors={cardGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.section}
-        >
-          <View style={styles.sectionHeader}>
-            <MaterialCommunityIcons name="medical-bag" size={22} color="#FF9800" />
-            <Text variant="titleLarge" style={[styles.sectionTitle, { color: appColors.cardText }]}>
-              Medical Conditions
+  if (isEditing) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          <LinearGradient
+            colors={cardGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
+          >
+            <Text style={[styles.cardTitle, { color: appColors.text }]}>Medical Conditions</Text>
+            <Text style={[styles.cardSubtitle, { color: appColors.textMuted }]}>
+              These conditions affect how we calculate your metabolism and daily targets.
             </Text>
-          </View>
-          <Text variant="bodyMedium" style={[styles.sectionSubtitle, { color: appColors.textSoft }]}>
-            These conditions affect how we calculate your metabolism and daily targets.
-          </Text>
 
-          {isEditing ? (
-            <View style={styles.conditionsList}>
+            <View style={styles.optionsList}>
               {MEDICAL_CONDITIONS.map((condition) => {
                 const isSelected = editConditions.includes(condition.id);
                 const isNoneSelected = editConditions.includes('none');
@@ -138,59 +131,79 @@ export default function MedicalConditionsEditScreen() {
                   <TouchableOpacity
                     key={condition.id}
                     style={[
-                      styles.conditionItem,
-                      isSelected && styles.conditionItemSelected,
-                      isDisabled && styles.conditionItemDisabled,
+                      styles.optionItem,
+                      { backgroundColor: appColors.cardItem },
+                      isSelected && { backgroundColor: appColors.surface, borderColor: accentColor, borderWidth: 1 },
+                      isDisabled && styles.optionItemDisabled,
                     ]}
                     onPress={() => toggleCondition(condition.id)}
                     disabled={isDisabled}
                   >
-                    <View style={styles.conditionContent}>
-                      <MaterialCommunityIcons
-                        name={condition.id === 'none' ? 'check-circle-outline' : 'heart-pulse'}
-                        size={18}
-                        color={isSelected ? '#FF9800' : isDisabled ? appColors.textMuted : appColors.textSoft}
-                      />
-                      <Text
-                        style={[
-                          styles.conditionLabel,
-                          { color: isSelected ? '#FFB74D' : isDisabled ? appColors.textMuted : appColors.textSoft },
-                        ]}
-                      >
-                        {condition.label}
-                      </Text>
-                    </View>
+                    <Text
+                      style={[
+                        styles.optionText,
+                        { color: isSelected ? appColors.text : appColors.textMuted },
+                        isDisabled && { color: appColors.textMuted, opacity: 0.5 },
+                      ]}
+                    >
+                      {condition.label}
+                    </Text>
                     {isSelected && (
-                      <MaterialCommunityIcons name="check" size={20} color="#FF9800" />
+                      <MaterialCommunityIcons name="check" size={20} color={accentColor} />
                     )}
                   </TouchableOpacity>
                 );
               })}
             </View>
-          ) : conditions.length > 0 ? (
-            <View style={styles.chipContainer}>
+          </LinearGradient>
+
+          {/* Disclaimer */}
+          <View style={[styles.infoBox, { backgroundColor: appColors.cardItem }]}>
+            <MaterialCommunityIcons name="shield-alert-outline" size={18} color={appColors.textMuted} />
+            <Text style={[styles.infoBoxText, { color: appColors.textMuted }]}>
+              This information is private and only used to improve the accuracy of your nutrition targets. We are not medical professionals and this app does not provide medical advice.
+            </Text>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <LinearGradient
+          colors={cardGradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
+        >
+          <Text style={[styles.cardTitle, { color: appColors.text }]}>Medical Conditions</Text>
+          <Text style={[styles.cardSubtitle, { color: appColors.textMuted }]}>
+            These conditions affect how we calculate your metabolism and daily targets.
+          </Text>
+
+          {conditions.length > 0 ? (
+            <View style={styles.displayChipGrid}>
               {conditions.map((conditionId) => (
-                <View key={conditionId} style={styles.conditionChip}>
-                  <MaterialCommunityIcons
-                    name={conditionId === 'none' ? 'check-circle-outline' : 'heart-pulse'}
-                    size={14}
-                    color="#FF9800"
-                  />
-                  <Text style={styles.conditionChipText}>{getConditionLabel(conditionId)}</Text>
+                <View key={conditionId} style={[styles.displayChip, { backgroundColor: appColors.cardItem }]}>
+                  <Text style={[styles.displayChipText, { color: appColors.text }]}>
+                    {getConditionLabel(conditionId)}
+                  </Text>
                 </View>
               ))}
             </View>
           ) : (
-            <Text variant="bodyMedium" style={[styles.emptyText, { color: appColors.textSoft }]}>
+            <Text style={[styles.emptyText, { color: appColors.textMuted }]}>
               No medical conditions specified
             </Text>
           )}
         </LinearGradient>
 
         {/* Disclaimer */}
-        <View style={[styles.disclaimer, { backgroundColor: 'rgba(255, 171, 145, 0.1)' }]}>
-          <MaterialCommunityIcons name="shield-alert-outline" size={18} color="#FFAB91" />
-          <Text style={[styles.disclaimerText, { color: appColors.textSoft }]}>
+        <View style={[styles.infoBox, { backgroundColor: appColors.cardItem }]}>
+          <MaterialCommunityIcons name="shield-alert-outline" size={18} color={appColors.textMuted} />
+          <Text style={[styles.infoBoxText, { color: appColors.textMuted }]}>
             This information is private and only used to improve the accuracy of your nutrition targets. We are not medical professionals and this app does not provide medical advice.
           </Text>
         </View>
@@ -206,6 +219,21 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: 20,
     paddingBottom: 40,
+    gap: 16,
+  },
+  card: {
+    borderRadius: 16,
+    padding: 20,
+  },
+  cardTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  cardSubtitle: {
+    fontSize: 14,
+    marginBottom: 20,
+    lineHeight: 20,
   },
 
   // Header
@@ -223,101 +251,58 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // Section
-  section: {
-    padding: 20,
-    borderRadius: 16,
-    marginBottom: 16,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 8,
-  },
-  sectionTitle: {
-    fontWeight: '700',
-    fontSize: 17,
-  },
-  sectionSubtitle: {
-    marginBottom: 20,
-    lineHeight: 20,
-    fontSize: 14,
-  },
-
-  // Conditions list (edit mode)
-  conditionsList: {
+  // Options list (edit mode)
+  optionsList: {
     gap: 8,
   },
-  conditionItem: {
+  optionItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 14,
     paddingHorizontal: 16,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: 'rgba(255,255,255,0.03)',
   },
-  conditionItemSelected: {
-    backgroundColor: 'rgba(255, 152, 0, 0.15)',
-    borderColor: '#FF9800',
-  },
-  conditionItemDisabled: {
+  optionItemDisabled: {
     opacity: 0.4,
   },
-  conditionContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  conditionLabel: {
-    fontSize: 14,
+  optionText: {
+    fontSize: 15,
     fontWeight: '500',
-    flex: 1,
   },
 
-  // Chips (display mode)
-  chipContainer: {
+  // Display chips
+  displayChipGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
-  conditionChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(255, 152, 0, 0.15)',
-    borderWidth: 1,
-    borderColor: '#FF9800',
-    paddingHorizontal: 12,
+  displayChip: {
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 16,
   },
-  conditionChipText: {
-    color: '#FFB74D',
-    fontWeight: '600',
+  displayChipText: {
     fontSize: 14,
+    fontWeight: '500',
   },
 
   // Empty state
   emptyText: {
-    fontStyle: 'italic',
+    fontSize: 14,
   },
 
-  // Disclaimer
-  disclaimer: {
+  // Info box
+  infoBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 10,
-    padding: 14,
+    gap: 12,
+    padding: 16,
     borderRadius: 12,
   },
-  disclaimerText: {
+  infoBoxText: {
     flex: 1,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 18,
   },
 });

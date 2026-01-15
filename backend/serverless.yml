@@ -32,6 +32,10 @@ provider:
     SES_REGION: us-east-1
     SES_FROM_EMAIL: cameronmizadi@gmail.com
     SUPPORT_TO_EMAIL: cameronmizadi@gmail.com
+    GOOGLE_IOS_CLIENT_ID: ${env:GOOGLE_IOS_CLIENT_ID, ''}
+    GOOGLE_ANDROID_CLIENT_ID: ${env:GOOGLE_ANDROID_CLIENT_ID, ''}
+    GOOGLE_WEB_CLIENT_ID: ${env:GOOGLE_WEB_CLIENT_ID, ''}
+    APPLE_BUNDLE_ID: ${env:APPLE_BUNDLE_ID, 'com.nurvo.app'}
 
   iam:
     role:
@@ -119,6 +123,20 @@ functions:
           method: post
           cors: true
 
+  socialAuth:
+    handler: functions/auth/social.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /auth/social
+          method: post
+          cors: true
+
   # User
   getProfile:
     handler: functions/user/getProfile.handler
@@ -184,6 +202,35 @@ functions:
       - http:
           path: /user/profile-picture
           method: post
+          cors: true
+
+  # Progress Photos
+  uploadProgressPhoto:
+    handler: functions/user/uploadProgressPhoto.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /user/progress-photo
+          method: post
+          cors: true
+
+  getProgressPhotos:
+    handler: functions/user/getProgressPhotos.handler
+    vpc:
+      securityGroupIds:
+        - sg-01d770c2ef637021d
+      subnetIds:
+        - subnet-0c8d1ade699c9f486
+        - subnet-0e17a4687b890fb1e
+    events:
+      - http:
+          path: /user/progress-photos
+          method: get
           cors: true
 
   # Contacts & Friends

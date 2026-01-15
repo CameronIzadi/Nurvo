@@ -199,11 +199,6 @@ export default function WeightGraph({
   const chartData = processedData.map((point) => ({
     value: point.value,
     label: point.label,
-    labelTextStyle: {
-      color: xAxisLabelColor,
-      fontSize: 13,
-      fontWeight: '500' as const,
-    },
   }));
 
   // Chart dimensions - more space for the graph
@@ -371,9 +366,10 @@ export default function WeightGraph({
             color={lineColor}
             thickness={2.5}
 
-            // X-axis labels
+            // X-axis labels - hide built-in, we render our own
             xAxisColor="transparent"
             xAxisThickness={0}
+            xAxisLabelsHeight={0}
 
             // Hide Y-axis (we render our own on left)
             hideRules

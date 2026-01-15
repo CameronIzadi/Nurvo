@@ -297,6 +297,15 @@ class ApiService {
     return response.data;
   }
 
+  async socialAuth(provider: 'google' | 'apple', idToken: string, name?: string) {
+    const response = await this.client.post('/auth/social', {
+      provider,
+      id_token: idToken,
+      name,
+    });
+    return response.data;
+  }
+
   async logout() {
     await this.client.post('/auth/logout');
   }
@@ -409,6 +418,74 @@ class ApiService {
     }
 
     return uploadResponse.file_url as string;
+  }
+
+  // ============ PROGRESS PHOTOS ============
+
+  async getProgressPhotoUploadUrl(
+    photoType: 'before' | 'progress' | 'after' = 'progress',
+    contentType = 'image/jpeg',
+    fileExtension = 'jpg',
+    weightKg?: number
+  ) {
+    const response = await this.client.post('/user/progress-photo', {
+      content_type: contentType,
+      file_extension: fileExtension,
+      photo_type: photoType,
+      weight_kg: weightKg,
+    });
+    return response.data;
+  }
+
+  async uploadProgressPhoto(
+    imageUri: string,
+    photoType: 'before' | 'progress' | 'after' = 'progress',
+    weightKg?: number
+  ) {
+    // Extract extension from URI
+    const uriWithoutQuery = imageUri.split('?')[0];
+    const lastDotIndex = uriWithoutQuery.lastIndexOf('.');
+    let rawExtension = lastDotIndex > 0 ? uriWithoutQuery.slice(lastDotIndex + 1).toLowerCase() : '';
+
+    let extension: string;
+    let contentType: string;
+    if (rawExtension === 'png') {
+      extension = 'png';
+      contentType = 'image/png';
+    } else {
+      extension = 'jpg';
+      contentType = 'image/jpeg';
+    }
+
+    const uploadResponse = await this.getProgressPhotoUploadUrl(photoType, contentType, extension, weightKg);
+
+    if (!uploadResponse?.success || !uploadResponse.upload_url || !uploadResponse.file_url) {
+      throw new Error(uploadResponse?.error || 'Failed to get upload URL');
+    }
+
+    const uploadResult = await FileSystem.uploadAsync(
+      uploadResponse.upload_url,
+      imageUri,
+      {
+        httpMethod: 'PUT',
+        headers: { 'Content-Type': contentType },
+        uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+      }
+    );
+
+    if (uploadResult.status < 200 || uploadResult.status >= 300) {
+      throw new Error('Progress photo upload failed');
+    }
+
+    return {
+      file_url: uploadResponse.file_url as string,
+      photo: uploadResponse.photo,
+    };
+  }
+
+  async getProgressPhotos() {
+    const response = await this.client.get('/user/progress-photos');
+    return response.data;
   }
 
   // ============ CONTACTS & FRIENDS ============
