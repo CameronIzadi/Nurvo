@@ -5,6 +5,64 @@ const toNumber = (value) => {
 
 const MEAL_WINDOWS = ['breakfast', 'lunch', 'dinner'];
 
+/**
+ * Time-adjusted calories per pound of weight change.
+ *
+ * Research basis: Hall KD, et al. Lancet 2011 and Int J Obes 2013
+ *
+ * Early weight loss includes significant water and glycogen depletion,
+ * which requires fewer calories per pound. As weight loss continues,
+ * a higher proportion is fat tissue (approaching 3,500 cal/lb).
+ *
+ * @param {number} weeksIntoProgram - Weeks since user started their goal
+ * @returns {number} - Effective calories per pound for projections
+ */
+const getCaloriesPerPound = (weeksIntoProgram = 12) => {
+  if (weeksIntoProgram <= 2) return 2200;   // High water/glycogen loss
+  if (weeksIntoProgram <= 4) return 2500;   // Transitioning
+  if (weeksIntoProgram <= 8) return 2900;   // Mostly fat loss
+  if (weeksIntoProgram <= 12) return 3200;  // Approaching steady state
+  return 3500;                               // Primarily fat tissue
+};
+
+/**
+ * Estimate adaptive thermogenesis (metabolic adaptation) during weight loss.
+ *
+ * Research basis: Müller & Bosy-Westphal, Obesity 2013
+ *
+ * AT typically ranges from 50-180 kcal/day during active caloric restriction.
+ * We model it conservatively as a percentage of BMR based on weight lost.
+ *
+ * @param {number} weightLostKg - Total weight lost since starting
+ * @param {number} bmr - Current basal metabolic rate
+ * @param {string} goal - User's goal (only applies to weight loss)
+ * @returns {number} - Estimated daily AT reduction in calories
+ */
+const estimateAdaptiveThermogenesis = (weightLostKg, bmr, goal) => {
+  // Only applies to weight loss
+  if (goal !== 'lose_weight' || weightLostKg <= 0) return 0;
+
+  // Conservative estimate: ~5% of BMR per 10kg lost, capped at 12%
+  // This yields ~85 kcal AT for a 1700 BMR person who lost 10kg
+  const atPercent = Math.min(0.12, 0.005 * weightLostKg);
+  return Math.round(bmr * atPercent);
+};
+
+/**
+ * Calculate TDEE with adaptive thermogenesis adjustment.
+ *
+ * @param {number} bmr - Basal metabolic rate
+ * @param {string} activityLevel - User's activity level
+ * @param {number} weightLostKg - Weight lost since starting (for AT adjustment)
+ * @param {string} goal - User's goal
+ * @returns {number} - Adjusted TDEE accounting for metabolic adaptation
+ */
+const calculateAdjustedTDEE = (bmr, activityLevel, weightLostKg = 0, goal = 'maintain') => {
+  const baseTDEE = calculateTDEE(bmr, activityLevel);
+  const atReduction = estimateAdaptiveThermogenesis(weightLostKg, bmr, goal);
+  return baseTDEE - atReduction;
+};
+
 const MEAL_RATIOS_BY_GOAL = {
   lose_weight: { breakfast: 0.35, lunch: 0.35, dinner: 0.3 },
   maintain: { breakfast: 0.3, lunch: 0.35, dinner: 0.35 },
@@ -140,8 +198,11 @@ module.exports = {
   ACTIVITY_MULTIPLIERS,
   calculateBMR,
   calculateTDEE,
+  calculateAdjustedTDEE,
   calculateTargetCalories,
   computeMacroTargets,
   getMealRatios,
   getMealWindowForHour,
+  getCaloriesPerPound,
+  estimateAdaptiveThermogenesis,
 };

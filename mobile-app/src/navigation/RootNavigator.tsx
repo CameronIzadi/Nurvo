@@ -75,12 +75,16 @@ export default function RootNavigator() {
   }
 
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false, gestureEnabled: true, fullScreenGestureEnabled: true }}>
+    <Stack.Navigator screenOptions={{ headerShown: false, gestureEnabled: true }}>
       {!isAuthenticated ? (
         // Auth Flow
         <>
           <Stack.Screen name="Welcome" component={WelcomeScreen} />
-          <Stack.Screen name="LoginMethod" component={LoginMethodScreen} />
+          <Stack.Screen
+            name="LoginMethod"
+            component={LoginMethodScreen}
+            options={{ headerBackTitle: '' }}
+          />
           <Stack.Screen name="Login" component={LoginScreen} />
           <Stack.Screen
             name="Onboarding"
@@ -90,12 +94,22 @@ export default function RootNavigator() {
           <Stack.Screen
             name="TermsOfService"
             component={TermsOfServiceScreen}
-            options={{ headerShown: true, title: 'Terms of Service' }}
+            options={{
+              headerShown: true,
+              title: 'Terms of Service',
+              headerBackTitle: '',
+              headerBackTitleVisible: false,
+            }}
           />
           <Stack.Screen
             name="PrivacyPolicy"
             component={PrivacyPolicyScreen}
-            options={{ headerShown: true, title: 'Privacy Policy' }}
+            options={{
+              headerShown: true,
+              title: 'Privacy Policy',
+              headerBackTitle: '',
+              headerBackTitleVisible: false,
+            }}
           />
         </>
       ) : !user?.has_completed_onboarding ? (

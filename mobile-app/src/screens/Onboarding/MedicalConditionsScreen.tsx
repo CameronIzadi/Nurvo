@@ -116,6 +116,19 @@ export default function MedicalConditionsScreen({ navigation }: MedicalCondition
             Next
           </Text>
         </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.preferNotButton}
+          onPress={() => {
+            setField('medicalConditions', []);
+            navigation.navigate('Dietary');
+          }}
+          activeOpacity={0.8}
+        >
+          <Text style={[styles.preferNotButtonText, { color: onboardingColors.textMuted }]}>
+            I prefer not to say
+          </Text>
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
@@ -169,10 +182,19 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingVertical: 16,
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 12,
   },
   continueButtonText: {
     fontSize: 17,
     fontWeight: '600',
+  },
+  preferNotButton: {
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  preferNotButtonText: {
+    fontSize: 15,
+    fontWeight: '500',
   },
 });

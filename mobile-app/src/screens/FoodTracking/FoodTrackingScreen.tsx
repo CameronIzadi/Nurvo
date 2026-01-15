@@ -453,29 +453,29 @@ export default function FoodTrackingScreen() {
           <View
             style={[
               styles.analyzeSheetContent,
-              { paddingTop: insets.top + 36, paddingBottom: insets.bottom + 40 },
+              { paddingTop: insets.top + 60, paddingBottom: insets.bottom + 40 },
             ]}
           >
-            <View style={styles.analyzeHeader}>
-              <Text style={styles.analyzeTitle}>Analyzing</Text>
-              <ActivityIndicator size="small" color={analyzeText} />
-            </View>
-            <Text style={styles.analyzeSubtitle}>
-              Hang tight. Your meal is getting the VIP treatment.
-            </Text>
+            <View style={styles.analyzeCenter}>
+              <View style={styles.analyzeIconWrap}>
+                <IconButton
+                  icon="silverware-fork-knife"
+                  size={40}
+                  iconColor="rgba(255,255,255,0.9)"
+                  style={{ margin: 0 }}
+                />
+              </View>
 
-            <View style={styles.analyzeProgressCard}>
-              <View style={styles.analyzeProgressRow}>
-                <Text style={styles.analyzeProgressLabel}>Progress</Text>
+              <Text style={styles.analyzeTitle}>Analyzing Your Meal</Text>
+
+              <View style={styles.analyzeProgressContainer}>
+                <View style={styles.analyzeProgressTrack}>
+                  <View style={[styles.analyzeProgressFill, { width: `${analysisPercent}%` }]} />
+                </View>
                 <Text style={styles.analyzeProgressValue}>{analysisPercent}%</Text>
               </View>
-              <View style={styles.analyzeProgressTrack}>
-                <View style={[styles.analyzeProgressFill, { width: `${analysisPercent}%` }]} />
-              </View>
-            </View>
 
-            <View style={styles.analyzeStepSingle}>
-              <RNAnimated.Text style={[styles.analyzeStepTextSingle, { opacity: analyzeStepOpacity }]}>
+              <RNAnimated.Text style={[styles.analyzeStepText, { opacity: analyzeStepOpacity }]}>
                 {ANALYSIS_STEPS[analysisStepIndex]}
               </RNAnimated.Text>
             </View>
@@ -581,17 +581,37 @@ export default function FoodTrackingScreen() {
   if (!permission.granted) {
     return (
       <View style={[styles.permissionContainer, { backgroundColor: theme.colors.background }]}>
-        <Text variant="titleLarge" style={[styles.permissionText, { color: theme.colors.onBackground }]}>
-          Camera Permission Required
+        <View style={[styles.permissionIconWrap, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)' }]}>
+          <IconButton
+            icon="camera"
+            size={48}
+            iconColor={isDark ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.6)'}
+            style={{ margin: 0 }}
+          />
+        </View>
+        <Text variant="headlineSmall" style={[styles.permissionTitle, { color: theme.colors.onBackground }]}>
+          Camera Access
         </Text>
         <Text variant="bodyMedium" style={[styles.permissionSubtext, { color: theme.colors.onSurfaceVariant }]}>
-          We need camera access to scan your meals
+          Allow camera access to snap photos of your meals for instant nutrition tracking
         </Text>
         <TouchableOpacity
-          style={[styles.permissionButton, { backgroundColor: theme.colors.primary }]}
+          style={[styles.permissionButton, { backgroundColor: isDark ? '#FFFFFF' : '#1A1A1A' }]}
           onPress={requestPermission}
+          activeOpacity={0.8}
         >
-          <Text style={styles.permissionButtonText}>Grant Permission</Text>
+          <Text style={[styles.permissionButtonText, { color: isDark ? '#1A1A1A' : '#FFFFFF' }]}>
+            Enable Camera
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.permissionSkipButton}
+          onPress={() => navigation.goBack()}
+          activeOpacity={0.7}
+        >
+          <Text style={[styles.permissionSkipText, { color: theme.colors.onSurfaceVariant }]}>
+            Maybe Later
+          </Text>
         </TouchableOpacity>
       </View>
     );
@@ -993,70 +1013,58 @@ const styles = StyleSheet.create({
   },
   analyzeSheetContent: {
     flex: 1,
-    paddingHorizontal: 24,
+    paddingHorizontal: 32,
     paddingBottom: 40,
-    gap: 20,
+    justifyContent: 'center',
   },
-  analyzeHeader: {
-    flexDirection: 'row',
+  analyzeCenter: {
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 12,
+    gap: 24,
+  },
+  analyzeIconWrap: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
   },
   analyzeTitle: {
-    fontSize: 32,
-    fontFamily: 'Outfit_700Bold',
-    color: '#F8F7FF',
-  },
-  analyzeSubtitle: {
-    fontSize: 15,
-    fontFamily: 'Outfit_400Regular',
-    color: 'rgba(248, 247, 255, 0.75)',
-  },
-  analyzeProgressCard: {
-    padding: 16,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-  },
-  analyzeProgressRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  analyzeProgressLabel: {
-    fontSize: 12,
+    fontSize: 24,
     fontFamily: 'Outfit_600SemiBold',
-    color: 'rgba(248, 247, 255, 0.8)',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-  },
-  analyzeProgressValue: {
-    fontSize: 16,
-    fontFamily: 'Outfit_700Bold',
     color: '#F8F7FF',
+    textAlign: 'center',
+  },
+  analyzeProgressContainer: {
+    width: '100%',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 8,
   },
   analyzeProgressTrack: {
-    height: 10,
+    width: '100%',
+    height: 6,
     borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
     overflow: 'hidden',
   },
   analyzeProgressFill: {
     height: '100%',
     borderRadius: 999,
-    backgroundColor: '#9AA3FF',
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
   },
-  analyzeStepSingle: {
-    minHeight: 28,
-    justifyContent: 'center',
+  analyzeProgressValue: {
+    fontSize: 14,
+    fontFamily: 'Outfit_500Medium',
+    color: 'rgba(248, 247, 255, 0.6)',
   },
-  analyzeStepTextSingle: {
+  analyzeStepText: {
     fontSize: 16,
     fontFamily: 'Outfit_500Medium',
-    color: 'rgba(248, 247, 255, 0.85)',
+    color: 'rgba(248, 247, 255, 0.75)',
+    textAlign: 'center',
+    marginTop: 8,
   },
   permissionContainer: {
     flex: 1,
@@ -1064,23 +1072,45 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 32,
   },
-  permissionText: {
+  permissionIconWrap: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 24,
+  },
+  permissionTitle: {
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 12,
+    fontFamily: 'Outfit_600SemiBold',
   },
   permissionSubtext: {
     textAlign: 'center',
-    marginBottom: 24,
+    marginBottom: 32,
+    paddingHorizontal: 16,
+    lineHeight: 22,
+    opacity: 0.7,
   },
   permissionButton: {
-    paddingHorizontal: 32,
+    paddingHorizontal: 48,
     paddingVertical: 16,
-    borderRadius: 12,
+    borderRadius: 14,
+    minWidth: 200,
+    alignItems: 'center',
   },
   permissionButtonText: {
-    color: '#000000',
     fontSize: 16,
-    fontWeight: 'bold',
+    fontFamily: 'Outfit_600SemiBold',
+  },
+  permissionSkipButton: {
+    marginTop: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+  },
+  permissionSkipText: {
+    fontSize: 14,
+    fontFamily: 'Outfit_500Medium',
   },
   barcodeButton: {
     width: 44,

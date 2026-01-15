@@ -5,6 +5,7 @@ const {
   getMealRatios,
   getMealWindowForHour,
   MEAL_WINDOWS,
+  getCaloriesPerPound,
 } = require('../../shared/nutrition/targets');
 
 const toNumber = (value) => {
@@ -118,7 +119,8 @@ exports.handler = async (event, context) => {
     const profileResult = await db.query(
       `SELECT height_cm, weight_kg, age, gender, goal, intensity,
               target_weight_change_per_week, metabolic_adjustment_factor,
-              daily_calories, daily_protein_g, daily_carbs_g, daily_fat_g, meal_targets
+              daily_calories, daily_protein_g, daily_carbs_g, daily_fat_g, meal_targets,
+              goal_start_date, starting_weight_kg
        FROM user_profiles WHERE user_id = $1`,
       [userId]
     );
@@ -153,6 +155,14 @@ exports.handler = async (event, context) => {
 
     const timezoneOffsetMinutes = getTimezoneOffsetMinutes(event);
     const now = new Date();
+
+    // Calculate weeks into program for time-adjusted calorie calculations
+    // Research: Hall KD, et al. Lancet 2011 - early weight loss includes water/glycogen
+    const goalStartDate = profile.goal_start_date ? new Date(profile.goal_start_date) : null;
+    const weeksIntoProgram = goalStartDate
+      ? Math.floor((now.getTime() - goalStartDate.getTime()) / (7 * DAY_MS))
+      : 12; // Default to steady-state if no start date
+    const calPerPound = getCaloriesPerPound(weeksIntoProgram);
     const offsetMs = Number.isFinite(timezoneOffsetMinutes) ? timezoneOffsetMinutes * 60 * 1000 : 0;
     const localNow = new Date(now.getTime() - offsetMs);
     const localHour = localNow.getUTCHours();
@@ -260,7 +270,7 @@ exports.handler = async (event, context) => {
 
     const projectedWeeklyCalories = targetCalories * 7 + totalDeviation;
     const projectedWeightChange =
-      targetWeightChangeSigned + (totalDeviation / 3500) * metabolicFactor;
+      targetWeightChangeSigned + (totalDeviation / calPerPound) * metabolicFactor;
 
     // Current and projected weight
     const currentWeight = profile.weight_kg == null ? null : toNumber(profile.weight_kg);
@@ -303,7 +313,7 @@ exports.handler = async (event, context) => {
       }
       const dailyDeviation = effectiveCalories - targetCalories;
       const dailyProjected =
-        targetWeightChangeSigned + (dailyDeviation / 3500) * metabolicFactor;
+        targetWeightChangeSigned + (dailyDeviation / calPerPound) * metabolicFactor;
       trendDays.push({
         date: dayKey,
         calories: Math.round(stats.totalCalories),
@@ -382,7 +392,7 @@ exports.handler = async (event, context) => {
     for (const [wKey, wData] of sortedWeeks) {
       const weeksSinceStart = Math.max(1, Math.floor((new Date(wKey).getTime() - historyStartDate.getTime()) / (7 * DAY_MS)) + 1);
       const baseWeightChange = targetWeightChangeSigned * weeksSinceStart;
-      const deviationWeightChange = (wData.cumulativeDeviation / 3500) * metabolicFactor;
+      const deviationWeightChange = (wData.cumulativeDeviation / calPerPound) * metabolicFactor;
       const totalWeightChange = baseWeightChange + deviationWeightChange;
       const projectedWeightLbs = startingWeightLbs + totalWeightChange;
 
@@ -393,19 +403,61 @@ exports.handler = async (event, context) => {
       });
     }
 
-    // Include current week if not already in history
-    if (weightHistory.length === 0 || weightHistory[weightHistory.length - 1]?.date !== weekStartKey) {
-      const currentWeightLbs = startingWeightLbs + projectedWeightChangeSafe;
+    // Ensure current week is in weight history with proper cumulative calculation
+    const currentWeekInHistory = weightHistory.length > 0 &&
+      weightHistory[weightHistory.length - 1]?.date === weekStartKey;
+
+    if (!currentWeekInHistory) {
+      // Current week not in history - calculate proper cumulative weight
+      let currentWeekProjectedWeight;
+
+      if (weightHistory.length > 0) {
+        // Have previous weeks - add this week's change to last known weight
+        const lastKnownWeight = weightHistory[weightHistory.length - 1].weight;
+        // Only add change if we have meal data this week, otherwise keep last weight
+        currentWeekProjectedWeight = daysLogged > 0
+          ? lastKnownWeight + projectedWeightChangeSafe
+          : lastKnownWeight;
+      } else {
+        // No history at all - use starting weight
+        // Only project change if we have meal data
+        currentWeekProjectedWeight = daysLogged > 0
+          ? startingWeightLbs + projectedWeightChangeSafe
+          : startingWeightLbs;
+      }
+
       weightHistory.push({
         date: weekStartKey,
-        weight: Math.round(currentWeightLbs * 10) / 10,
+        weight: Math.round(currentWeekProjectedWeight * 10) / 10,
         days_logged: daysLogged,
       });
     }
 
-    const currentWeightLbs = weightHistory.length > 0
-      ? weightHistory[weightHistory.length - 1].weight
-      : startingWeightLbs;
+    // Check if user has reported weight by looking at weight_reports table
+    const weightReportCheck = await db.query(
+      `SELECT 1 FROM weight_reports WHERE user_id = $1 LIMIT 1`,
+      [userId]
+    );
+    const hasReportedWeight = weightReportCheck.rows.length > 0;
+
+    // Calculate current weight in lbs
+    // - Pro users with weight reports: use actual reported weight from profile
+    // - Free users / no reports: use cumulative projected weight from history
+    const actualCurrentWeightLbs = currentWeight ? currentWeight * 2.205 : startingWeightLbs;
+    const projectedFromHistoryLbs = weightHistory[weightHistory.length - 1].weight;
+    const currentWeightLbs = hasReportedWeight ? actualCurrentWeightLbs : projectedFromHistoryLbs;
+
+    // If user reported weight, update current week entry in history to show actual
+    if (hasReportedWeight) {
+      weightHistory[weightHistory.length - 1].weight = Math.round(actualCurrentWeightLbs * 10) / 10;
+    }
+
+    // Recalculate projection using correct current weight
+    // For pro users: use reported weight; for free users: use projected from history
+    const currentWeightKgFinal = currentWeightLbs / 2.205;
+    const projectedWeightKgFinal = hasReportedWeight
+      ? Math.round((currentWeightKgFinal + projectedWeightChangeSafe * 0.453592) * 10) / 10
+      : Math.round(currentWeightKgFinal * 10) / 10; // Free users: history already includes this week's projection
 
     const response = {
       statusCode: 200,
@@ -430,8 +482,8 @@ exports.handler = async (event, context) => {
             projected_calories: projectedWeeklyCalories,
           },
           projection: {
-            current_weight_kg: currentWeight,
-            projected_weight_kg: projectedWeightKg,
+            current_weight_kg: Math.round(currentWeightKgFinal * 10) / 10,
+            projected_weight_kg: projectedWeightKgFinal,
             projected_change_lbs: projectedChangeLbs,
             projected_change_kg: projectedChangeKg,
             target_change_per_week_lbs: targetWeightChangeLbs,

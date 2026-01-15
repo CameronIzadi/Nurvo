@@ -41,6 +41,10 @@ exports.handler = async (event) => {
       meal_type,
       logged_at,
       timezone_offset_minutes,
+      // Barcode metadata
+      source,
+      barcode,
+      brand,
     } = body;
 
     // Validate required fields
@@ -59,8 +63,9 @@ exports.handler = async (event) => {
       `INSERT INTO meals (
         user_id, food_name, calories, protein_g, carbs_g, fat_g,
         saturated_fat_g, fiber_g, sodium_mg, portion_size, confidence,
-        notes, image_url, meal_type, logged_at, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW())
+        notes, image_url, meal_type, logged_at, created_at,
+        source, barcode, brand
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW(), $16, $17, $18)
       RETURNING id`,
       [
         userId,
@@ -78,6 +83,9 @@ exports.handler = async (event) => {
         image_url || image_uri || null,
         meal_type || null,
         mealDate,
+        source || 'photo',
+        barcode || null,
+        brand || null,
       ]
     );
 

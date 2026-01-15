@@ -7,6 +7,12 @@ import {
   Pressable,
   Animated as RNAnimated,
   Alert,
+  Modal,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
+  TouchableWithoutFeedback,
+  Keyboard,
 } from 'react-native';
 import { Text, ActivityIndicator, Button } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,7 +24,7 @@ import { BarChart } from 'react-native-gifted-charts';
 import { useTheme } from '../../context/ThemeContext';
 import { useUser } from '../../context/UserContext';
 import { api } from '../../services/api';
-import { getContactPhoneHashes, checkContactsPermission } from '../../utils/contacts';
+import { getContactPhoneHashes, hashPhoneNumber } from '../../utils/contacts';
 import FriendsRankingCard from '../../components/FriendsRankingCard';
 import type {
   LeaderboardMode,
@@ -99,6 +105,9 @@ export default function LeaderboardScreen() {
   const [data, setData] = useState<LeaderboardData | null>(null);
   const [contactsSynced, setContactsSynced] = useState<boolean | null>(null);
   const [syncingContacts, setSyncingContacts] = useState(false);
+  const [showPhoneModal, setShowPhoneModal] = useState(false);
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [pendingContactHashes, setPendingContactHashes] = useState<string[] | null>(null);
 
   // Warm tan/brown accent from pic6
   const accentColor = '#C4A484';
@@ -167,15 +176,42 @@ export default function LeaderboardScreen() {
           'Please allow access to contacts to find friends on the app.',
           [{ text: 'OK' }]
         );
+        setSyncingContacts(false);
         return;
       }
 
       if (result.hashes.length === 0) {
         Alert.alert('No Contacts', 'No phone numbers found in your contacts.');
+        setSyncingContacts(false);
         return;
       }
 
-      const syncResponse = await api.syncContacts(result.hashes);
+      // Store hashes and show phone modal to get user's phone number
+      setPendingContactHashes(result.hashes);
+      setSyncingContacts(false);
+      setShowPhoneModal(true);
+    } catch (err: any) {
+      console.error('Sync contacts error:', err);
+      Alert.alert('Error', err?.message || 'Failed to sync contacts');
+      setSyncingContacts(false);
+    }
+  };
+
+  const handlePhoneSubmit = async () => {
+    if (!pendingContactHashes) return;
+
+    try {
+      setSyncingContacts(true);
+      setShowPhoneModal(false);
+
+      // Hash user's phone number if provided
+      let userPhoneHash: string | undefined;
+      const normalizedPhone = phoneNumber.replace(/\D/g, '');
+      if (normalizedPhone.length >= 10) {
+        userPhoneHash = await hashPhoneNumber(normalizedPhone);
+      }
+
+      const syncResponse = await api.syncContacts(pendingContactHashes, userPhoneHash);
       if (syncResponse.success) {
         setContactsSynced(true);
         const message = syncResponse.friends_found > 0
@@ -189,7 +225,15 @@ export default function LeaderboardScreen() {
       Alert.alert('Error', err?.message || 'Failed to sync contacts');
     } finally {
       setSyncingContacts(false);
+      setPendingContactHashes(null);
+      setPhoneNumber('');
     }
+  };
+
+  const handlePhoneModalClose = () => {
+    setShowPhoneModal(false);
+    setPendingContactHashes(null);
+    setPhoneNumber('');
   };
 
   const handleModeChange = (newMode: LeaderboardMode) => {
@@ -468,6 +512,86 @@ export default function LeaderboardScreen() {
           </View>
         )}
       </ScrollView>
+
+      {/* Phone Number Modal */}
+      <Modal
+        visible={showPhoneModal}
+        transparent
+        animationType="fade"
+        onRequestClose={handlePhoneModalClose}
+      >
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+          <View style={styles.modalOverlay}>
+            <KeyboardAvoidingView
+              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+              style={styles.modalContainer}
+            >
+              <View style={[styles.modalContent, { backgroundColor: appColors.surface }]}>
+                <View style={styles.modalHeader}>
+                  <MaterialCommunityIcons
+                    name="phone"
+                    size={32}
+                    color={accentColor}
+                  />
+                  <Text variant="titleLarge" style={[styles.modalTitle, { color: appColors.text }]}>
+                    Your Phone Number
+                  </Text>
+                  <Text style={[styles.modalSubtitle, { color: appColors.textMuted }]}>
+                    So friends can find you on the leaderboard. Only mutual contacts will be connected.
+                  </Text>
+                </View>
+
+                <TextInput
+                  placeholder="(555) 555-5555"
+                  placeholderTextColor={appColors.textMuted}
+                  value={phoneNumber}
+                  onChangeText={setPhoneNumber}
+                  keyboardType="phone-pad"
+                  style={[
+                    styles.phoneInput,
+                    {
+                      backgroundColor: appColors.background,
+                      color: appColors.text,
+                      borderColor: appColors.border,
+                    },
+                  ]}
+                  autoFocus
+                />
+
+                <View style={styles.modalButtons}>
+                  <Pressable
+                    style={[styles.modalButton, styles.modalButtonSecondary]}
+                    onPress={handlePhoneModalClose}
+                  >
+                    <Text style={[styles.modalButtonText, { color: appColors.textMuted }]}>
+                      Skip
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.modalButton, { backgroundColor: accentColor }]}
+                    onPress={handlePhoneSubmit}
+                  >
+                    {syncingContacts ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={[styles.modalButtonText, { color: '#FFFFFF' }]}>
+                        Find Friends
+                      </Text>
+                    )}
+                  </Pressable>
+                </View>
+
+                <View style={styles.privacyNote}>
+                  <MaterialCommunityIcons name="lock" size={14} color={appColors.textMuted} />
+                  <Text style={[styles.privacyText, { color: appColors.textMuted }]}>
+                    Your number is hashed for privacy
+                  </Text>
+                </View>
+              </View>
+            </KeyboardAvoidingView>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -624,5 +748,73 @@ const styles = StyleSheet.create({
   },
   errorText: {
     textAlign: 'center',
+  },
+  // Modal styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContainer: {
+    width: '100%',
+    paddingHorizontal: 24,
+  },
+  modalContent: {
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+  },
+  modalHeader: {
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  modalTitle: {
+    fontWeight: '700',
+    marginTop: 12,
+    marginBottom: 8,
+  },
+  modalSubtitle: {
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  phoneInput: {
+    width: '100%',
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    fontSize: 18,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  modalButtons: {
+    flexDirection: 'row',
+    gap: 12,
+    width: '100%',
+  },
+  modalButton: {
+    flex: 1,
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalButtonSecondary: {
+    backgroundColor: 'transparent',
+  },
+  modalButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  privacyNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 16,
+  },
+  privacyText: {
+    fontSize: 12,
   },
 });

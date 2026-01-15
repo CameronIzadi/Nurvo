@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -13,7 +13,11 @@ import {
   UIManager,
   Pressable,
   KeyboardAvoidingView,
+  Modal,
+  Animated as RNAnimated,
+  Easing,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 
 // Enable LayoutAnimation on Android
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -139,6 +143,9 @@ export default function MealConfirmationScreen({
 
   // Track which ingredient is being edited
   const [editingIngredientId, setEditingIngredientId] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const confirmButtonScale = useRef(new RNAnimated.Value(1)).current;
+  const savingOpacity = useRef(new RNAnimated.Value(0)).current;
 
   const normalizedMacros = useMemo(() => {
     const toFiniteNumber = (value: unknown) => {
@@ -306,7 +313,17 @@ export default function MealConfirmationScreen({
       Alert.alert('Missing calories', 'Please enter calories before saving.');
       return;
     }
+
+    // Show saving screen
+    setIsSaving(true);
     setIsSubmitting(true);
+    RNAnimated.timing(savingOpacity, {
+      toValue: 1,
+      duration: 300,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    }).start();
+
     try {
       await onConfirm({
         food_name: trimmedName,
@@ -316,30 +333,52 @@ export default function MealConfirmationScreen({
         carbs_g: editableMacros.carbs,
         fat_g: editableMacros.fat,
         confidence: analysisResult.confidence,
-        // Note: ingredients are not sent to backend (UI-only)
+        // Barcode metadata (if from barcode scan)
+        source: analysisResult.source || 'photo',
+        barcode: analysisResult.barcode,
+        brand: analysisResult.brand,
       });
       // Success haptic after meal is logged
       haptics.success();
+    } catch (error) {
+      // Hide saving screen on error
+      RNAnimated.timing(savingOpacity, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+      }).start(() => {
+        setIsSaving(false);
+      });
+      throw error;
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleConfirmPress = () => {
-    if (isSubmitting) return;
+    if (isSubmitting || isSaving) return;
     haptics.tap();
-    Alert.alert(
-      'Log this meal?',
-      'This will save the meal to your log.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Log Meal', style: 'default', onPress: handleConfirm },
-      ]
-    );
+    handleConfirm();
   };
 
-  const confidencePercent = Math.round(analysisResult.confidence * 100);
-  const confidenceTone = getConfidenceColor(analysisResult.confidence);
+  const handleConfirmPressIn = () => {
+    RNAnimated.spring(confirmButtonScale, {
+      toValue: 0.95,
+      speed: 50,
+      bounciness: 0,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handleConfirmPressOut = () => {
+    RNAnimated.spring(confirmButtonScale, {
+      toValue: 1,
+      speed: 30,
+      bounciness: 6,
+      useNativeDriver: true,
+    }).start();
+  };
+
   const mealTargets = user?.profile?.meal_targets?.windows?.[mealType] || null;
 
   const formatDelta = (value: number) => `${value > 0 ? '+' : ''}${value}`;
@@ -411,26 +450,6 @@ export default function MealConfirmationScreen({
             >
               <IconButton icon="arrow-left" iconColor="#FFFFFF" size={24} />
             </TouchableOpacity>
-            <View style={styles.topBarActions}>
-              <TouchableOpacity style={styles.topBarButton} activeOpacity={0.7}>
-                <IconButton icon="crop" iconColor="#FFFFFF" size={24} />
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.topBarButton} activeOpacity={0.7}>
-                <IconButton icon="dots-vertical" iconColor="#FFFFFF" size={24} />
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* AI Confidence Badge */}
-          <View style={[styles.confidenceBadge, { borderColor: analysisResult.source === 'barcode' ? '#22c55e55' : `${confidenceTone}55` }]}>
-            <Text style={styles.confidenceText}>
-              {analysisResult.source === 'barcode' ? 'Database Match' : 'AI Confidence'}
-            </Text>
-            <View style={[styles.confidenceValuePill, { borderColor: analysisResult.source === 'barcode' ? '#22c55e55' : `${confidenceTone}55` }]}>
-              <Text style={[styles.confidenceValueText, { color: analysisResult.source === 'barcode' ? '#22c55e' : confidenceTone }]}>
-                {analysisResult.source === 'barcode' ? '100%' : `${confidencePercent}%`}
-              </Text>
-            </View>
           </View>
         </View>
 
@@ -526,6 +545,71 @@ export default function MealConfirmationScreen({
           </View>
         </View>
 
+        {/* Meal Name Input */}
+        <View style={styles.formSection}>
+          <Text style={[styles.formLabel, { color: theme.colors.onSurfaceVariant }]}>
+            Meal Name
+          </Text>
+          <View style={[styles.inputContainer, { backgroundColor: isDark ? theme.colors.surfaceVariant : appColors.surface }]}>
+            <TextInput
+              style={[styles.textInput, styles.textInputMultiline, { color: theme.colors.onSurface }]}
+              value={mealName}
+              onChangeText={setMealName}
+              placeholder="Enter meal name"
+              placeholderTextColor={theme.colors.onSurfaceVariant}
+              multiline
+              numberOfLines={2}
+              textAlignVertical="center"
+            />
+            <IconButton
+              icon="pencil"
+              iconColor={theme.colors.onSurfaceVariant}
+              size={20}
+              style={styles.inputIcon}
+            />
+          </View>
+        </View>
+
+        {/* Meal Type Selector */}
+        <View style={styles.formSection}>
+          <Text style={[styles.formLabel, { color: theme.colors.onSurfaceVariant }]}>
+            Meal Type
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.mealTypeContainer}
+          >
+            {MEAL_TYPE_OPTIONS.map((option) => (
+              <TouchableOpacity
+                key={option.value}
+                style={[
+                  styles.mealTypeChip,
+                  mealType === option.value
+                    ? { backgroundColor: theme.colors.primary }
+                    : { backgroundColor: isDark ? theme.colors.surfaceVariant : appColors.surface },
+                ]}
+                onPress={() => {
+                  haptics.selection();
+                  setMealType(option.value);
+                }}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={[
+                    styles.mealTypeText,
+                    mealType === option.value
+                      ? { color: isDark ? theme.colors.background : appColors.text, fontWeight: 'bold' }
+                      : { color: theme.colors.onSurfaceVariant },
+                  ]}
+                >
+                  {option.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+
         {mealTargets ? (
           <View style={[styles.targetCard, { backgroundColor: theme.colors.surface }]}>
             <View style={styles.targetHeader}>
@@ -615,68 +699,6 @@ export default function MealConfirmationScreen({
             </View>
           </View>
         ) : null}
-
-        {/* Meal Name Input */}
-        <View style={styles.formSection}>
-          <Text style={[styles.formLabel, { color: theme.colors.onSurfaceVariant }]}>
-            Meal Name
-          </Text>
-          <View style={[styles.inputContainer, { backgroundColor: isDark ? theme.colors.surfaceVariant : appColors.surface }]}>
-            <TextInput
-              style={[styles.textInput, { color: theme.colors.onSurface }]}
-              value={mealName}
-              onChangeText={setMealName}
-              placeholder="Enter meal name"
-              placeholderTextColor={theme.colors.onSurfaceVariant}
-            />
-            <IconButton
-              icon="pencil"
-              iconColor={theme.colors.onSurfaceVariant}
-              size={20}
-              style={styles.inputIcon}
-            />
-          </View>
-        </View>
-
-        {/* Meal Type Selector */}
-        <View style={styles.formSection}>
-          <Text style={[styles.formLabel, { color: theme.colors.onSurfaceVariant }]}>
-            Meal Type
-          </Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.mealTypeContainer}
-          >
-            {MEAL_TYPE_OPTIONS.map((option) => (
-              <TouchableOpacity
-                key={option.value}
-                style={[
-                  styles.mealTypeChip,
-                  mealType === option.value
-                    ? { backgroundColor: theme.colors.primary }
-                    : { backgroundColor: isDark ? theme.colors.surfaceVariant : appColors.surface },
-                ]}
-                onPress={() => {
-                  haptics.selection();
-                  setMealType(option.value);
-                }}
-                activeOpacity={0.7}
-              >
-                <Text
-                  style={[
-                    styles.mealTypeText,
-                    mealType === option.value
-                      ? { color: isDark ? theme.colors.background : appColors.text, fontWeight: 'bold' }
-                      : { color: theme.colors.onSurfaceVariant },
-                  ]}
-                >
-                  {option.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
 
         {/* Ingredients List */}
         <View style={styles.formSection}>
@@ -869,18 +891,56 @@ export default function MealConfirmationScreen({
         >
           <IconButton icon="camera" iconColor={theme.colors.onSurface} size={24} />
         </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.confirmButton, { backgroundColor: buttonColor }]}
-          onPress={handleConfirmPress}
-          activeOpacity={0.8}
-          disabled={isSubmitting}
-        >
-          <IconButton icon="check" iconColor={buttonTextColor} size={24} />
-          <Text style={[styles.confirmText, { color: buttonTextColor }]}>
-            {isSubmitting ? 'Saving...' : 'Confirm & Log Meal'}
-          </Text>
-        </TouchableOpacity>
+        <RNAnimated.View style={{ flex: 1, transform: [{ scale: confirmButtonScale }] }}>
+          <TouchableOpacity
+            style={[styles.confirmButton, { backgroundColor: buttonColor }]}
+            onPress={handleConfirmPress}
+            onPressIn={handleConfirmPressIn}
+            onPressOut={handleConfirmPressOut}
+            activeOpacity={1}
+            disabled={isSubmitting || isSaving}
+          >
+            <IconButton icon="check" iconColor={buttonTextColor} size={24} />
+            <Text style={[styles.confirmText, { color: buttonTextColor }]}>
+              Confirm & Log Meal
+            </Text>
+          </TouchableOpacity>
+        </RNAnimated.View>
       </View>
+
+      {/* Saving Meal Overlay */}
+      <Modal
+        visible={isSaving}
+        transparent
+        animationType="none"
+        statusBarTranslucent
+      >
+        <RNAnimated.View style={[styles.savingOverlay, { opacity: savingOpacity }]}>
+          <LinearGradient
+            colors={isDark ? ['#1A1A1A', '#2D2D2D', '#1A1A1A'] : ['#FFFFFF', '#F5F5F5', '#FFFFFF']}
+            start={{ x: 0.15, y: 0 }}
+            end={{ x: 0.85, y: 1 }}
+            style={styles.savingGradient}
+          >
+            <View style={styles.savingContent}>
+              <View style={[styles.savingIconWrap, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)' }]}>
+                <IconButton
+                  icon="check-circle-outline"
+                  size={48}
+                  iconColor={isDark ? 'rgba(255,255,255,0.8)' : 'rgba(0,0,0,0.7)'}
+                  style={{ margin: 0 }}
+                />
+              </View>
+              <Text style={[styles.savingTitle, { color: isDark ? '#FFFFFF' : '#1A1A1A' }]}>
+                Saving Meal
+              </Text>
+              <Text style={[styles.savingSubtitle, { color: isDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.5)' }]}>
+                Adding to your daily log...
+              </Text>
+            </View>
+          </LinearGradient>
+        </RNAnimated.View>
+      </Modal>
     </View>
   );
 }
@@ -939,39 +999,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  topBarActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  confidenceBadge: {
-    position: 'absolute',
-    bottom: 24,
-    left: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(8, 8, 16, 0.72)',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-    gap: 8,
-  },
-  confidenceText: {
-    color: '#F5F3FF',
-    fontSize: 12,
-    fontFamily: 'Outfit_600SemiBold',
-  },
-  confidenceValuePill: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 999,
-    borderWidth: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-  },
-  confidenceValueText: {
-    fontSize: 12,
-    fontFamily: 'Outfit_700Bold',
   },
   nutritionCard: {
     marginHorizontal: 16,
@@ -1117,6 +1144,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '500',
     paddingVertical: 16,
+  },
+  textInputMultiline: {
+    minHeight: 52,
+    maxHeight: 80,
+    textAlignVertical: 'center',
   },
   inputIcon: {
     margin: 0,
@@ -1327,6 +1359,37 @@ const styles = StyleSheet.create({
   },
   emptyIngredientsText: {
     fontSize: 13,
+    textAlign: 'center',
+  },
+  // Saving overlay styles
+  savingOverlay: {
+    flex: 1,
+  },
+  savingGradient: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  savingContent: {
+    alignItems: 'center',
+    gap: 16,
+  },
+  savingIconWrap: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  savingTitle: {
+    fontSize: 24,
+    fontFamily: 'Outfit_600SemiBold',
+    textAlign: 'center',
+  },
+  savingSubtitle: {
+    fontSize: 16,
+    fontFamily: 'Outfit_400Regular',
     textAlign: 'center',
   },
 });

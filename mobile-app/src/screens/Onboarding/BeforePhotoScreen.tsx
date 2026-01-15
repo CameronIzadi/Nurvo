@@ -1,9 +1,19 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView, Modal, Dimensions, Pressable } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  Modal,
+  Image,
+  Alert,
+  ActivityIndicator,
+} from 'react-native';
 import { Text } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -12,8 +22,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { OnboardingStackParamList } from '../../navigation/OnboardingNavigator';
 import { useTheme } from '../../context/ThemeContext';
+import { useOnboarding } from '../../context/OnboardingContext';
 import StepIndicator from '../../components/StepIndicator';
 import { getOnboardingColors } from '../../config/onboardingTheme';
+import { api } from '../../services/api';
 
 const MODAL_HEIGHT = 340;
 
@@ -21,12 +33,15 @@ type BeforePhotoScreenProps = {
   navigation: NativeStackNavigationProp<OnboardingStackParamList, 'BeforePhoto'>;
 };
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const AnimatedPressable = Animated.createAnimatedComponent(TouchableOpacity);
 
 export default function BeforePhotoScreen({ navigation }: BeforePhotoScreenProps) {
   const { theme } = useTheme();
   const onboardingColors = getOnboardingColors(theme);
+  const { data, setField } = useOnboarding();
   const [modalVisible, setModalVisible] = useState(false);
+  const [capturedPhoto, setCapturedPhoto] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const modalTranslateY = useSharedValue(MODAL_HEIGHT);
   const backdropOpacity = useSharedValue(0);
@@ -37,11 +52,15 @@ export default function BeforePhotoScreen({ navigation }: BeforePhotoScreenProps
     backdropOpacity.value = withTiming(1, { duration: 300 });
   };
 
-  const closeModal = () => {
+  const closeModal = (callback?: () => void) => {
     modalTranslateY.value = withTiming(MODAL_HEIGHT, { duration: 300 });
     backdropOpacity.value = withTiming(0, { duration: 300 });
     setTimeout(() => {
       setModalVisible(false);
+      if (callback) {
+        // Small delay after modal unmounts to ensure clean state
+        setTimeout(callback, 50);
+      }
     }, 300);
   };
 
@@ -65,13 +84,84 @@ export default function BeforePhotoScreen({ navigation }: BeforePhotoScreenProps
     navigation.navigate('ContactsSync');
   };
 
-  const handleConfirmPhoto = () => {
-    closeModal();
-    // TODO: Implement camera functionality
-    // For now, just skip to next screen after modal closes
-    setTimeout(() => {
+  const launchCamera = async () => {
+    // Close modal first, then launch camera after it's fully closed
+    closeModal(async () => {
+      try {
+        // Request camera permission
+        const { status } = await ImagePicker.requestCameraPermissionsAsync();
+        if (status !== 'granted') {
+          Alert.alert(
+            'Camera Permission Required',
+            'Please enable camera access in your device settings to take a progress photo.',
+            [{ text: 'OK' }]
+          );
+          return;
+        }
+
+        // Launch camera
+        const result = await ImagePicker.launchCameraAsync({
+          mediaTypes: ['images'],
+          allowsEditing: true,
+          aspect: [3, 4],
+          quality: 0.8,
+        });
+
+        if (!result.canceled && result.assets[0]) {
+          setCapturedPhoto(result.assets[0].uri);
+        }
+      } catch (error) {
+        console.error('Camera error:', error);
+        Alert.alert('Error', 'Failed to open camera. Please try again.');
+      }
+    });
+  };
+
+  const handleRetake = async () => {
+    setCapturedPhoto(null);
+    try {
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [3, 4],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets[0]) {
+        setCapturedPhoto(result.assets[0].uri);
+      }
+    } catch (error) {
+      console.error('Camera error:', error);
+      Alert.alert('Error', 'Failed to open camera. Please try again.');
+    }
+  };
+
+  const handleConfirmAndUpload = async () => {
+    if (!capturedPhoto) return;
+
+    setUploading(true);
+    try {
+      // Upload the photo as a "before" photo
+      const result = await api.uploadProgressPhoto(capturedPhoto, 'before', data.weight_kg || undefined);
+
+      // Store the URL in onboarding context
+      setField('beforePhotoUri', result.file_url);
+
+      // Navigate to next screen
       navigation.navigate('ContactsSync');
-    }, 350);
+    } catch (error: any) {
+      console.error('Failed to upload progress photo:', error);
+      Alert.alert(
+        'Upload Failed',
+        'Failed to save your photo. Would you like to try again or skip for now?',
+        [
+          { text: 'Try Again', onPress: handleConfirmAndUpload },
+          { text: 'Skip', onPress: () => navigation.navigate('ContactsSync') },
+        ]
+      );
+    } finally {
+      setUploading(false);
+    }
   };
 
   // Button animations
@@ -80,6 +170,67 @@ export default function BeforePhotoScreen({ navigation }: BeforePhotoScreenProps
   const primaryAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: primaryScale.value }],
   }));
+
+  // If we have a captured photo, show the preview
+  if (capturedPhoto) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: onboardingColors.background }]}>
+        <StepIndicator
+          currentStep={16}
+          totalSteps={19}
+          onBack={() => setCapturedPhoto(null)}
+          showBackButton
+        />
+
+        <View style={styles.previewContent}>
+          <Text variant="headlineSmall" style={[styles.previewTitle, { color: onboardingColors.text }]}>
+            Looking good!
+          </Text>
+
+          <View style={styles.photoPreviewContainer}>
+            <Image source={{ uri: capturedPhoto }} style={styles.photoPreview} />
+          </View>
+
+          <Text style={[styles.previewHint, { color: onboardingColors.textMuted }]}>
+            This photo will be saved privately for your before/after comparison
+          </Text>
+
+          <View style={styles.previewButtons}>
+            <TouchableOpacity
+              style={[styles.primaryButton, { backgroundColor: onboardingColors.buttonEnabled }]}
+              onPress={handleConfirmAndUpload}
+              activeOpacity={0.8}
+              disabled={uploading}
+            >
+              {uploading ? (
+                <ActivityIndicator color={onboardingColors.buttonTextEnabled} />
+              ) : (
+                <Text style={[styles.primaryButtonText, { color: onboardingColors.buttonTextEnabled }]}>
+                  Save & Continue
+                </Text>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.retakeButton}
+              onPress={handleRetake}
+              activeOpacity={0.7}
+              disabled={uploading}
+            >
+              <MaterialCommunityIcons
+                name="camera-retake"
+                size={20}
+                color={onboardingColors.textMuted}
+              />
+              <Text style={[styles.retakeButtonText, { color: onboardingColors.textMuted }]}>
+                Retake Photo
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: onboardingColors.background }]}>
@@ -118,6 +269,7 @@ export default function BeforePhotoScreen({ navigation }: BeforePhotoScreenProps
             onPress={handleTakePhoto}
             onPressIn={() => { primaryScale.value = withSpring(0.97, { damping: 15, stiffness: 400 }); }}
             onPressOut={() => { primaryScale.value = withSpring(1, { damping: 15, stiffness: 400 }); }}
+            activeOpacity={0.8}
           >
             <MaterialCommunityIcons
               name="camera"
@@ -142,7 +294,7 @@ export default function BeforePhotoScreen({ navigation }: BeforePhotoScreenProps
         </View>
       </ScrollView>
 
-      {/* Animated Bottom Sheet Modal */}
+      {/* Animated Bottom Sheet Modal - Tips before taking photo */}
       <Modal
         visible={modalVisible}
         transparent
@@ -169,12 +321,12 @@ export default function BeforePhotoScreen({ navigation }: BeforePhotoScreenProps
               Stand in good lighting, keep your phone at chest height, and ensure your full body is visible.
             </Text>
             <TouchableOpacity
-              style={[styles.modalButton, { backgroundColor: onboardingColors.surface, borderColor: onboardingColors.border }]}
-              onPress={handleConfirmPhoto}
+              style={[styles.modalButton, { backgroundColor: onboardingColors.buttonEnabled }]}
+              onPress={launchCamera}
               activeOpacity={0.8}
             >
-              <Text style={[styles.modalButtonText, { color: onboardingColors.text }]}>
-                Got It
+              <Text style={[styles.modalButtonText, { color: onboardingColors.buttonTextEnabled }]}>
+                Open Camera
               </Text>
             </TouchableOpacity>
           </Animated.View>
@@ -244,6 +396,47 @@ const styles = StyleSheet.create({
   skipButtonText: {
     fontSize: 16,
   },
+  // Preview styles
+  previewContent: {
+    flex: 1,
+    paddingHorizontal: 24,
+    alignItems: 'center',
+  },
+  previewTitle: {
+    fontWeight: '700',
+    marginBottom: 24,
+  },
+  photoPreviewContainer: {
+    width: '100%',
+    aspectRatio: 3 / 4,
+    borderRadius: 16,
+    overflow: 'hidden',
+    marginBottom: 16,
+  },
+  photoPreview: {
+    width: '100%',
+    height: '100%',
+  },
+  previewHint: {
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  previewButtons: {
+    width: '100%',
+    gap: 12,
+  },
+  retakeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+  },
+  retakeButtonText: {
+    fontSize: 16,
+  },
+  // Modal styles
   modalContainer: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -291,7 +484,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingVertical: 16,
     alignItems: 'center',
-    borderWidth: 1,
   },
   modalButtonText: {
     fontSize: 17,

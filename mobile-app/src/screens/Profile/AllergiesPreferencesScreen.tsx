@@ -19,12 +19,10 @@ import { useUser, DietaryPreference } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { COMMON_ALLERGENS, DIETARY_PREFERENCES } from '../../config/constants';
 
-const accentColor = '#C4A484';
-
 export default function AllergiesPreferencesScreen() {
   const navigation = useNavigation();
   const { user, updateProfile } = useUser();
-  const { theme, appColors } = useTheme();
+  const { theme, appColors, isDark } = useTheme();
   const profile = user?.profile;
 
   const [isEditing, setIsEditing] = useState(false);
@@ -39,6 +37,7 @@ export default function AllergiesPreferencesScreen() {
   const [newDislike, setNewDislike] = useState('');
 
   const cardGradient = appColors.cardGradient;
+  const accentColor = appColors.primary || '#4F8EF7';
 
   const getAllergenLabel = (id: string) => {
     const allergen = COMMON_ALLERGENS.find((a) => a.id === id);
@@ -48,11 +47,6 @@ export default function AllergiesPreferencesScreen() {
   const getDietaryPreferenceLabel = () => {
     const pref = DIETARY_PREFERENCES.find((p) => p.id === profile?.dietary_preference);
     return pref?.label || 'No Restrictions';
-  };
-
-  const getDietaryPreferenceIcon = () => {
-    const pref = DIETARY_PREFERENCES.find((p) => p.id === profile?.dietary_preference);
-    return (pref?.icon || 'food') as keyof typeof MaterialCommunityIcons.glyphMap;
   };
 
   const handleEdit = useCallback(() => {
@@ -131,91 +125,70 @@ export default function AllergiesPreferencesScreen() {
           </TouchableOpacity>
         ),
     });
-  }, [navigation, isEditing, saving, appColors, handleCancel, handleSave, handleEdit]);
+  }, [navigation, isEditing, saving, appColors, accentColor, handleCancel, handleSave, handleEdit]);
 
   // Display mode
   const allergies = profile?.allergies || [];
   const foodDislikes = profile?.food_dislikes || [];
 
-  return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        {/* Dietary Preference Section */}
-        <LinearGradient
-          colors={cardGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.section}
-        >
-          <View style={styles.sectionHeader}>
-            <MaterialCommunityIcons name="silverware-fork-knife" size={22} color="#4CAF50" />
-            <Text variant="titleLarge" style={[styles.sectionTitle, { color: appColors.cardText }]}>
-              Dietary Preference
-            </Text>
-          </View>
+  const InfoRow = ({ label, value }: { label: string; value: string }) => (
+    <View style={styles.infoRow}>
+      <Text style={[styles.infoLabel, { color: appColors.textMuted }]}>{label}</Text>
+      <Text style={[styles.infoValue, { color: appColors.text }]}>{value}</Text>
+    </View>
+  );
 
-          {isEditing ? (
-            <View style={styles.optionsContainer}>
+  if (isEditing) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
+        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+          {/* Dietary Preference */}
+          <LinearGradient
+            colors={cardGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
+          >
+            <Text style={[styles.cardTitle, { color: appColors.text }]}>Dietary Preference</Text>
+            <View style={styles.optionsList}>
               {DIETARY_PREFERENCES.map((pref) => {
                 const isSelected = editDietaryPreference === pref.id;
                 return (
                   <TouchableOpacity
                     key={pref.id}
                     style={[
-                      styles.optionPill,
-                      isSelected && { backgroundColor: 'rgba(76, 175, 80, 0.25)', borderColor: '#4CAF50' },
+                      styles.optionItem,
+                      { backgroundColor: appColors.cardItem },
+                      isSelected && { backgroundColor: appColors.surface, borderColor: accentColor, borderWidth: 1 },
                     ]}
                     onPress={() => {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                       setEditDietaryPreference(pref.id as DietaryPreference);
                     }}
                   >
-                    <MaterialCommunityIcons
-                      name={pref.icon as keyof typeof MaterialCommunityIcons.glyphMap}
-                      size={18}
-                      color={isSelected ? '#4CAF50' : appColors.textMuted}
-                    />
-                    <Text
-                      style={[
-                        styles.optionText,
-                        { color: isSelected ? '#4CAF50' : appColors.textSoft },
-                      ]}
-                    >
+                    <Text style={[styles.optionText, { color: isSelected ? appColors.text : appColors.textMuted }]}>
                       {pref.label}
                     </Text>
+                    {isSelected && (
+                      <MaterialCommunityIcons name="check" size={20} color={accentColor} />
+                    )}
                   </TouchableOpacity>
                 );
               })}
             </View>
-          ) : (
-            <View style={styles.displayRow}>
-              <MaterialCommunityIcons
-                name={getDietaryPreferenceIcon()}
-                size={20}
-                color="#4CAF50"
-              />
-              <Text style={[styles.displayValue, { color: appColors.cardText }]}>
-                {getDietaryPreferenceLabel()}
-              </Text>
-            </View>
-          )}
-        </LinearGradient>
+          </LinearGradient>
 
-        {/* Food Allergies Section */}
-        <LinearGradient
-          colors={cardGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.section}
-        >
-          <View style={styles.sectionHeader}>
-            <MaterialCommunityIcons name="alert-circle-outline" size={22} color="#FF6B6B" />
-            <Text variant="titleLarge" style={[styles.sectionTitle, { color: appColors.cardText }]}>
-              Food Allergies
+          {/* Allergies */}
+          <LinearGradient
+            colors={cardGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
+          >
+            <Text style={[styles.cardTitle, { color: appColors.text }]}>Food Allergies</Text>
+            <Text style={[styles.cardSubtitle, { color: appColors.textMuted }]}>
+              Select any foods you're allergic to
             </Text>
-          </View>
-
-          {isEditing ? (
             <View style={styles.chipGrid}>
               {COMMON_ALLERGENS.map((allergen) => {
                 const isSelected = editAllergies.includes(allergen.id);
@@ -224,115 +197,141 @@ export default function AllergiesPreferencesScreen() {
                     key={allergen.id}
                     style={[
                       styles.selectableChip,
-                      isSelected && styles.allergyChipSelected,
+                      { backgroundColor: appColors.cardItem },
+                      isSelected && { backgroundColor: appColors.surface, borderColor: accentColor, borderWidth: 1 },
                     ]}
                     onPress={() => toggleAllergen(allergen.id)}
                   >
-                    <Text
-                      style={[
-                        styles.selectableChipText,
-                        { color: isSelected ? '#FF8A8A' : appColors.textSoft },
-                      ]}
-                    >
+                    <Text style={[styles.chipText, { color: isSelected ? appColors.text : appColors.textMuted }]}>
                       {allergen.label}
                     </Text>
                     {isSelected && (
-                      <MaterialCommunityIcons name="check" size={16} color="#FF8A8A" />
+                      <MaterialCommunityIcons name="check" size={16} color={accentColor} />
                     )}
                   </TouchableOpacity>
                 );
               })}
             </View>
-          ) : allergies.length > 0 ? (
-            <View style={styles.chipContainer}>
+          </LinearGradient>
+
+          {/* Food Dislikes */}
+          <LinearGradient
+            colors={cardGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
+          >
+            <Text style={[styles.cardTitle, { color: appColors.text }]}>Foods You Dislike</Text>
+            <Text style={[styles.cardSubtitle, { color: appColors.textMuted }]}>
+              Add foods you'd prefer to avoid
+            </Text>
+            <View style={styles.addRow}>
+              <TextInput
+                style={[styles.input, { backgroundColor: appColors.cardItem, color: appColors.text }]}
+                placeholder="Add a food..."
+                placeholderTextColor={appColors.textMuted}
+                value={newDislike}
+                onChangeText={setNewDislike}
+                onSubmitEditing={addDislike}
+                returnKeyType="done"
+              />
+              <TouchableOpacity
+                style={[styles.addButton, { backgroundColor: appColors.cardItem, opacity: newDislike.trim() ? 1 : 0.5 }]}
+                onPress={addDislike}
+                disabled={!newDislike.trim()}
+              >
+                <MaterialCommunityIcons name="plus" size={22} color={accentColor} />
+              </TouchableOpacity>
+            </View>
+            {editDislikes.length > 0 && (
+              <View style={styles.chipGrid}>
+                {editDislikes.map((dislike) => (
+                  <TouchableOpacity
+                    key={dislike}
+                    style={[styles.removableChip, { backgroundColor: appColors.cardItem }]}
+                    onPress={() => removeDislike(dislike)}
+                  >
+                    <Text style={[styles.chipText, { color: appColors.text }]}>{dislike}</Text>
+                    <MaterialCommunityIcons name="close" size={16} color={appColors.textMuted} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+          </LinearGradient>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['bottom']}>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        {/* Dietary Preference */}
+        <LinearGradient
+          colors={cardGradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
+        >
+          <Text style={[styles.cardTitle, { color: appColors.text }]}>Dietary Preference</Text>
+          <InfoRow label="Diet type" value={getDietaryPreferenceLabel()} />
+        </LinearGradient>
+
+        {/* Allergies */}
+        <LinearGradient
+          colors={cardGradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
+        >
+          <Text style={[styles.cardTitle, { color: appColors.text }]}>Food Allergies</Text>
+          {allergies.length > 0 ? (
+            <View style={styles.displayChipGrid}>
               {allergies.map((allergyId) => (
-                <View key={allergyId} style={styles.allergyChip}>
-                  <MaterialCommunityIcons name="alert" size={14} color="#FF6B6B" />
-                  <Text style={styles.allergyChipText}>{getAllergenLabel(allergyId)}</Text>
+                <View key={allergyId} style={[styles.displayChip, { backgroundColor: appColors.cardItem }]}>
+                  <Text style={[styles.displayChipText, { color: appColors.text }]}>
+                    {getAllergenLabel(allergyId)}
+                  </Text>
                 </View>
               ))}
             </View>
           ) : (
-            <Text variant="bodyMedium" style={[styles.emptyText, { color: appColors.textSoft }]}>
+            <Text style={[styles.emptyText, { color: appColors.textMuted }]}>
               No allergies specified
             </Text>
           )}
         </LinearGradient>
 
-        {/* Food Dislikes Section */}
+        {/* Food Dislikes */}
         <LinearGradient
           colors={cardGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={styles.section}
+          style={[styles.card, !isDark && { borderWidth: 1, borderColor: appColors.cardBorder }]}
         >
-          <View style={styles.sectionHeader}>
-            <MaterialCommunityIcons name="food-off-outline" size={22} color="#FFC107" />
-            <Text variant="titleLarge" style={[styles.sectionTitle, { color: appColors.cardText }]}>
-              Foods You Dislike
-            </Text>
-          </View>
-
-          {isEditing ? (
-            <>
-              <View style={styles.addDislikeRow}>
-                <TextInput
-                  style={[styles.dislikeInput, { color: appColors.cardText, borderColor: appColors.textMuted }]}
-                  placeholder="Add a food you dislike..."
-                  placeholderTextColor={appColors.textMuted}
-                  value={newDislike}
-                  onChangeText={setNewDislike}
-                  onSubmitEditing={addDislike}
-                  returnKeyType="done"
-                />
-                <TouchableOpacity
-                  style={[styles.addButton, { opacity: newDislike.trim() ? 1 : 0.5 }]}
-                  onPress={addDislike}
-                  disabled={!newDislike.trim()}
-                >
-                  <MaterialCommunityIcons name="plus" size={20} color="#FFC107" />
-                </TouchableOpacity>
-              </View>
-              {editDislikes.length > 0 && (
-                <View style={styles.chipContainer}>
-                  {editDislikes.map((dislike) => (
-                    <TouchableOpacity
-                      key={dislike}
-                      style={styles.dislikeChipEdit}
-                      onPress={() => removeDislike(dislike)}
-                    >
-                      <Text style={styles.dislikeChipText}>{dislike}</Text>
-                      <MaterialCommunityIcons name="close" size={16} color="#FFC107" />
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              )}
-            </>
-          ) : foodDislikes.length > 0 ? (
-            <View style={styles.chipContainer}>
+          <Text style={[styles.cardTitle, { color: appColors.text }]}>Foods You Dislike</Text>
+          {foodDislikes.length > 0 ? (
+            <View style={styles.displayChipGrid}>
               {foodDislikes.map((dislike) => (
-                <View key={dislike} style={styles.dislikeChip}>
-                  <MaterialCommunityIcons name="close-circle" size={14} color="#FFC107" />
-                  <Text style={styles.dislikeChipText}>{dislike}</Text>
+                <View key={dislike} style={[styles.displayChip, { backgroundColor: appColors.cardItem }]}>
+                  <Text style={[styles.displayChipText, { color: appColors.text }]}>{dislike}</Text>
                 </View>
               ))}
             </View>
           ) : (
-            <Text variant="bodyMedium" style={[styles.emptyText, { color: appColors.textSoft }]}>
+            <Text style={[styles.emptyText, { color: appColors.textMuted }]}>
               No food dislikes specified
             </Text>
           )}
         </LinearGradient>
 
         {/* Info Note */}
-        {!isEditing && (
-          <View style={[styles.infoNote, { backgroundColor: 'rgba(100, 181, 246, 0.1)' }]}>
-            <MaterialCommunityIcons name="information-outline" size={18} color="#64B5F6" />
-            <Text style={[styles.infoNoteText, { color: appColors.textSoft }]}>
-              Your meal recommendations are customized based on these preferences.
-            </Text>
-          </View>
-        )}
+        <View style={[styles.infoBox, { backgroundColor: appColors.cardItem }]}>
+          <MaterialCommunityIcons name="information-outline" size={18} color={appColors.textMuted} />
+          <Text style={[styles.infoBoxText, { color: appColors.textMuted }]}>
+            Your meal recommendations are customized based on these preferences.
+          </Text>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -345,6 +344,36 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: 20,
     paddingBottom: 40,
+    gap: 16,
+  },
+  card: {
+    borderRadius: 16,
+    padding: 20,
+  },
+  cardTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    marginBottom: 16,
+  },
+  cardSubtitle: {
+    fontSize: 14,
+    marginTop: -8,
+    marginBottom: 16,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+  },
+  infoLabel: {
+    fontSize: 15,
+    flex: 1,
+  },
+  infoValue: {
+    fontSize: 15,
+    fontWeight: '500',
+    textAlign: 'right',
   },
 
   // Header
@@ -362,100 +391,28 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // Sections
-  section: {
-    padding: 20,
-    borderRadius: 16,
-    marginBottom: 16,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 16,
-  },
-  sectionTitle: {
-    fontWeight: '700',
-    fontSize: 17,
-  },
-
-  // Display mode
-  displayRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  displayValue: {
-    fontSize: 16,
-    fontWeight: '500',
-  },
-
-  // Options
-  optionsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  optionPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  // Options list (edit mode)
+  optionsList: {
     gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+  },
+  optionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 12,
   },
   optionText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '500',
   },
 
-  // Chips display
-  chipContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  allergyChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(255, 107, 107, 0.15)',
-    borderWidth: 1,
-    borderColor: '#FF6B6B',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 16,
-  },
-  allergyChipText: {
-    color: '#FF8A8A',
-    fontWeight: '600',
-    fontSize: 14,
-  },
-  dislikeChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(255, 193, 7, 0.15)',
-    borderWidth: 1,
-    borderColor: '#FFC107',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 16,
-  },
-  dislikeChipText: {
-    color: '#FFD54F',
-    fontWeight: '600',
-    fontSize: 14,
-  },
-
-  // Edit mode chips
+  // Chip grid
   chipGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 8,
   },
   selectableChip: {
     flexDirection: 'row',
@@ -464,71 +421,72 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
-    backgroundColor: 'rgba(255,255,255,0.05)',
   },
-  allergyChipSelected: {
-    backgroundColor: 'rgba(255, 107, 107, 0.2)',
-    borderColor: '#FF6B6B',
+  removableChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 20,
   },
-  selectableChipText: {
+  chipText: {
     fontSize: 14,
     fontWeight: '500',
   },
 
-  // Add dislike
-  addDislikeRow: {
+  // Display chips
+  displayChipGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  displayChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 16,
+  },
+  displayChipText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+
+  // Add row
+  addRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     marginBottom: 12,
   },
-  dislikeInput: {
+  input: {
     flex: 1,
-    borderWidth: 1,
     borderRadius: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 12,
     fontSize: 15,
   },
   addButton: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: 12,
-    backgroundColor: 'rgba(255, 193, 7, 0.15)',
-    borderWidth: 1,
-    borderColor: '#FFC107',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  dislikeChipEdit: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(255, 193, 7, 0.15)',
-    borderWidth: 1,
-    borderColor: '#FFC107',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 16,
   },
 
   // Empty state
   emptyText: {
-    fontStyle: 'italic',
+    fontSize: 14,
   },
 
-  // Info note
-  infoNote: {
+  // Info box
+  infoBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 10,
-    padding: 14,
+    gap: 12,
+    padding: 16,
     borderRadius: 12,
-    marginTop: 8,
   },
-  infoNoteText: {
+  infoBoxText: {
     flex: 1,
     fontSize: 13,
     lineHeight: 18,
