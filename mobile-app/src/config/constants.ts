@@ -1,16 +1,10 @@
 // API Configuration
-const DEV_API_FALLBACK = 'https://6mq9m6raoe.execute-api.us-east-1.amazonaws.com/staging';
-const API_URL_ENV = process.env.EXPO_PUBLIC_API_URL;
-
-if (!API_URL_ENV) {
-  if (__DEV__) {
-    console.warn('EXPO_PUBLIC_API_URL is not set. Using dev fallback endpoint.');
-  } else {
-    throw new Error('EXPO_PUBLIC_API_URL is required in production.');
-  }
+const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+if (!apiUrl) {
+  throw new Error('Set EXPO_PUBLIC_API_URL in mobile-app/.env or the build environment.');
 }
 
-export const API_URL = API_URL_ENV || (__DEV__ ? DEV_API_FALLBACK : '');
+export const API_URL = apiUrl;
 
 // Rate Limits
 export const RATE_LIMITS = {

@@ -30,8 +30,8 @@ provider:
     FOODY_FINDS_CACHE_TABLE: ophem-foody-finds-cache-${self:provider.stage}
     FOODY_FINDS_DEBUG: 'true'
     SES_REGION: us-east-1
-    SES_FROM_EMAIL: cameronmizadi@gmail.com
-    SUPPORT_TO_EMAIL: cameronmizadi@gmail.com
+    SES_FROM_EMAIL: ${env:SES_FROM_EMAIL}
+    SUPPORT_TO_EMAIL: ${env:SUPPORT_TO_EMAIL}
     GOOGLE_IOS_CLIENT_ID: ${env:GOOGLE_IOS_CLIENT_ID, ''}
     GOOGLE_ANDROID_CLIENT_ID: ${env:GOOGLE_ANDROID_CLIENT_ID, ''}
     GOOGLE_WEB_CLIENT_ID: ${env:GOOGLE_WEB_CLIENT_ID, ''}

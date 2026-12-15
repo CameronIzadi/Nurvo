@@ -47,12 +47,6 @@
       ],
       "expo-apple-authentication",
       "@novastera-oss/rn-google-signin"
-    ],
-    "extra": {
-      "eas": {
-        "projectId": "adb49a9d-1e9f-42be-a227-eb0ff024fad0"
-      }
-    },
-    "owner": "cameronizadi"
+    ]
   }
 }
