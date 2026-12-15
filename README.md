@@ -2,6 +2,12 @@
 
 Nurvo is an AI-powered nutrition tracking app that analyzes meal photos, provides personalized daily targets, weekly weight projections, and restaurant recommendations through "Foody Finds".
 
+<p align="center">
+  <img src="assets/nurvo-preview.jpg" width="720" alt="Nurvo’s onboarding screen in dark mode and a light-mode dashboard showing weekly progress, daily nutrition targets, and water intake">
+  <br>
+  <em>Onboarding and dashboard rendered with React Native Web using sample data.</em>
+</p>
+
 ## Features
 
 - **Photo-based Meal Logging**: Snap a photo, get instant nutritional analysis via Gemini AI
